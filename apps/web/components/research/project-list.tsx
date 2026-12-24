@@ -93,8 +93,8 @@ function ProjectCard({ project }: { readonly project: ResearchProjectListItem })
     >
       <ResearchBadge project={project} />
       <p className="text-muted">
-        Chủ nhiệm: {project.leadName} · GVHD: {project.advisorName ?? "chưa chọn"} · Đơn vị:{" "}
-        {project.unitName ?? "chưa chọn"}
+        Chủ nhiệm: {project.leadName} · Giảng viên hướng dẫn: {project.advisorName ?? "chưa chọn"} ·
+        Đơn vị: {project.unitName ?? "chưa chọn"}
       </p>
     </Card>
   );

@@ -181,8 +181,8 @@ async function loadRepair(
   const link = parsed.data.links.find((item) => item.linkId === linkId);
   if (!link || link.checkStatus === "PUBLIC_OK") {
     throw new ApiError("CONFLICT", {
-      message: "Liên kết này không nằm trong phạm vi được sửa.",
-      hint: "Tải lại hồ sơ và chọn một liên kết đang được yêu cầu sửa.",
+      message: "Đường dẫn này không nằm trong phạm vi được sửa.",
+      hint: "Tải lại hồ sơ và chọn một đường dẫn đang được yêu cầu sửa.",
     });
   }
   return { teamId: submission.teamId, check: parsed.data, deadline, link };

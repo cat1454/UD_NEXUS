@@ -52,7 +52,7 @@ function AppealSummary({ appeal }: { readonly appeal: ModerationAppeal }) {
     <>
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <dt className="text-sm text-muted">Chế tài</dt>
+          <dt className="text-sm text-muted">Quyết định xử lý</dt>
           <dd>{sanctionText(appeal.sanctionLevel)}</dd>
         </div>
         <div>
@@ -107,7 +107,11 @@ export function ModerationAppealsPanel({ pendingCount, onChanged }: ModerationAp
       header: "Nội dung khiếu nại",
       cell: (appeal) => <span className="line-clamp-2 break-words">{appeal.statement}</span>,
     },
-    { key: "sanction", header: "Chế tài", cell: (appeal) => sanctionText(appeal.sanctionLevel) },
+    {
+      key: "sanction",
+      header: "Quyết định xử lý",
+      cell: (appeal) => sanctionText(appeal.sanctionLevel),
+    },
     {
       key: "createdAt",
       header: "Gửi lúc",
@@ -188,7 +192,7 @@ export function ModerationAppealsPanel({ pendingCount, onChanged }: ModerationAp
               <EmptyState headingLevel={2} title={empty.title} description={empty.description} />
             ) : (
               <DataTable
-                caption="Khiếu nại chế tài"
+                caption="Khiếu nại quyết định xử lý"
                 columns={columns}
                 rows={list.items}
                 rowKey={(appeal) => appeal.appealId}
@@ -213,7 +217,7 @@ export function ModerationAppealsPanel({ pendingCount, onChanged }: ModerationAp
       {opened !== null && opened.status === "PENDING" && (
         <ModerationDecisionDialog
           title="Xử lý khiếu nại"
-          description="Quyết định không sửa lại được và được ghi vào nhật ký kiểm toán."
+          description="Quyết định không sửa lại được và được ghi vào nhật ký hệ thống."
           legend="Quyết định"
           options={APPEAL_DECISION_OPTIONS}
           noteLabel="Lý do quyết định"

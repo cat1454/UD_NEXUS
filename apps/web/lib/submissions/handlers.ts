@@ -364,7 +364,7 @@ export function createSaveSubmissionDraftHandler(
         if (bodyBytes > SUBMISSION_DRAFT_MAX_BODY_BYTES) throw new ApiError("PAYLOAD_TOO_LARGE");
         throw new ApiError("VALIDATION_ERROR", {
           message: "Tổng nội dung vượt 500.000 ký tự.",
-          hint: "Giữ bản cục bộ và rút ngắn nội dung trước khi lưu.",
+          hint: "Sao chép nội dung ra nơi khác rồi rút ngắn trước khi lưu.",
         });
       }
       const nextVersionNo = await allocateNextVersionNo(tx, submission.id);
@@ -539,7 +539,7 @@ export function createAcquireSubmissionFieldLockHandler(
         });
       } catch (error) {
         throw new ApiError("SERVICE_NOT_READY", {
-          message: "Dịch vụ khóa trường trên Redis tạm thời không khả dụng.",
+          message: "Tính năng khóa mục đang sửa tạm thời không hoạt động.",
           cause: error,
         });
       }
@@ -608,7 +608,7 @@ export function createReleaseSubmissionFieldLockHandler(
         });
       } catch (error) {
         throw new ApiError("SERVICE_NOT_READY", {
-          message: "Dịch vụ khóa trường trên Redis tạm thời không khả dụng.",
+          message: "Tính năng khóa mục đang sửa tạm thời không hoạt động.",
           cause: error,
         });
       }
@@ -617,14 +617,14 @@ export function createReleaseSubmissionFieldLockHandler(
     if (releaseStatus === "RETAINED") return new Response(null, { status: 204 });
     if (releaseStatus === "NOT_FOUND") {
       throw new ApiError("NOT_FOUND", {
-        message: "Khóa chỉnh sửa của trường không tồn tại hoặc đã tự hết hạn.",
-        hint: "Tải lại trạng thái hồ sơ để đồng bộ khóa trường hiện tại.",
+        message: "Khóa chỉnh sửa của mục này không còn hoặc đã hết hạn.",
+        hint: "Tải lại trang để xem mục nào đang có người sửa.",
       });
     }
 
     if (releaseStatus === "NOT_OWNER") {
       throw new ApiError("FORBIDDEN", {
-        message: "Chỉ thành viên đang giữ khóa trường này mới được nhả khóa.",
+        message: "Chỉ người đang sửa mục này mới bỏ khóa được.",
         hint: "Chờ thành viên đang sửa hoàn tất hoặc hết thời hạn khóa 60 giây.",
       });
     }
@@ -1208,8 +1208,8 @@ async function listFieldLocksStrictly(
     return await lockStore.listActive(submissionId, now);
   } catch (error) {
     throw new ApiError("SERVICE_NOT_READY", {
-      message: "Dịch vụ khóa trường trên Redis tạm thời không khả dụng.",
-      hint: "Thử lại sau khi kết nối Redis ổn định.",
+      message: "Tính năng khóa mục đang sửa tạm thời không hoạt động.",
+      hint: "Thử lại sau ít phút.",
       cause: error,
     });
   }
@@ -1259,7 +1259,7 @@ async function assertVersionCap(
   if (count >= cap) {
     throw new ApiError("VERSION_LIMIT_REACHED", {
       message,
-      hint: "Giữ bản cục bộ. " + hint,
+      hint: "Sao chép nội dung ra nơi khác để không bị mất. " + hint,
       details: { source, cap },
     });
   }

@@ -47,7 +47,7 @@ const alertOf = (page: Page) => page.getByRole("main").getByRole("alert");
 async function expectAppealContact(page: Page) {
   const alert = alertOf(page);
   await expect(alert).toContainText("Bạn có thể xem quyết định đình chỉ và gửi khiếu nại tại");
-  const contact = alert.getByRole("link", { name: "Chế tài và khiếu nại" });
+  const contact = alert.getByRole("link", { name: "Xử lý vi phạm và khiếu nại" });
   await expect(contact).toBeVisible();
   await expect(contact).toHaveAttribute("href", "/me/appeals");
 }

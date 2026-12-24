@@ -149,7 +149,7 @@ describe("sendJudgeInvitation", () => {
       acceptUrl: "https://ud-nexus.test/invitations/token",
     });
     const message = send.mock.calls[0]![0];
-    expect(message.subject).toContain("hội đồng chấm");
+    expect(message.subject).toContain("Hội đồng chấm");
     expect(message.text).toContain("<Hackathon & Demo>");
     expect(message.html).toContain("&lt;Hackathon &amp; Demo&gt;");
     expect(message.text).toContain("https://ud-nexus.test/invitations/token");
@@ -166,7 +166,7 @@ describe("sendCompetitionStaffInvitation", () => {
       acceptUrl: "https://ud-nexus.test/invitations/token",
     });
     const message = send.mock.calls[0]![0];
-    expect(message.subject).toContain("Ban Tổ Chức cuộc thi");
+    expect(message.subject).toContain("Ban tổ chức cuộc thi");
     expect(message.text).toContain("<Hackathon & Demo>");
     expect(message.html).toContain("&lt;Hackathon &amp; Demo&gt;");
     expect(message.text).toContain("https://ud-nexus.test/invitations/token");

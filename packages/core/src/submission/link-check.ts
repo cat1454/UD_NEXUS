@@ -714,7 +714,7 @@ export async function verifySubmissionLink(
     const timer = setTimeout(
       () =>
         controller.abort(
-          new LinkCheckTransportError("REQUEST_TIMEOUT", "Quá thời hạn kiểm tra liên kết."),
+          new LinkCheckTransportError("REQUEST_TIMEOUT", "Quá thời hạn kiểm tra đường dẫn."),
         ),
       remainingMs,
     );

@@ -133,7 +133,7 @@ function ChatIllustration() {
       <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
         <span className="font-semibold">Phòng thảo luận</span>
         <span className="rounded-full bg-primary-subtle px-3 py-0.5 font-mono font-semibold text-primary-hover">
-          11:42
+          7:42
         </span>
       </div>
       <div className="mt-3 grid gap-3">
@@ -285,7 +285,7 @@ export function GuestFeatures() {
           <FeedIllustration />
         </FindTeamPanel>
         <FindTeamPanel
-          title="Chưa có đội? Gặp nhau 12 phút"
+          title="Chưa có đội? Gặp nhau 8 phút"
           body="Vào Phiên ghép đội, trò chuyện bằng bí danh với sinh viên quan tâm cùng cuộc thi, rồi cùng quyết định có lập đội hay không."
           href="/competitions"
           linkLabel="Tìm cuộc thi có phiên ghép đội"

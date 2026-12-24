@@ -58,8 +58,7 @@ function errorBody(error: unknown): OrganizerApiErrorBody {
 }
 
 function errorText(body: OrganizerApiErrorBody) {
-  if (body.errorCode === "RESOURCE_IN_USE")
-    return `${body.message} Dữ liệu nghiệp vụ đang tham chiếu tài nguyên này.`;
+  if (body.errorCode === "RESOURCE_IN_USE") return `${body.message}`;
   if (body.errorCode === "MIN_JUDGES_REQUIRED")
     return `${body.message} Cần đủ giám khảo hợp lệ trước khi chuyển vòng sang chấm.`;
   return body.message;
@@ -319,11 +318,11 @@ export function CompetitionAdminWorkspace({
     action === "publish"
       ? "Cuộc thi sẽ chuyển sang trạng thái đã phát hành. Hãy kiểm tra thể lệ, vòng thi và tiêu chí trước khi xác nhận."
       : action === "archive"
-        ? "Cuộc thi sẽ được lưu trữ theo trạng thái và điều kiện nghiệp vụ hiện hành."
+        ? "Lưu trữ rồi thì không chuyển lại được. Trang cuộc thi, kết quả, đội và bài nộp vẫn giữ nguyên. Cần kết thúc hoặc hoãn mọi Phiên ghép đội trước."
         : action === "delete"
-          ? "Thao tác xóa bản nháp không thể hoàn tác. Máy chủ sẽ từ chối nếu đã có dữ liệu nghiệp vụ liên quan."
+          ? "Xóa bản nháp không hoàn tác được. Không xóa được nếu đã có dữ liệu liên quan, như đội hoặc bài nộp."
           : action === "delete-round"
-            ? "Chỉ xóa được vòng chưa có dữ liệu liên kết. Nếu đã được sử dụng, máy chủ sẽ trả lỗi và giữ nguyên dữ liệu."
+            ? "Chỉ xóa được vòng chưa có dữ liệu liên quan, như bài nộp hoặc phân công chấm."
             : `Áp dụng cho vòng ${activeRound?.seq ?? ""}: ${activeRound?.name ?? ""}. Vòng không quay lại trạng thái trước được.`;
 
   async function confirmAction() {
@@ -506,7 +505,7 @@ export function CompetitionAdminWorkspace({
                 maxLength={4000}
                 value={eligibilitySummary}
                 onChange={(event) => setEligibilitySummary(event.target.value)}
-                placeholder="Mỗi dòng là một yêu cầu hiển thị dạng checklist trên trang cuộc thi."
+                placeholder="Mỗi dòng là một yêu cầu trong danh sách trên trang cuộc thi."
                 className="w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text focus:border-primary focus:outline-2 focus:outline-offset-2 focus:outline-focus"
               />
             </div>
@@ -526,7 +525,7 @@ export function CompetitionAdminWorkspace({
       <Card
         title="Ảnh bìa cuộc thi (Banner)"
         headingLevel={2}
-        description="Hiển thị ở đầu trang Chi tiết cuộc thi. Nhận PNG, JPEG hoặc WebP tối đa 5 MiB (tỉ lệ ngang 16:5)."
+        description="Hiển thị ở đầu trang Chi tiết cuộc thi. Nhận PNG, JPEG hoặc WebP tối đa 5 MB (tỉ lệ ngang 16:5)."
       >
         {(bannerPreviewUrl !== null || competition.bannerUploaded) && (
           <div className="mb-4 overflow-hidden rounded-xl border border-border bg-surface-sunken">
@@ -589,7 +588,7 @@ export function CompetitionAdminWorkspace({
         description={
           competition.rulesFileUploaded
             ? "Đã có tệp thể lệ. Tải tệp mới lên để thay thế khi cuộc thi còn là bản nháp."
-            : "Tải lên tệp PDF thể lệ, tối đa 20 MiB."
+            : "Tải lên tệp PDF thể lệ, tối đa 20 MB."
         }
       >
         {competition.status === "DRAFT" ? (
@@ -725,7 +724,7 @@ export function CompetitionAdminWorkspace({
         <Card
           title="Thao tác cuộc thi"
           headingLevel={2}
-          description="Chỉ Chủ trì phát hành, xóa hoặc lưu trữ được cuộc thi."
+          description="Chỉ Chủ trì cuộc thi hoặc Chủ trì đơn vị phát hành, xóa hoặc lưu trữ được cuộc thi."
         >
           <div className="flex flex-wrap gap-2">
             {competition.status === "DRAFT" && (

@@ -145,7 +145,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
     const trimmed = feedbackContent.trim();
     if (!trimmed) {
       setError({
-        message: "Vui lòng nhập nội dung biên bản góp ý.",
+        message: "Vui lòng nhập nội dung ghi chú góp ý.",
       });
       return;
     }
@@ -164,16 +164,16 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
         body: JSON.stringify({ content: trimmed }),
       });
       if (!res.ok) {
-        setError(await parseApiError(res, "Không thể lưu biên bản góp ý."));
+        setError(await parseApiError(res, "Không thể lưu ghi chú góp ý."));
         return;
       }
       setFeedbackContent("");
-      setNotice("Đã lưu biên bản góp ý. Lịch hẹn đã chuyển sang trạng thái hoàn thành.");
+      setNotice("Đã lưu ghi chú góp ý. Lịch hẹn đã chuyển sang trạng thái hoàn thành.");
       await loadDraft();
     } catch (err) {
       setError(
         networkActionError(err) ?? {
-          message: err instanceof Error ? err.message : "Không thể lưu biên bản góp ý.",
+          message: err instanceof Error ? err.message : "Không thể lưu ghi chú góp ý.",
         },
       );
     } finally {
@@ -226,7 +226,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
               – {formatDateTime(booking.endsAt)}
             </p>
             {booking.location ? (
-              <p className="mt-1 text-sm text-muted">Địa điểm / liên kết: {booking.location}</p>
+              <p className="mt-1 text-sm text-muted">Địa điểm / đường dẫn: {booking.location}</p>
             ) : null}
           </div>
           <StatusBadge
@@ -265,7 +265,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
         {!submission ? (
           <EmptyState
             title="Đội chưa tạo bản nháp hồ sơ"
-            description="Đội thi chưa lưu bản nháp nào ở vòng này. Bạn vẫn có thể ghi biên bản góp ý sau buổi trao đổi."
+            description="Đội thi chưa lưu bản nháp nào ở vòng này. Bạn vẫn viết được ghi chú góp ý sau buổi trao đổi."
           />
         ) : (
           <div className="space-y-4">
@@ -286,7 +286,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
 
             {submission.links.length > 0 ? (
               <div>
-                <h3 className="mb-2 text-sm font-semibold text-text">Liên kết tài liệu</h3>
+                <h3 className="mb-2 text-sm font-semibold text-text">Đường dẫn tài liệu</h3>
                 <ul className="divide-y divide-border rounded-md border border-border">
                   {submission.links.map((link) => (
                     <li
@@ -348,9 +348,9 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
       </Card>
 
       <Card
-        title="Biên bản góp ý"
+        title="Ghi chú góp ý"
         headingLevel={2}
-        description="Góp ý không ảnh hưởng điểm chính thức. Sau khi gửi, lịch hẹn sẽ chuyển sang trạng thái hoàn thành và quan hệ cố vấn được giữ lại để kiểm tra xung đột lợi ích (QT9)."
+        description="Góp ý không ảnh hưởng điểm. Sau khi gửi, lịch hẹn được đánh dấu hoàn thành và bạn không chấm được đội này."
         className="space-y-4"
       >
         {booking.feedback ? (
@@ -387,7 +387,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
             </div>
             <div className="flex justify-end">
               <Button type="submit" loading={submitting}>
-                {submitting ? "Đang lưu…" : "Gửi biên bản góp ý"}
+                {submitting ? "Đang lưu…" : "Gửi ghi chú góp ý"}
               </Button>
             </div>
           </form>

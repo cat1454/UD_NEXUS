@@ -36,18 +36,16 @@ export function VersionConflictBanner({
         </span>
         <div className="min-w-0 flex-1 space-y-1">
           <p className="font-semibold text-warning">
-            Phát hiện xung đột phiên bản — nội dung của bạn đã được bảo toàn
+            Có người vừa lưu bản mới hơn — nội dung của bạn không mất
           </p>
           <p className="text-sm text-text">
-            Thành viên khác vừa cập nhật hồ sơ lên{" "}
-            <strong className="font-semibold">phiên bản #{currentVersion}</strong>. Toàn bộ nội dung
-            bạn đang soạn đã được lưu an toàn thành{" "}
-            <strong className="font-semibold">bản khôi phục #{recoveryVersion}</strong> trên máy chủ
-            và không bị ghi đè.
+            Hồ sơ hiện ở <strong className="font-semibold">phiên bản #{currentVersion}</strong>. Nội
+            dung bạn đang soạn đã được lưu thành{" "}
+            <strong className="font-semibold">bản khôi phục #{recoveryVersion}</strong>.
           </p>
           <p className="text-sm text-muted">
-            Tải phiên bản mới nhất để tiếp tục đồng bộ, hoặc mở Lịch sử phiên bản để đối chiếu và
-            khôi phục bản #{recoveryVersion}.
+            Tải phiên bản mới nhất để soạn tiếp, hoặc mở Lịch sử phiên bản để xem và khôi phục bản #
+            {recoveryVersion}.
           </p>
         </div>
       </div>
@@ -94,21 +92,21 @@ export function LocalRecoveryBanner({
         </span>
         <div className="min-w-0 flex-1 space-y-1">
           <p className="font-semibold text-primary-hover">
-            Tìm thấy bản nháp cục bộ chưa đồng bộ trên trình duyệt này
+            Trình duyệt này còn một bản nháp chưa lưu vào hồ sơ
           </p>
           <p className="text-sm text-text">
-            Lưu cục bộ lúc <span className="font-medium">{savedTime}</span> (dựa trên phiên bản #
-            {snapshot.baseVersion}; máy chủ hiện ở phiên bản #{serverVersion}). Chọn khôi phục nếu
-            bạn muốn đưa nội dung này vào trình soạn thảo.
+            Lưu lúc <span className="font-medium">{savedTime}</span>, từ phiên bản #
+            {snapshot.baseVersion}. Hồ sơ hiện ở phiên bản #{serverVersion}. Khôi phục nếu bạn muốn
+            soạn tiếp bản nháp này.
           </p>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 sm:pl-11">
         <Button variant="primary" size="sm" onClick={onRestoreLocal}>
-          Khôi phục bản nháp cục bộ
+          Khôi phục bản nháp này
         </Button>
         <Button variant="secondary" size="sm" onClick={onDiscardLocal}>
-          Giữ bản trên máy chủ
+          Giữ bản trong hồ sơ
         </Button>
       </div>
     </div>

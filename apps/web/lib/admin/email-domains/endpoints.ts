@@ -127,7 +127,7 @@ export const createAdminEmailDomainEndpoint = defineEndpoint({
         ctx.addIssue({
           code: "custom",
           path: ["tenantId"],
-          message: "Mã tenant chỉ áp dụng cho nhà cung cấp MICROSOFT (Microsoft 365).",
+          message: "Mã tổ chức Microsoft chỉ dùng cho nhà cung cấp Microsoft 365.",
         });
       }
     }),

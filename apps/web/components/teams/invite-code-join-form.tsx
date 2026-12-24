@@ -103,7 +103,7 @@ export function InviteCodeJoinForm({
           new ClientApiError({
             statusCode: 0,
             errorCode: "NETWORK_ERROR",
-            message: "Không thể gửi yêu cầu gia nhập đội.",
+            message: "Không thể gửi yêu cầu vào đội.",
             hint: "Kiểm tra kết nối mạng rồi bấm Thử lại.",
           }),
         );
@@ -166,7 +166,7 @@ export function InviteCodeJoinForm({
             loading={submitting}
             disabledReason={disabledReason}
           >
-            Gia nhập đội
+            Vào đội
           </Button>
         </div>
       </div>
@@ -209,7 +209,7 @@ export function InviteCodeJoinForm({
               prefetch={false}
               className="inline-flex min-h-touch w-fit items-center font-medium text-primary underline underline-offset-4"
             >
-              Xem chế tài và gửi khiếu nại
+              Xem quyết định và gửi khiếu nại
             </Link>
           )}
         </div>

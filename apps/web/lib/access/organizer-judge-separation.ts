@@ -17,8 +17,8 @@ export async function competitionOrganizerIds(
 export function assertAssignableJudge(organizerIds: ReadonlySet<string>, judgeId: string): void {
   if (!organizerIds.has(judgeId.toLowerCase())) return;
   throw new ApiError("CONFLICT", {
-    message: "Giám khảo này đang ở Ban Tổ Chức của cuộc thi.",
-    hint: "Chọn giám khảo khác, hoặc gỡ người này khỏi Ban Tổ Chức trước.",
+    message: "Giám khảo này đang ở Ban tổ chức của cuộc thi.",
+    hint: "Chọn giám khảo khác, hoặc gỡ người này khỏi Ban tổ chức trước.",
     details: { reason: "JUDGE_IS_ORGANIZER", judgeId },
   });
 }
@@ -31,8 +31,8 @@ export async function assertInviteeIsNotOrganizer(
 ): Promise<void> {
   if (!(await competitionOrganizerIds(tx, competitionId)).has(userId)) return;
   throw new ApiError("CONFLICT", {
-    message: "Bạn đang ở Ban Tổ Chức của cuộc thi này nên không làm giám khảo được.",
-    hint: "Rời Ban Tổ Chức của cuộc thi rồi mở lại lời mời.",
+    message: "Bạn đang ở Ban tổ chức của cuộc thi này nên không làm giám khảo được.",
+    hint: "Rời Ban tổ chức của cuộc thi rồi mở lại lời mời.",
   });
 }
 
@@ -48,8 +48,8 @@ export async function assertNotAssignedJudge(
   });
   if (assignment === null) return;
   throw new ApiError("CONFLICT", {
-    message: "Người này đã được phân công chấm cuộc thi nên không vào Ban Tổ Chức được.",
-    hint: "Chọn người khác cho Ban Tổ Chức.",
+    message: "Người này đã được phân công chấm cuộc thi nên không vào Ban tổ chức được.",
+    hint: "Chọn người khác cho Ban tổ chức.",
   });
 }
 
@@ -73,7 +73,7 @@ export async function assertUnitLeadIsNotJudge(
   if (assignment === null) return;
   throw new ApiError("CONFLICT", {
     message:
-      "Người này đang được phân công chấm một cuộc thi của đơn vị nên chưa làm Chủ trì được.",
+      "Người này đang được phân công chấm một cuộc thi của đơn vị nên chưa làm Chủ trì đơn vị được.",
     hint: "Thay giám khảo ở cuộc thi đó, hoặc đợi công bố kết quả rồi thử lại.",
   });
 }

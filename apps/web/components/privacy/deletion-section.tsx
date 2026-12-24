@@ -24,7 +24,7 @@ const ERASED = [
 
 const KEPT = [
   "Vai trò trong đội, bài nộp và nhận định đăng ký của đội",
-  "Bảng điểm, kết quả thi và nhật ký kiểm toán",
+  "Bảng điểm, kết quả thi và nhật ký hệ thống",
   "Nội dung đang bị báo cáo, cho tới khi báo cáo được kết luận",
 ] as const;
 

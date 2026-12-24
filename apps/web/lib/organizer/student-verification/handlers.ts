@@ -245,8 +245,8 @@ export function createVerifyOrganizerStudentHandler(
         throw new ApiError("CONFLICT", {
           message:
             competition.status === "DRAFT"
-              ? "Cuộc thi đang ở trạng thái bản nháp (DRAFT) nên chưa thể xác minh định danh sinh viên."
-              : "Cuộc thi đã lưu trữ (ARCHIVED) nên không thể tiếp tục xác minh định danh sinh viên.",
+              ? "Cuộc thi đang ở trạng thái bản nháp nên chưa thể xác minh sinh viên."
+              : "Cuộc thi đã lưu trữ nên không thể tiếp tục xác minh sinh viên.",
           hint:
             competition.status === "DRAFT"
               ? "Phát hành cuộc thi trước khi xác minh sinh viên hoặc nhờ Quản trị viên Đại học Đà Nẵng xác minh."
@@ -292,8 +292,8 @@ export function createVerifyOrganizerStudentHandler(
         if (evaluation.code === "SELF_VERIFICATION_FORBIDDEN") {
           throw new ApiError("FORBIDDEN", {
             message:
-              "Thành viên Ban Tổ Chức không được tự đối chiếu xác minh tài khoản của chính mình.",
-            hint: "Nhờ thành viên Ban Tổ Chức khác của đơn vị hoặc Quản trị viên Đại học Đà Nẵng thực hiện xác minh.",
+              "Thành viên Ban tổ chức không được tự đối chiếu xác minh tài khoản của chính mình.",
+            hint: "Nhờ thành viên Ban tổ chức khác của đơn vị hoặc Quản trị viên Đại học Đà Nẵng thực hiện xác minh.",
           });
         }
         if (evaluation.code === "ALREADY_VERIFIED") {
@@ -311,7 +311,7 @@ export function createVerifyOrganizerStudentHandler(
         if (evaluation.code === "MISSING_DECLARED_STUDENT_IDENTITY") {
           throw new ApiError("CONFLICT", {
             message:
-              "Sinh viên chưa khai báo đầy đủ Trường thành viên và Mã số sinh viên nên chưa thể xác minh (QT1).",
+              "Sinh viên chưa khai báo đầy đủ Trường thành viên và Mã số sinh viên nên chưa thể xác minh.",
             hint: "Yêu cầu sinh viên cập nhật Trường thành viên và MSSV trong Hồ sơ trước.",
           });
         }
@@ -336,7 +336,7 @@ export function createVerifyOrganizerStudentHandler(
           });
         }
         throw new ApiError("CONFLICT", {
-          message: "Chỉ có thể xác minh định danh sinh viên cho tài khoản có vai trò STUDENT.",
+          message: "Chỉ có thể xác minh tài khoản sinh viên.",
         });
       }
 

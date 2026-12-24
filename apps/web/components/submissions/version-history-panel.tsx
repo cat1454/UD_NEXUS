@@ -245,7 +245,7 @@ export function VersionHistoryPanel({
         }
         description={
           pendingRestore !== null
-            ? `Hệ thống sẽ tạo một phiên bản Lưu thủ công mới chứa toàn bộ nội dung của bản #${pendingRestore.version} (${VERSION_SOURCE_LABELS[pendingRestore.source].label}). Các phiên bản cũ trong lịch sử vẫn được giữ nguyên và không làm thay đổi bản đã nộp chính thức (nếu có).`
+            ? `Nội dung bản #${pendingRestore.version} (${VERSION_SOURCE_LABELS[pendingRestore.source].label}) sẽ được lưu thành một phiên bản mới. Các phiên bản cũ và bài đã nộp không đổi.`
             : ""
         }
         confirmLabel={
@@ -260,8 +260,8 @@ export function VersionHistoryPanel({
           <div className="flex items-start gap-2 rounded-md border border-warning-strong/60 bg-warning-subtle p-3 text-sm text-warning">
             <Icon name="alert" className="mt-0.5 size-4 shrink-0 text-warning-strong" />
             <span>
-              Bạn đang có thay đổi chưa lưu trong trình soạn thảo. Hệ thống sẽ tự động lưu thay đổi
-              hiện tại thành một mốc riêng trước khi khôi phục để không làm mất nội dung của bạn.
+              Bạn có thay đổi chưa lưu. Hệ thống sẽ lưu thành một phiên bản riêng trước khi khôi
+              phục, nên bạn không mất nội dung.
             </span>
           </div>
         )}

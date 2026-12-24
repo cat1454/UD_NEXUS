@@ -161,9 +161,7 @@ test("QT9: khai báo đội và khoa sau khi bài chấm bị chặn", async ({ 
     await page.getByRole("button", { name: "Thêm vào danh sách" }).click();
     const trigger = page.getByRole("button", { name: "Lưu khai báo xung đột" }).first();
     await trigger.click();
-    await expect(page.getByRole("dialog")).toContainText(
-      "các phân công trùng đội sẽ bị gỡ tự động",
-    );
+    await expect(page.getByRole("dialog")).toContainText("sẽ được gỡ khỏi danh sách chấm");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(trigger).toBeFocused();

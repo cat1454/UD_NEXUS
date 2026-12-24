@@ -31,7 +31,7 @@ describe("resolveSaveFailure", () => {
     expect(failure.kind).toBe("message");
     expect(failure.uiState).toMatchObject({
       phase: "error",
-      hint: expect.stringContaining("giữ cục bộ") as string,
+      hint: expect.stringContaining("vẫn còn trên trình duyệt này") as string,
     });
   });
 

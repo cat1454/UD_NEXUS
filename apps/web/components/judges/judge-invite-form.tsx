@@ -88,10 +88,10 @@ export function JudgeInviteForm({ competitionId, onSuccess, onClose }: JudgeInvi
     <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold text-text">Mời giám khảo tham gia hội đồng</h2>
+          <h2 className="text-lg font-semibold text-text">Mời giám khảo vào Hội đồng chấm</h2>
           <p className="text-sm text-muted">
-            Hỗ trợ cả giảng viên trong Đại học Đà Nẵng và chuyên gia ngoài trường sử dụng email
-            Google cá nhân. Lời mời có hiệu lực 7 ngày kể từ khi gửi.
+            Mời được giảng viên Đại học Đà Nẵng và chuyên gia ngoài trường dùng email Google. Lời
+            mời có hiệu lực 7 ngày.
           </p>
         </div>
         {onClose !== undefined && (
@@ -119,9 +119,8 @@ export function JudgeInviteForm({ competitionId, onSuccess, onClose }: JudgeInvi
             </span>
           </label>
           <p id={hintId} className="text-sm text-muted">
-            Nhập một hoặc nhiều email, ngăn cách bằng dấu phẩy, dấu chấm phẩy, khoảng trắng hoặc
-            xuống dòng (tối đa {MAX_JUDGE_INVITE_EMAILS} email mỗi lần). Hệ thống tự động chuẩn hóa
-            chữ thường và loại bỏ email trùng.
+            Nhập tối đa {MAX_JUDGE_INVITE_EMAILS} email mỗi lần, cách nhau bằng dấu phẩy, khoảng
+            trắng hoặc xuống dòng. Email trùng được tự bỏ.
           </p>
           <textarea
             spellCheck={false}
@@ -184,9 +183,8 @@ export function JudgeInviteForm({ competitionId, onSuccess, onClose }: JudgeInvi
             <span>Đã tạo {lastResult.length} lời mời giám khảo</span>
           </p>
           <p className="text-muted">
-            Trạng thái gửi thư đang được xử lý nền qua hệ thống. Lưu ý: danh sách Hội đồng chấm bên
-            dưới không hiển thị lại địa chỉ email để bảo vệ thông tin cá nhân trước khi người nhận
-            chấp nhận lời mời.
+            Thư mời đang được gửi. Email chỉ hiện tại đây, không hiện trong danh sách bên dưới cho
+            tới khi người nhận đồng ý.
           </p>
           <ul className="flex flex-col gap-1.5 pt-1">
             {lastResult.map((item) => (

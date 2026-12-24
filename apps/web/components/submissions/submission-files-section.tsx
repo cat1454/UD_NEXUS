@@ -199,9 +199,9 @@ export function SubmissionFilesSection({
             Tệp đính kèm ({files.length}/{SUBMISSION_MAX_FILES_PER_SUBMISSION})
           </h2>
           <p id={helpId} className="text-sm text-muted">
-            Hỗ trợ {SUBMISSION_ALLOWED_FILE_FORMATS_LABEL} · Tối đa {maxBytesLabel}/tệp · Tối đa{" "}
-            {SUBMISSION_MAX_FILES_PER_SUBMISSION} tệp mỗi hồ sơ. Máy chủ kiểm tra chữ ký tệp và quét
-            an toàn trước khi cho phép tải xuống hoặc nộp chính thức.
+            Nhận {SUBMISSION_ALLOWED_FILE_FORMATS_LABEL}, tối đa {maxBytesLabel} mỗi tệp và{" "}
+            {SUBMISSION_MAX_FILES_PER_SUBMISSION} tệp mỗi hồ sơ. Tệp cần quét an toàn xong mới tải
+            xuống hoặc nộp được.
           </p>
         </div>
 
@@ -273,8 +273,7 @@ export function SubmissionFilesSection({
             >
               <Icon name="spinner" className="size-4 shrink-0" />
               <span className="min-w-0 break-words [overflow-wrap:anywhere]">
-                Đang tải tệp <strong>{uploadingFileName}</strong> lên máy chủ… Vui lòng không đóng
-                trang.
+                Đang tải tệp <strong>{uploadingFileName}</strong>… Vui lòng không đóng trang.
               </span>
             </div>
           )}
@@ -354,7 +353,7 @@ export function SubmissionFilesSection({
           <Icon name="clock" className="mt-0.5 size-4 shrink-0 text-warning-strong" />
           <span>
             Có <strong>{pendingCount}</strong> tệp đang chờ kiểm tra an toàn. Tệp chỉ tải xuống được
-            và đạt điều kiện nộp bài sau khi máy chủ xác nhận <strong>An toàn</strong>.
+            và đạt điều kiện nộp bài sau khi hệ thống xác nhận <strong>An toàn</strong>.
           </span>
         </div>
       )}

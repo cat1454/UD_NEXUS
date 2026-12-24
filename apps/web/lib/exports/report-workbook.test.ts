@@ -50,7 +50,7 @@ describe("API-107 Excel workbook", () => {
       "'@Khả năng",
       "Điểm trung bình",
       "Hạng tạm",
-      "Cần BTC xử lý hòa",
+      "Cần Ban tổ chức xếp thứ tự",
     ]);
     expect(details.getCell("A2").value).toBe("'-Đội thử nghiệm");
     expect(details.getCell("B2").value).toBe("'\tĐại học A, Đại học B");

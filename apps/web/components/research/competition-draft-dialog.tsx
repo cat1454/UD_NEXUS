@@ -69,7 +69,7 @@ function DraftForm({
       onConfirm={() => void create()}
       loading={pending}
       title="Phát triển thành dự án thi"
-      description="Đội mới chỉ nhận tên và tóm tắt của đề tài. Bạn là Trưởng nhóm và mời lại từng thành viên. Báo cáo và nhận xét nghiệm thu vẫn chỉ người của đề tài xem được."
+      description="Đội mới lấy tên và tóm tắt của đề tài. Bạn là Trưởng nhóm và cần mời lại thành viên. Báo cáo và nhận xét không chuyển sang."
       confirmLabel="Tạo đội thi"
     >
       <div className="flex min-w-0 flex-col gap-3">

@@ -167,7 +167,7 @@ export function createListAvailableMentorSlotsHandler(
     if (membership === null) {
       throw new ApiError("NOT_FOUND", {
         message: "Bạn chưa có đội trong cuộc thi này.",
-        hint: "Tạo hoặc gia nhập một đội trước khi xem khung giờ cố vấn.",
+        hint: "Tạo hoặc vào một đội trước khi xem khung giờ cố vấn.",
       });
     }
     const { teamId } = membership;
@@ -330,7 +330,7 @@ async function requireBookableRound(
   if (!round.mentoringEnabled || round.mentorSessionsPerTeam === null) {
     throw new ApiError("CONFLICT", {
       message: "Vòng thi này chưa bật chế độ cố vấn.",
-      hint: "Liên hệ BTC để biết lịch cố vấn.",
+      hint: "Liên hệ Ban tổ chức để biết lịch cố vấn.",
     });
   }
   const used = await countUsedSessions(tx, input.teamId, round.id);
@@ -434,7 +434,7 @@ export function createCancelTeamMentorBookingHandler(
             decision === "DONE"
               ? "Buổi cố vấn đã hoàn thành nên không thể hủy."
               : "Buổi cố vấn đã tới giờ nên không thể hủy.",
-          hint: "Liên hệ Cố vấn hoặc BTC nếu buổi hẹn có vấn đề.",
+          hint: "Liên hệ Cố vấn hoặc Ban tổ chức nếu buổi hẹn có vấn đề.",
         });
       }
 

@@ -26,7 +26,7 @@ async function redisCommand<T>(run: () => Promise<T>): Promise<T> {
   } catch (cause) {
     throw new ApiError("SERVICE_NOT_READY", {
       message: "Dịch vụ chống gửi trùng tạm thời không khả dụng.",
-      hint: "Thử nộp lại với cùng Idempotency-Key.",
+      hint: "Thử nộp lại sau ít giây.",
       cause,
     });
   }
@@ -91,8 +91,8 @@ export async function reserveSubmissionAttempt(
     }
     if ((receipt !== null && !receipt.startsWith("OFFICIAL:")) || (await reserve()) !== "OK") {
       throw new ApiError("CONFLICT", {
-        message: "Yêu cầu nộp cùng Idempotency-Key đang được xử lý.",
-        hint: "Chờ rồi thử lại với cùng Idempotency-Key.",
+        message: "Bài nộp đang được xử lý.",
+        hint: "Chờ vài giây rồi thử lại.",
       });
     }
   }
@@ -113,7 +113,7 @@ export async function reserveSubmissionAttempt(
       );
       if (saved !== "OK") {
         throw new ApiError("SERVICE_NOT_READY", {
-          hint: "Thử nộp lại với cùng Idempotency-Key.",
+          hint: "Thử nộp lại sau ít giây.",
         });
       }
     },

@@ -26,7 +26,7 @@ export async function assertSelectableParent(
   if (parent === undefined)
     throw new ApiError("NOT_FOUND", {
       message: "Không tìm thấy đơn vị quản lý.",
-      hint: "Chọn đơn vị từ danh sách /api/v1/organizer/parent-units.",
+      hint: "Chọn đơn vị quản lý trong danh sách.",
     });
   assertParentUnit(unit, parent);
 }

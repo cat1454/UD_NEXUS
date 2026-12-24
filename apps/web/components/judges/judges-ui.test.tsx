@@ -87,7 +87,7 @@ describe("JudgeInviteForm", () => {
   it("hiển thị nhãn bắt buộc, hỗ trợ email ngoài ĐHĐN và bộ đếm", () => {
     const markup = html(<JudgeInviteForm competitionId="c1" onSuccess={() => {}} />);
     expect(markup).toContain("Danh sách email giám khảo");
-    expect(markup).toContain("Google cá nhân");
+    expect(markup).toContain("chuyên gia ngoài trường dùng email Google");
     expect(markup).toContain("0/50 email");
   });
 });

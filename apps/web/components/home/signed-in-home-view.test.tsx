@@ -114,7 +114,7 @@ describe("SignedInHomeView (T-420)", () => {
     );
     expect(loadingHtml).toContain("Đang tải hạn nộp gần nhất");
     expect(loadingHtml).toContain("Đang tải cuộc thi đang mở");
-    expect(loadingHtml).toContain("Bạn chưa tham gia đội thi nào");
+    expect(loadingHtml).toContain("Bạn chưa vào đội thi nào");
 
     const emptyHtml = renderToStaticMarkup(
       <SignedInHomeView
@@ -129,7 +129,7 @@ describe("SignedInHomeView (T-420)", () => {
       />,
     );
     expect(emptyHtml).toContain("Chưa có hạn nộp bài nào sắp tới");
-    expect(emptyHtml).toContain("Bạn chưa tham gia đội thi nào");
+    expect(emptyHtml).toContain("Bạn chưa vào đội thi nào");
     expect(emptyHtml).toContain("Hiện chưa có cuộc thi nào đang mở đăng ký");
 
     const errorHtml = renderToStaticMarkup(

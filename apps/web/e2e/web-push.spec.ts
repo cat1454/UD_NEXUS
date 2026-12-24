@@ -83,13 +83,13 @@ test.describe("T-130 · Web Push trên SC-19", () => {
       await page.goto("/notifications");
       const main = page.getByRole("main");
       await main.getByRole("tab", { name: "Cài đặt kênh nhận" }).click();
-      const card = main.getByRole("region", { name: "Web Push trên thiết bị này" });
-      const pushSwitches = main.getByRole("switch", { name: "Web Push" });
+      const card = main.getByRole("region", { name: "Thông báo trên thiết bị này" });
+      const pushSwitches = main.getByRole("switch", { name: "Thông báo trên thiết bị" });
       await expect(pushSwitches).toHaveCount(4);
       await expect(pushSwitches.first()).not.toBeChecked();
 
-      await card.getByRole("button", { name: "Bật Web Push" }).click();
-      await expect(card.getByText("Thiết bị này đang nhận Web Push.")).toBeVisible();
+      await card.getByRole("button", { name: "Bật thông báo" }).click();
+      await expect(card.getByText("Thiết bị này đang nhận thông báo.")).toBeVisible();
       for (const item of await pushSwitches.all()) await expect(item).toBeChecked();
       await expect
         .poll(() =>
@@ -136,12 +136,12 @@ test.describe("T-130 · Web Push trên SC-19", () => {
 
       await page.reload();
       await main.getByRole("tab", { name: "Cài đặt kênh nhận" }).click();
-      await card.getByRole("button", { name: "Tắt Web Push" }).click();
-      await expect(card.getByText("Thiết bị này chưa nhận Web Push.")).toBeVisible();
+      await card.getByRole("button", { name: "Tắt thông báo" }).click();
+      await expect(card.getByText("Thiết bị này chưa nhận thông báo.")).toBeVisible();
       await expect.poll(devices).toBe(0);
 
       // Đăng xuất phải gỡ thiết bị, để người dùng sau không nhận thông báo của tài khoản cũ.
-      await card.getByRole("button", { name: "Bật Web Push" }).click();
+      await card.getByRole("button", { name: "Bật thông báo" }).click();
       await expect.poll(devices).toBe(1);
       await page
         .getByRole("banner")

@@ -396,7 +396,7 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
             onSubmit={() => void channel.sendMessage()}
             label={`Tin nhắn gửi ${selected.peerAlias}`}
             pending={sending}
-            hint="Enter để gửi, Shift+Enter xuống dòng. Không gửi số điện thoại, email hay liên kết cá nhân."
+            hint="Enter để gửi, Shift+Enter xuống dòng. Không gửi số điện thoại, email hay đường dẫn cá nhân."
           />
         ) : (
           !blocked && (

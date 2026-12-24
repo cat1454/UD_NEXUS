@@ -94,7 +94,7 @@ export function useVersionRestore(
         setSaveUiState({ phase: "dirty" });
         setRestoreFeedback({
           tone: "warning",
-          message: `Phiên bản #${restored.version} đã được khôi phục trên máy chủ, nhưng chỉnh sửa mới của bạn trên trình duyệt vẫn được giữ nguyên.`,
+          message: `Phiên bản #${restored.version} đã được khôi phục, nhưng chỉnh sửa mới của bạn trên trình duyệt vẫn được giữ nguyên.`,
           hint: "Kiểm tra lại nội dung đang mở rồi bấm Lưu bản thủ công hoặc Làm mới để lấy bản đã khôi phục.",
         });
         return;

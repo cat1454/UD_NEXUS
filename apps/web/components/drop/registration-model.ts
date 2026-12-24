@@ -60,7 +60,7 @@ export const DROP_FILTER_REASON_MESSAGES: Record<string, string> = {
   DUPLICATE:
     "Nội dung trùng với một nhận định khác hoặc lặp từ quá nhiều. Hãy diễn đạt góc nhìn khác.",
   COPIED_PROMPT: "Nội dung quá giống đề bài. Hãy viết bằng lời và góc nhìn của riêng bạn.",
-  INAPPROPRIATE: "Phát hiện từ ngữ không phù hợp hoặc chuỗi lặp độn. Hãy chỉnh lại cho rõ ràng.",
+  INAPPROPRIATE: "Có từ không phù hợp hoặc đoạn bị lặp. Hãy viết lại cho rõ.",
   PERSONAL_INFO: "Phát hiện thông tin cá nhân hoặc đường dẫn. Hãy xóa để giữ ẩn danh trong phiên.",
 };
 

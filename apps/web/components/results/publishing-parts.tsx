@@ -54,7 +54,8 @@ export function RankingTable({
     >
       <table className="w-full min-w-[60rem] border-collapse text-left">
         <caption className="sr-only">
-          Bảng xếp hạng theo điểm trung bình, kèm lựa chọn kết quả và nhận xét Hội đồng cho từng đội
+          Bảng xếp hạng theo điểm trung bình, kèm lựa chọn kết quả và nhận xét của Hội đồng chấm cho
+          từng đội
         </caption>
         <thead className="bg-surface-sunken text-sm">
           <tr>
@@ -74,7 +75,7 @@ export function RankingTable({
               Kết quả
             </th>
             <th scope="col" className="p-3">
-              Nhận xét Hội đồng và tóm tắt công khai
+              Nhận xét của Hội đồng chấm và tóm tắt công khai
             </th>
           </tr>
         </thead>
@@ -118,7 +119,7 @@ function RankingRow({ final, item, row, errors, isLocked, onChange }: RankingRow
       </th>
       <td className="p-3 text-right tabular-nums">{scoreFormatter.format(item.averageScore)}</td>
       <td className="p-3 text-sm text-muted">
-        {item.tieNeedsDecision ? "Đồng hạng, BTC quyết định thứ tự" : "Không"}
+        {item.tieNeedsDecision ? "Đồng hạng, Ban tổ chức quyết định thứ tự" : "Không"}
       </td>
       <td className="p-3">
         <label className="block text-sm font-medium" htmlFor={`outcome-${id}`}>
@@ -195,7 +196,7 @@ function RankingRow({ final, item, row, errors, isLocked, onChange }: RankingRow
       </td>
       <td className="p-3">
         <label className="block text-sm font-medium" htmlFor={`comment-${id}`}>
-          Nhận xét Hội đồng cho {item.teamName} (chỉ đội này thấy)
+          Nhận xét của Hội đồng chấm cho {item.teamName} (chỉ đội này thấy)
         </label>
         <textarea
           id={`comment-${id}`}
@@ -259,7 +260,7 @@ export function TieSection({
       </h2>
       <p className="mt-1 text-muted">
         {isRequired
-          ? "Các đội dưới đây vẫn đồng điểm sau các tiêu chí phá hòa. Sắp xếp thứ tự và ghi lý do trước khi lưu. Thứ tự và lý do đã lưu không được tải lại, nên mỗi lần lưu lại cần nhập lại."
+          ? "Các đội này vẫn bằng điểm. Hãy xếp thứ tự và ghi lý do; mỗi lần lưu cần nhập lại."
           : "Các đội dưới đây đồng điểm; ghi lý do nếu bạn thay đổi thứ tự."}
       </p>
       <div className="mt-3 flex flex-col gap-4">
@@ -337,7 +338,7 @@ export function PreviewPanels({ preview }: { readonly preview: PreviewResponse }
   return (
     <div className="mt-3 grid gap-4 lg:grid-cols-2">
       <div className={PANEL}>
-        <h3 className="text-base font-semibold">Lớp 1 · Công khai</h3>
+        <h3 className="text-base font-semibold">Bảng công khai</h3>
         <p className="text-sm text-muted">
           Chỉ đội đạt giải hoặc đi tiếp; không có điểm và thứ hạng.
         </p>
@@ -358,7 +359,7 @@ export function PreviewPanels({ preview }: { readonly preview: PreviewResponse }
         )}
       </div>
       <div className={PANEL}>
-        <h3 className="text-base font-semibold">Lớp 2 · Thông báo riêng từng đội</h3>
+        <h3 className="text-base font-semibold">Thông báo riêng từng đội</h3>
         <p className="text-sm text-muted">Mỗi đội chỉ thấy kết quả và nhận xét của đội mình.</p>
         {preview.privateLayer.length === 0 ? (
           <p className="mt-3 text-muted">Chưa có thông báo nào.</p>
@@ -371,7 +372,7 @@ export function PreviewPanels({ preview }: { readonly preview: PreviewResponse }
                   {item.outcome === "AWARDED" && item.awardTitle ? ` (${item.awardTitle})` : ""}
                 </p>
                 {item.councilComment && (
-                  <p className="text-sm">Nhận xét Hội đồng: {item.councilComment}</p>
+                  <p className="text-sm">Nhận xét của Hội đồng chấm: {item.councilComment}</p>
                 )}
               </li>
             ))}

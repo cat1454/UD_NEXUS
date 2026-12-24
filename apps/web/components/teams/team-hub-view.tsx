@@ -55,10 +55,10 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
     setIdentity((prev) => applyIdentityOutcome(prev, outcome));
     setIdentitySuccessMessage(
       outcome.verificationStatus === "DOMAIN_VERIFIED"
-        ? "Đã xác thực email trường thành công. Bạn có thể tạo hoặc gia nhập đội ngay."
+        ? "Đã xác thực email trường thành công. Bạn có thể tạo hoặc vào đội ngay."
         : identity.verificationRejected
           ? REJECTED_IDENTITY_COPY.saved
-          : "Đã ghi nhận Trường thành viên và MSSV. Bạn có thể tạo hoặc gia nhập đội ngay trong lúc chờ BTC đối chiếu.",
+          : "Đã ghi nhận Trường thành viên và MSSV. Bạn có thể tạo hoặc vào đội ngay trong lúc chờ kiểm tra.",
     );
     router.refresh();
   }
@@ -97,7 +97,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
           <p className="text-sm text-muted sm:text-base">
             {hasTeams
               ? "Quản lý đội thi theo từng cuộc thi, chia sẻ mã mời và theo dõi điều kiện dự thi."
-              : "Bắt đầu hành trình dự thi bằng cách lập đội mới hoặc gia nhập đội hiện có qua mã mời 6 ký tự."}
+              : "Bắt đầu hành trình dự thi bằng cách lập đội mới hoặc vào đội hiện có qua mã mời 6 ký tự."}
           </p>
         </div>
         {/* Một nút tạo đội duy nhất ở đầu trang. Khi chưa xác minh, nút mở xác minh nằm ở thông báo
@@ -135,7 +135,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
       {/* Nhắc hoàn thiện định danh khi chưa có trường/MSSV */}
       {!identity.hasValidIdentity && (
         <section
-          aria-label="Hoàn thiện định danh sinh viên"
+          aria-label="Hoàn thiện hồ sơ sinh viên"
           className="flex flex-col gap-3 rounded-lg border border-warning-strong/40 bg-warning-subtle p-5 sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-start gap-3">
@@ -149,7 +149,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
               <h2 className="text-base text-warning">
                 {identity.verificationRejected
                   ? REJECTED_IDENTITY_COPY.title
-                  : "Cần xác minh trường thành viên trước khi lập hoặc gia nhập đội"}
+                  : "Cần xác minh trường thành viên trước khi lập hoặc vào đội"}
               </h2>
               <p className="text-sm text-text">
                 {identity.verificationRejected
@@ -164,7 +164,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
             onClick={() =>
               openIdentityModal({
                 reason:
-                  "Xác minh nhanh bằng email trường Đại học Đà Nẵng hoặc khai báo Trường + MSSV để tạo đội và gia nhập đội thi.",
+                  "Xác minh nhanh bằng email trường Đại học Đà Nẵng hoặc khai báo Trường + MSSV để tạo đội và vào đội thi.",
               })
             }
             className="shrink-0"
@@ -183,10 +183,9 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
           <div className="flex items-start gap-3">
             <Icon name="info" className="mt-1 text-info" />
             <p className="text-sm text-muted">
-              Hồ sơ sinh viên của bạn đang ở trạng thái{" "}
-              <strong className="font-semibold text-text">Chờ đối chiếu</strong>. Bạn vẫn tạo và gia
-              nhập đội bình thường, hoặc xác minh ngay bằng email trường Đại học Đà Nẵng để nhận huy
-              hiệu xác thực.
+              Hồ sơ sinh viên của bạn đang{" "}
+              <strong className="font-semibold text-text">chờ kiểm tra</strong>. Bạn vẫn tạo và vào
+              đội được. Xác minh bằng email trường để nhận huy hiệu ngay.
             </p>
           </div>
           <Button
@@ -253,7 +252,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
                 Lựa chọn 2 · Vai trò Thành viên
               </p>
               <h2 id="join-team-heading" className="text-xl font-semibold text-text">
-                Gia nhập đội bằng mã mời
+                Vào đội bằng mã mời
               </h2>
               <p className="text-muted">
                 Nhập mã 6 ký tự từ Trưởng nhóm (ví dụ{" "}
@@ -265,7 +264,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
               onIdentityRequired={() =>
                 openIdentityModal({
                   reason:
-                    "Hoàn thiện thông tin trường thành viên trước khi gia nhập đội để hệ thống xác minh hồ sơ sinh viên và kiểm tra điều kiện dự thi.",
+                    "Hoàn thiện thông tin trường thành viên trước khi vào đội để hệ thống xác minh hồ sơ sinh viên và kiểm tra điều kiện dự thi.",
                 })
               }
               onJoined={(result) => {
@@ -405,7 +404,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
                 id="join-another-team-heading"
                 className="text-xs font-semibold tracking-wider text-muted uppercase"
               >
-                Gia nhập đội ở cuộc thi khác
+                Vào đội ở cuộc thi khác
               </h2>
               <p className="mt-2 mb-4 text-sm text-muted">
                 Có mã mời từ đồng đội ở một cuộc thi khác? Nhập mã 6 ký tự bên dưới.
@@ -413,8 +412,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
               <InviteCodeJoinForm
                 onIdentityRequired={() =>
                   openIdentityModal({
-                    reason:
-                      "Hoàn thiện thông tin trường thành viên trước khi gia nhập đội thi mới.",
+                    reason: "Hoàn thiện thông tin trường thành viên trước khi vào đội thi mới.",
                   })
                 }
                 onJoined={(result) => {

@@ -163,13 +163,13 @@ export function RevokeJudgeDialog({
       open={judge !== null}
       onClose={resetAndClose}
       onConfirm={() => void handleConfirm()}
-      title={isAccepted ? "Rút giám khảo khỏi hội đồng" : "Thu hồi lời mời giám khảo"}
+      title={isAccepted ? "Rút giám khảo khỏi Hội đồng chấm" : "Thu hồi lời mời giám khảo"}
       description={
         isAccepted
-          ? `Bạn sắp rút ${displayName} khỏi Hội đồng chấm. Các bảng điểm đã khóa và lịch sử phân công cũ vẫn được giữ nguyên. Nếu giám khảo còn bài đang chấm chưa khóa, hãy thay thế trước.`
-          : `Đường dẫn của ${displayName} sẽ mất hiệu lực ngay sau khi thu hồi và không thể dùng để tham gia hội đồng.`
+          ? `Bạn sắp rút ${displayName} khỏi Hội đồng chấm. Bảng điểm đã khóa và lịch sử phân công vẫn giữ. Nếu còn bài đang chấm, hãy thay giám khảo trước.`
+          : `Đường dẫn của ${displayName} sẽ mất hiệu lực ngay sau khi thu hồi và không thể dùng để tham gia Hội đồng chấm.`
       }
-      confirmLabel={isAccepted ? "Rút giám khảo khỏi hội đồng" : "Thu hồi lời mời"}
+      confirmLabel={isAccepted ? "Rút giám khảo khỏi Hội đồng chấm" : "Thu hồi lời mời"}
       irreversible
       confirmVariant="danger"
       loading={loading}
@@ -296,7 +296,7 @@ export function ReplaceJudgeDialog({
       title="Thay thế giám khảo quá hạn"
       description={
         assignment
-          ? `Đội ${assignment.teamName} — phân công hiện tại của ${assignment.judgeName} (hạn ${formatJudgingDateTime(assignment.dueAt)}). Máy chủ sẽ kiểm tra lại hạn chấm, xung đột lợi ích và điều kiện hợp lệ khi xác nhận.`
+          ? `Đội ${assignment.teamName} — phân công hiện tại của ${assignment.judgeName} (hạn ${formatJudgingDateTime(assignment.dueAt)}). Hệ thống kiểm tra lại điều kiện khi bạn xác nhận.`
           : ""
       }
       confirmLabel="Xác nhận thay giám khảo"
@@ -360,7 +360,7 @@ export function ReplaceJudgeDialog({
 
       <ReasonTextarea
         label="Lý do thay thế"
-        hint="Ghi rõ nguyên nhân chuyển giao để lưu nhật ký kiểm toán."
+        hint="Ghi rõ nguyên nhân chuyển giao để lưu nhật ký hệ thống."
         value={reason}
         maxLength={MAX_ASSIGNMENT_REASON_LENGTH}
         disabled={loading}
@@ -448,7 +448,7 @@ export function UnlockScoreDialog({ assignment, onClose, onSuccess }: UnlockScor
       title="Mở khóa bảng điểm"
       description={
         assignment
-          ? `Bạn sắp mở khóa bảng điểm của ${assignment.judgeName} cho đội ${assignment.teamName}. Điểm số và nhận xét đã lưu không bị xóa; giám khảo sẽ nhận thông báo để tiếp tục chỉnh sửa và khóa lại.`
+          ? `Bạn sắp mở khóa bảng điểm của ${assignment.judgeName} cho đội ${assignment.teamName}. Điểm và nhận xét vẫn giữ. Giám khảo nhận thông báo để sửa và khóa lại.`
           : ""
       }
       confirmLabel="Mở khóa bảng điểm"
@@ -458,7 +458,7 @@ export function UnlockScoreDialog({ assignment, onClose, onSuccess }: UnlockScor
     >
       <ReasonTextarea
         label="Lý do mở khóa"
-        hint="Bắt buộc theo quy định minh bạch điểm số; nội dung này được ghi vào nhật ký kiểm toán."
+        hint="Bắt buộc theo quy định minh bạch điểm số; nội dung này được ghi vào nhật ký hệ thống."
         value={reason}
         maxLength={MAX_ASSIGNMENT_REASON_LENGTH}
         disabled={loading}

@@ -161,7 +161,7 @@ async function executeSubmit(
   if (!updated) {
     throw new ApiError("CONFLICT", {
       message: "Đề tài không còn ở trạng thái bản nháp để gửi thuyết minh.",
-      hint: "Tải lại đề tài. Chỉ gửi được khi hồ sơ ở trạng thái DRAFT.",
+      hint: "Tải lại đề tài. Chỉ gửi được khi đề tài còn là bản nháp.",
     });
   }
 

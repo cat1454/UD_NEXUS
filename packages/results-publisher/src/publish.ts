@@ -133,7 +133,9 @@ async function assertPublishable(tx: Tx, round: LockedRound) {
     });
   if (!(await scoresFinalized(tx, round))) throw new ApiError("SCORES_NOT_FINALIZED");
   if (!(await councilApproved(tx, round.id)))
-    throw new ApiError("CONFLICT", { hint: "Cần Trưởng BGK xác nhận bản dự thảo hiện tại." });
+    throw new ApiError("CONFLICT", {
+      hint: "Cần Trưởng Ban giám khảo xác nhận bản dự thảo hiện tại.",
+    });
 }
 
 /** Dùng cùng mốc với competition_results.published_at, kể cả khi thành viên rời rồi vào lại. */
@@ -332,7 +334,7 @@ async function replayRequest(
         replayed: true,
       };
   }
-  throw new ApiError("CONFLICT", { message: "Idempotency-Key đã được dùng cho yêu cầu khác." });
+  throw new ApiError("CONFLICT", { message: "Yêu cầu này đã được gửi với nội dung khác." });
 }
 
 /**
@@ -457,7 +459,7 @@ const CANCEL_REASONS = {
   APPROVAL_INVALID: {
     status: "APPROVAL_INVALID",
     action: "RESULTS_APPROVAL_INVALID",
-    body: "Xác nhận của Trưởng BGK không còn hiệu lực. Hãy trình lại dự thảo.",
+    body: "Xác nhận của Trưởng Ban giám khảo không còn hiệu lực. Hãy gửi duyệt lại dự thảo.",
   },
   SCORES_NOT_FINALIZED: {
     status: "SCORES_NOT_FINALIZED",

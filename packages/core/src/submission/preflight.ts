@@ -58,10 +58,10 @@ export function evaluateSubmissionPreflight(input: {
       ok: hasMaterial && input.linkCheckStatuses.every((status) => status === "PUBLIC_OK"),
       severity: "BLOCKING",
       message: hasMaterial
-        ? "Quyền truy cập công khai của các liên kết."
+        ? "Quyền truy cập công khai của các đường dẫn."
         : "Hồ sơ chưa có tài liệu dự thi.",
       hint: hasMaterial
-        ? "Xem hướng dẫn bên cạnh từng liên kết chưa đạt."
+        ? "Xem hướng dẫn bên cạnh từng đường dẫn chưa đạt."
         : "Thêm ít nhất một đường dẫn công khai tới tài liệu dự thi.",
     },
     {

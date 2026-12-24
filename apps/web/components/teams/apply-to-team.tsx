@@ -90,7 +90,7 @@ export function ApplyToTeam({
               Lời giới thiệu (không bắt buộc)
             </label>
             <p id={`${messageId}-hint`} className="text-sm text-muted">
-              Bạn làm được gì và vì sao chọn đội này. Không ghi số điện thoại, email hoặc liên kết.
+              Bạn làm được gì và vì sao chọn đội này. Không ghi số điện thoại, email hoặc đường dẫn.
               Tối đa {TEAM_APPLICATION_MESSAGE_MAX_LENGTH} ký tự.
             </p>
             <textarea

@@ -92,14 +92,14 @@ export function createCreateAdminEmailDomainHandler(
         if (university === null) {
           throw new ApiError("NOT_FOUND", {
             message: "Không tìm thấy trường thành viên Đại học Đà Nẵng.",
-            hint: "Chọn trường thành viên từ danh sách /api/v1/universities.",
+            hint: "Chọn trường thành viên trong danh sách.",
           });
         }
         if (!university.isActive) {
           throw new ApiError("CONFLICT", {
             message:
               "Trường thành viên này đang tạm ngừng hoạt động nên không thể thêm tên miền mới.",
-            hint: "Chọn trường thành viên đang hoạt động từ danh sách /api/v1/universities.",
+            hint: "Chọn trường thành viên đang hoạt động trong danh sách.",
           });
         }
 
@@ -147,7 +147,7 @@ export function createCreateAdminEmailDomainHandler(
       if (hasPrismaCode(error, FOREIGN_KEY_VIOLATION)) {
         throw new ApiError("NOT_FOUND", {
           message: "Không tìm thấy trường thành viên Đại học Đà Nẵng.",
-          hint: "Chọn trường thành viên từ danh sách /api/v1/universities.",
+          hint: "Chọn trường thành viên trong danh sách.",
           cause: error,
         });
       }
@@ -190,7 +190,7 @@ export function createUpdateAdminEmailDomainHandler(
                 {
                   location: "body",
                   field: "tenantId",
-                  message: "Mã tenant chỉ áp dụng cho nhà cung cấp MICROSOFT (Microsoft 365).",
+                  message: "Mã tổ chức Microsoft chỉ dùng cho nhà cung cấp Microsoft 365.",
                 },
               ],
             },

@@ -29,7 +29,7 @@ const QUEUES = {
   UNIT_OFFICER: {
     title: "Xét duyệt đề tài",
     description:
-      "Duyệt đề tài đã được GVHD xác nhận và ghi kết luận cho đề tài đã nộp báo cáo tổng kết.",
+      "Duyệt đề tài đã được giảng viên hướng dẫn xác nhận và ghi kết luận cho đề tài đã nộp báo cáo tổng kết.",
     tabs: [
       {
         status: "AWAITING_UNIT",

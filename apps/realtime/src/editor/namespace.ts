@@ -53,7 +53,7 @@ interface KnownLock {
 
 function redisUnavailable(error: unknown): ApiError {
   return new ApiError("SERVICE_NOT_READY", {
-    message: "Dịch vụ khóa trường trên Redis tạm thời không khả dụng.",
+    message: "Tính năng khóa mục đang sửa tạm thời không hoạt động.",
     hint: "Thử lại sau vài giây; khóa đang giữ vẫn tự hết hạn sau 60 giây nếu không gia hạn được.",
     cause: error,
   });
@@ -313,8 +313,8 @@ export function createEditorHandlers(nsp: DropNamespace, deps: EditorNamespaceDe
     }
     if (result.status === "NOT_FOUND") {
       throw new ApiError("NOT_FOUND", {
-        message: "Khóa chỉnh sửa của trường không còn hiệu lực.",
-        hint: "Giữ lại khóa bằng POST /submissions/{submissionId}/field-locks trước khi sửa tiếp.",
+        message: "Khóa chỉnh sửa của mục này không còn hiệu lực.",
+        hint: "Chọn lại mục này để sửa tiếp.",
       });
     }
     const holder = await findHolder(submissionId, fieldKey);

@@ -65,7 +65,7 @@ async function lockUniversity(tx: Prisma.TransactionClient, id: string) {
   if (rows.length === 0)
     throw new ApiError("NOT_FOUND", {
       message: "Không tìm thấy trường thành viên.",
-      hint: "Chọn trường từ danh sách /api/v1/universities.",
+      hint: "Chọn trường trong danh sách.",
     });
 }
 

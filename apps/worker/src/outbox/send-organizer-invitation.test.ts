@@ -99,7 +99,7 @@ describe("invitation delivery", () => {
       now: () => now,
     })(judgeEvent);
     expect(send).toHaveBeenCalledOnce();
-    expect(send.mock.calls[0]?.[0].subject).toContain("hội đồng chấm");
+    expect(send.mock.calls[0]?.[0].subject).toContain("Hội đồng chấm");
     expect(send.mock.calls[0]?.[0].text).toContain("Hackathon");
   });
 
@@ -159,7 +159,7 @@ describe("invitation delivery", () => {
       now: () => now,
     })(staffEvent);
     expect(send).toHaveBeenCalledOnce();
-    expect(send.mock.calls[0]?.[0].subject).toContain("Ban Tổ Chức cuộc thi");
+    expect(send.mock.calls[0]?.[0].subject).toContain("Ban tổ chức cuộc thi");
     expect(send.mock.calls[0]?.[0].text).toContain("AI Challenge");
   });
 

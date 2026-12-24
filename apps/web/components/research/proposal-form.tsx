@@ -136,7 +136,9 @@ export function ProposalForm({ project, onChanged, onStale }: ProposalFormProps)
         }}
       />
       {missing.length > 0 && (
-        <p className="text-sm text-muted">Để gửi GVHD, cần điền thêm: {missing.join(", ")}.</p>
+        <p className="text-sm text-muted">
+          Để gửi giảng viên hướng dẫn, cần điền thêm: {missing.join(", ")}.
+        </p>
       )}
       <div className="flex flex-wrap items-start gap-3">
         <Button
@@ -144,7 +146,7 @@ export function ProposalForm({ project, onChanged, onStale }: ProposalFormProps)
           disabledReason={missing.length > 0 ? "Thuyết minh chưa đủ mục." : undefined}
           onClick={() => setConfirming(true)}
         >
-          Gửi cho GVHD
+          Gửi cho giảng viên hướng dẫn
         </Button>
         <Button type="submit" variant="secondary" loading={pending}>
           Lưu bản nháp
@@ -156,7 +158,7 @@ export function ProposalForm({ project, onChanged, onStale }: ProposalFormProps)
         onClose={() => setConfirming(false)}
         onConfirm={() => void submit()}
         loading={pending}
-        title="Gửi thuyết minh cho GVHD?"
+        title="Gửi thuyết minh cho giảng viên hướng dẫn?"
         description={[
           `Bạn không sửa được thuyết minh khi ${names.advisor} đang xem xét.`,
           pendingInvites > 0

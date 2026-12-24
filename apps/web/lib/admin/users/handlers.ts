@@ -112,7 +112,7 @@ export function createVerifyAdminUserHandler(
       if (user === null) throw new ApiError("NOT_FOUND");
       if (user.verificationStatus !== "UNVERIFIED") {
         throw new ApiError("CONFLICT", {
-          message: "Tài khoản không còn ở trạng thái UNVERIFIED.",
+          message: "Tài khoản này không còn ở trạng thái chưa xác minh.",
           hint: "Tải lại danh sách và kiểm tra trạng thái xác minh hiện tại.",
         });
       }

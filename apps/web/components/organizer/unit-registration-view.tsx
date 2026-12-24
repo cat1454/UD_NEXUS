@@ -108,7 +108,7 @@ function changeUnitType(form: FormState, unitType: OrganizerUnitType): FormState
 }
 
 function reviewerName(unit: OrganizerUnitItem): string {
-  return unit.parentUnit?.name ?? "Quản trị Đại học Đà Nẵng";
+  return unit.parentUnit?.name ?? "Quản trị viên Đại học Đà Nẵng";
 }
 
 function UnitCard({
@@ -567,7 +567,7 @@ export function UnitRegistrationView({
             <p className="text-sm text-muted">
               {editingUnit
                 ? "Sửa các ô theo lời nhắn rồi gửi lại. Ô bạn đã đổi được đánh dấu “Đã sửa”."
-                : "Người thẩm định dùng liên kết minh chứng để xác nhận đơn vị có thật."}{" "}
+                : "Người thẩm định dùng đường dẫn minh chứng để xác nhận đơn vị có thật."}{" "}
               Ô có dấu <span className="text-danger">*</span> là bắt buộc.
             </p>
           </div>
@@ -666,7 +666,7 @@ export function UnitRegistrationView({
             </div>
 
             <TextField
-              label={fieldLabel("Liên kết minh chứng", "evidenceUrl")}
+              label={fieldLabel("Đường dẫn minh chứng", "evidenceUrl")}
               type="url"
               inputMode="url"
               value={form.evidenceUrl}

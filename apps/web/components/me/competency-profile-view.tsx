@@ -718,9 +718,8 @@ export function CompetencyProfileView() {
                   Hồ sơ năng lực học thuật dành cho sinh viên
                 </h2>
                 <p className="text-sm text-muted">
-                  Các mục Biểu đồ 4 trục tư duy, Đồ án học phần PBL, Thành tích cuộc thi và Kho Thẻ
-                  tổng kết thảo luận chỉ áp dụng cho tài khoản sinh viên. Bạn vẫn có thể cập nhật
-                  thông tin hồ sơ cơ bản và xem liên hệ đã định danh trong phần Hồ sơ cơ bản.
+                  Biểu đồ tư duy, đồ án, thành tích và Thẻ tổng kết chỉ dành cho sinh viên. Bạn vẫn
+                  sửa được hồ sơ cơ bản.
                 </p>
               </div>
             </section>
@@ -738,7 +737,8 @@ export function CompetencyProfileView() {
                       Biểu đồ 4 trục tư duy
                     </h2>
                     <p className="mt-0.5 text-sm text-muted">
-                      Mặc định ở chế độ riêng tư; bạn có thể bật công khai khi muốn chia sẻ.
+                      Cho thấy bạn hay góp ý về công nghệ, kinh doanh, con người hay nghiệp vụ khi
+                      ghép đội. Chỉ mình bạn thấy, trừ khi bật công khai.
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -775,10 +775,10 @@ export function CompetencyProfileView() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <h2 id="pbl-heading" className="text-lg font-semibold text-text">
-                      Đồ án học phần PBL ({profile.pblProjects.length})
+                      Đồ án học phần (PBL): {profile.pblProjects.length})
                     </h2>
                     <p className="mt-0.5 text-sm text-muted">
-                      Tổng hợp đồ án và sản phẩm thực hành thể hiện năng lực triển khai.
+                      PBL là học qua dự án. Thêm đồ án và sản phẩm thực hành bạn đã làm.
                     </p>
                   </div>
                   <Button
@@ -797,7 +797,7 @@ export function CompetencyProfileView() {
                   <div className="rounded-xl border border-dashed border-border px-4 py-5">
                     <FlatEmptyState
                       icon="inbox"
-                      title="Chưa có đồ án PBL nào"
+                      title="Chưa có đồ án học phần nào"
                       description="Thêm đồ án học phần hoặc sản phẩm thực hành để làm nổi bật năng lực triển khai của bạn."
                     />
                   </div>
@@ -1052,10 +1052,10 @@ export function CompetencyProfileView() {
               >
                 <div className="min-w-0">
                   <h2 id="contacts-heading" className="text-lg font-semibold text-text">
-                    Liên hệ đã định danh ({profile.contacts.length})
+                    Danh bạ ({profile.contacts.length})
                   </h2>
                   <p className="mt-0.5 text-sm text-muted">
-                    Những bạn đã cùng đồng ý mở danh tính từ Bảng tin ý tưởng hoặc Phiên ghép đội.
+                    Những bạn đã cùng đồng ý xem danh tính ở Bảng tin ý tưởng hoặc Phiên ghép đội.
                   </p>
                 </div>
 
@@ -1063,8 +1063,8 @@ export function CompetencyProfileView() {
                   <div className="rounded-xl border border-dashed border-border px-4 py-5">
                     <FlatEmptyState
                       icon="chat"
-                      title="Chưa có liên hệ đã định danh"
-                      description="Khi bạn và người đăng bài trên Bảng tin ý tưởng cùng đồng ý mở danh tính, liên hệ sẽ hiện tại đây."
+                      title="Danh bạ đang trống"
+                      description="Khi bạn và người đăng bài trên Bảng tin ý tưởng cùng đồng ý xem danh tính, liên hệ sẽ hiện tại đây."
                       action={
                         isSuspended ? undefined : (
                           <Link href={{ pathname: "/feed" }} className={actionStyles("text", "sm")}>
@@ -1101,7 +1101,7 @@ export function CompetencyProfileView() {
                         </div>
                         {contact.revealedAt && (
                           <span className="shrink-0 text-xs text-muted">
-                            Định danh ngày {formatDateVi(contact.revealedAt)}
+                            Xem danh tính ngày {formatDateVi(contact.revealedAt)}
                           </span>
                         )}
                       </li>

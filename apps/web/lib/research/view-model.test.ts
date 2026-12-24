@@ -87,8 +87,8 @@ describe("projectHistory", () => {
       ],
     };
     expect(projectHistory(project).map((entry) => entry.title)).toEqual([
-      "GVHD trả về bản nháp",
-      "GVHD xác nhận hướng dẫn",
+      "Giảng viên trả về bản nháp",
+      "Giảng viên xác nhận hướng dẫn",
       "Nộp báo cáo tổng kết",
       "Nghiệm thu không đạt",
     ]);

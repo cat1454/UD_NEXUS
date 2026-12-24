@@ -123,7 +123,7 @@ async function fillValidDraft(page: Page) {
   await main(page).getByLabel("Kết quả của Đội Xanh Lá").selectOption("AWARDED");
   await main(page).getByLabel("Giải của Đội Xanh Lá", { exact: true }).selectOption("Giải Nhất");
   await main(page)
-    .getByLabel("Nhận xét Hội đồng cho Đội Xanh Lá (chỉ đội này thấy)")
+    .getByLabel("Nhận xét của Hội đồng chấm cho Đội Xanh Lá (chỉ đội này thấy)")
     .fill("Rất khả thi.");
   await main(page).getByLabel("Kết quả của Đội Sóng").selectOption("ADVANCED");
   await main(page).getByLabel("Kết quả của Đội Mây").selectOption("ELIMINATED");
@@ -254,9 +254,9 @@ test("lưu Dự thảo: kiểm tra bắt buộc, gửi đúng thân PUT kèm CSR
     tieDecisions: [],
   });
   await expect(main(page).getByText("Dự thảo, chưa công bố")).toBeVisible();
-  await expect(main(page).getByText("Lớp 1 · Công khai")).toBeVisible();
-  await expect(main(page).getByText("Lớp 2 · Thông báo riêng từng đội")).toBeVisible();
-  await expect(main(page).getByText("Nhận xét Hội đồng: Rất khả thi.")).toBeVisible();
+  await expect(main(page).getByRole("heading", { name: "Bảng công khai" })).toBeVisible();
+  await expect(main(page).getByRole("heading", { name: "Thông báo riêng từng đội" })).toBeVisible();
+  await expect(main(page).getByText("Nhận xét của Hội đồng chấm: Rất khả thi.")).toBeVisible();
   await expect(
     main(page)
       .getByText(/Điểm TB|8,75/)
@@ -308,7 +308,7 @@ test("đồng điểm: bắt buộc lý do, đổi thứ tự bằng nút và g�
     return route.fulfill({ status: 200, json: { data: [] } });
   });
   await page.goto(PAGE_URL);
-  await expect(main(page).getByText("Đồng hạng, BTC quyết định thứ tự")).toHaveCount(2);
+  await expect(main(page).getByText("Đồng hạng, Ban tổ chức quyết định thứ tự")).toHaveCount(2);
   await fillValidDraft(page);
   await main(page).getByRole("button", { name: "Lưu Dự thảo" }).click();
   await expect(
@@ -473,8 +473,8 @@ test("tải lại trang: khôi phục Dự thảo đã lưu từ API-103 và c�
   await expect(main(page).getByLabel("Giải của Đội Xanh Lá", { exact: true })).toHaveValue("GOLD");
   await expect(main(page).getByLabel("Kết quả của Đội Sóng")).toHaveValue("ADVANCED");
   await expect(main(page).getByLabel("Kết quả của Đội Mây")).toHaveValue("ELIMINATED");
-  await expect(main(page).getByText("Nhận xét Hội đồng: Rất khả thi.")).toBeVisible();
-  await expect(main(page).getByText(/Điểm của vòng chưa chốt: bảng điểm đã mở khóa/)).toBeVisible();
+  await expect(main(page).getByText("Nhận xét của Hội đồng chấm: Rất khả thi.")).toBeVisible();
+  await expect(main(page).getByText(/Có bảng điểm vừa mở khóa hoặc vừa sửa/)).toBeVisible();
   await expect(main(page).getByText(NOT_FINALIZED_BLOCK)).toBeVisible();
   await expectNoWcagViolations(page, info);
 });

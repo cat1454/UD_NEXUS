@@ -164,7 +164,7 @@ export function ProjectHeader({
       <h1 className="max-w-full text-2xl break-words text-text">{project.title}</h1>
       <p className="text-muted">
         Chủ nhiệm: {project.lead.displayName}
-        {university !== null && ` (${university})`} · GVHD:{" "}
+        {university !== null && ` (${university})`} · Giảng viên hướng dẫn:{" "}
         {project.advisor?.displayName ?? "chưa chọn"} · Đơn vị chủ trì:{" "}
         {project.unit?.name ?? "chưa chọn"}
       </p>

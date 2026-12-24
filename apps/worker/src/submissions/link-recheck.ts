@@ -125,8 +125,8 @@ export function submissionLinkRecheckHandlers({
           type: "SUBMISSION_LINK_FIX_REQUIRED",
           eventGroup: "DEADLINE",
           recipientIds,
-          title: "Cần sửa liên kết bài nộp",
-          body: `${failedCount} liên kết trong bài nộp không truy cập công khai được. Trong 24 giờ, Trưởng nhóm hãy mở bài nộp và cập nhật các liên kết được đánh dấu. Kiểm tra quyền xem công khai hoặc dùng URL HTTPS từ nền tảng được hỗ trợ.`,
+          title: "Cần sửa đường dẫn bài nộp",
+          body: `${failedCount} đường dẫn trong bài nộp chưa mở công khai. Trưởng nhóm có 24 giờ để sửa các đường dẫn được đánh dấu.`,
           linkPath: `/teams/${submission.teamId}/submissions/${submission.roundId}`,
         });
         const noticeEvent = await enqueueEvent(tx, {

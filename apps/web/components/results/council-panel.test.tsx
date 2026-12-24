@@ -95,12 +95,12 @@ describe("council-model", () => {
     ).toBe("TS. Trần Minh");
     expect(
       actorLabel({ action: "COUNCIL_RETURN", at: "", reason: null, actorId: TEAM_A }, data),
-    ).toBe("Trưởng BGK");
+    ).toBe("Trưởng Ban giám khảo");
     expect(
       actorLabel({ action: "COUNCIL_SUBMIT", at: "", reason: null, actorId: TEAM_A }, data),
     ).toBe("Ban tổ chức");
     expect(actorLabel({ action: "OTHER", at: "", reason: null, actorId: null }, data)).toBe(
-      "Thành viên hội đồng",
+      "Thành viên Hội đồng chấm",
     );
     expect(formatCouncilTime("2026-12-20T10:00:00.000Z")).toBe("17:00, 20/12");
   });
@@ -176,7 +176,7 @@ describe("CouncilReviewView", () => {
     expect(html).toContain('aria-current="step"');
     expect(html).toContain("Giải trình nội bộ của Ban tổ chức");
     expect(html).toContain("<details");
-    expect(html).toContain("Trả lại BTC");
+    expect(html).toContain("Trả lại Ban tổ chức");
     expect(html).toContain("Xác nhận kết quả");
     expect(html).toContain("sticky");
     expect(html).not.toContain("Xóa lý do trả lại");
@@ -237,7 +237,7 @@ describe("CouncilReviewView", () => {
         onSend={() => Promise.resolve(null)}
       />,
     );
-    expect(html).not.toContain("Trả lại BTC");
+    expect(html).not.toContain("Trả lại Ban tổ chức");
   });
 
   it("báo thành công bằng thẻ ui-pop", () => {
@@ -247,7 +247,7 @@ describe("CouncilReviewView", () => {
     expect(html).toContain("ui-pop");
     expect(html).toContain("Đã xác nhận kết quả");
     expect(html).toContain('tabindex="-1"');
-    expect(html).not.toContain("Trả lại BTC");
+    expect(html).not.toContain("Trả lại Ban tổ chức");
   });
 
   it("người không phải Trưởng BGK thấy lời giải thích dễ hiểu", () => {
@@ -273,7 +273,7 @@ describe("CouncilHistory", () => {
         })}
       />,
     );
-    expect(html).toContain("Trình duyệt");
+    expect(html).toContain("Gửi duyệt");
     expect(html).toContain("Ban tổ chức");
     expect(html).not.toContain(TEAM_A);
   });

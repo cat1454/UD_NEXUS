@@ -5,7 +5,7 @@ import { getShellContext } from "@/lib/shell/current";
 import { loadStudentIdentityState } from "@/lib/teams/server-data";
 
 export const metadata: Metadata = {
-  title: "Gia nhập đội thi",
+  title: "Vào đội thi",
 };
 
 interface JoinTeamPageProps {

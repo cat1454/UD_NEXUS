@@ -289,7 +289,7 @@ function RecruitmentForm({
       <div className="flex flex-col gap-1">
         <FormLabel htmlFor={descriptionId}>Giới thiệu đội và người đội cần</FormLabel>
         <p id={`${descriptionId}-hint`} className="text-sm text-muted">
-          Không ghi số điện thoại, email hoặc liên kết. Tối đa{" "}
+          Không ghi số điện thoại, email hoặc đường dẫn. Tối đa{" "}
           {TEAM_RECRUITMENT_DESCRIPTION_MAX_LENGTH} ký tự.
         </p>
         <textarea

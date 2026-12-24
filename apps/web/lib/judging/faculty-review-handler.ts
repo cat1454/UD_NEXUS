@@ -163,7 +163,7 @@ export function createReviewJudgeFacultyHandler(
           action: "JUDGE_FACULTY_REVIEWED",
           targetType: "JUDGE_FACULTY_REVIEW",
           targetId: review.id,
-          reason: "Rà soát COI theo khoa.",
+          reason: "Rà soát xung đột lợi ích theo khoa.",
           beforeData: previous
             ? { status: previous.status, reviewedMemberCount: previous.reviewedMemberIds.length }
             : null,
@@ -201,7 +201,7 @@ export function createReviewJudgeFacultyHandler(
                 action: "JUDGE_ASSIGNMENT_COI_REPLACED",
                 targetType: "JUDGE_ASSIGNMENT",
                 targetId: assignment.id,
-                reason: "BTC xác nhận COI theo khoa.",
+                reason: "Ban tổ chức xác nhận xung đột lợi ích theo khoa.",
                 beforeData: { status: assignment.status },
                 afterData: { status: "REPLACED", competitionId: competition.id, teamId: team.id },
                 correlationId: toAuditCorrelationId(correlationId),
@@ -220,8 +220,8 @@ export function createReviewJudgeFacultyHandler(
                 type: "JUDGE_FACULTY_REVIEWED",
                 eventGroup: "ROLE_EVENTS",
                 recipientIds: recipientIds.slice(offset, offset + 1000),
-                title: "Kết quả rà soát COI theo khoa",
-                body: `BTC đã xác định có xung đột cần xử lý trong hội đồng chấm. Mở SC-28 để xem và thay phân công.`,
+                title: "Kết quả rà soát xung đột lợi ích theo khoa",
+                body: `Ban tổ chức đã xác định có xung đột cần xử lý trong Hội đồng chấm. Mở trang Hội đồng chấm để xem và thay phân công.`,
                 linkPath: `/organizer/competitions/${competition.id}/judges`,
               }),
             );

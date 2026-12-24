@@ -126,7 +126,7 @@ test("Chủ trì mời Cộng tác viên; người nhận chỉ vào được cu
     await expect(member.getByRole("button", { name: "Xóa bản nháp" })).toHaveCount(0);
     await expect(member.getByText("Cuộc thi chỉ có một Chủ trì.")).toHaveCount(0);
     await member.goto(`/organizer/competitions/${competition.id}/organizers`);
-    await expect(member.getByText("Chỉ Chủ trì mới mời được người")).toBeVisible();
+    await expect(member.getByText("mời được người vào Ban tổ chức của cuộc thi")).toBeVisible();
     await expect(member.getByRole("button", { name: /^Thu hồi/ })).toHaveCount(0);
     await expectAccessible(member, info);
 

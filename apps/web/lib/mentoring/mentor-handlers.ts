@@ -336,7 +336,7 @@ export function createCreateMentorSlotHandler(
         if (!round.mentoringEnabled || round.status === "DONE") {
           throw new ApiError("CONFLICT", {
             message: "Vòng thi chưa bật cố vấn hoặc đã kết thúc nên không thể tạo khung giờ.",
-            hint: "Liên hệ BTC để bật chế độ cố vấn hoặc chọn vòng thi khác.",
+            hint: "Liên hệ Ban tổ chức để bật chế độ cố vấn hoặc chọn vòng thi khác.",
           });
         }
       }
@@ -853,14 +853,14 @@ export function createCreateMentorFeedbackHandler(
 
       if (booking.feedback !== null) {
         throw new ApiError("CONFLICT", {
-          message: "Lịch hẹn này đã có biên bản góp ý.",
-          hint: "Mỗi lịch hẹn cố vấn chỉ lưu một biên bản góp ý.",
+          message: "Lịch hẹn này đã có ghi chú góp ý.",
+          hint: "Mỗi lịch hẹn cố vấn chỉ lưu một ghi chú góp ý.",
         });
       }
 
       if (booking.status !== "BOOKED") {
         throw new ApiError("CONFLICT", {
-          message: "Chỉ có thể ghi biên bản góp ý cho lịch hẹn đang ở trạng thái Đã đặt.",
+          message: "Chỉ viết được ghi chú góp ý cho lịch hẹn đang ở trạng thái Đã đặt.",
           hint: "Kiểm tra lại trạng thái lịch hẹn trước khi gửi góp ý.",
         });
       }

@@ -12,7 +12,7 @@ export interface ValidatedBannerImage {
   readonly ext: BannerImageExtension;
 }
 
-const INVALID_BANNER_HINT = "Chỉ nhận ảnh PNG, JPEG hoặc WebP hợp lệ (tối đa 5 MiB).";
+const INVALID_BANNER_HINT = "Chỉ nhận ảnh PNG, JPEG hoặc WebP hợp lệ (tối đa 5 MB).";
 
 /** Xác định định dạng ảnh bìa dựa trên chữ ký byte đầu (magic bytes), chặn SVG/HTML giả mạo. */
 export function detectBannerImageType(
@@ -62,7 +62,7 @@ export async function readBannerImageMultipart(request: Request): Promise<Valida
   const contentLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > maxBodyBytes) {
     void request.body?.cancel().catch(() => {});
-    throw new ApiError("FILE_TOO_LARGE", { hint: "Ảnh bìa cuộc thi tối đa 5 MiB." });
+    throw new ApiError("FILE_TOO_LARGE", { hint: "Ảnh bìa cuộc thi tối đa 5 MB." });
   }
   if (request.body === null) {
     throw new ApiError("INVALID_FILE_TYPE", { hint: "Ảnh bìa không được để trống." });
@@ -78,7 +78,7 @@ export async function readBannerImageMultipart(request: Request): Promise<Valida
       total += value.byteLength;
       if (total > maxBodyBytes) {
         void reader.cancel().catch(() => {});
-        throw new ApiError("FILE_TOO_LARGE", { hint: "Ảnh bìa cuộc thi tối đa 5 MiB." });
+        throw new ApiError("FILE_TOO_LARGE", { hint: "Ảnh bìa cuộc thi tối đa 5 MB." });
       }
       chunks.push(value);
     }
@@ -112,7 +112,7 @@ export async function readBannerImageMultipart(request: Request): Promise<Valida
     throw new ApiError("INVALID_FILE_TYPE", { hint: "Ảnh bìa không được để trống." });
   }
   if (file.size > MAX_BANNER_IMAGE_BYTES) {
-    throw new ApiError("FILE_TOO_LARGE", { hint: "Ảnh bìa cuộc thi tối đa 5 MiB." });
+    throw new ApiError("FILE_TOO_LARGE", { hint: "Ảnh bìa cuộc thi tối đa 5 MB." });
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());

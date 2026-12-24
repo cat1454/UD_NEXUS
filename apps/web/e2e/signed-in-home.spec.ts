@@ -137,7 +137,7 @@ test.describe("T-420 Trang chủ sau đăng nhập (/home)", () => {
             unitType: "CLUB",
             contactUserId: organizer.id,
             status: "APPROVED",
-            contactName: "Ban Tổ Chức",
+            contactName: "Ban tổ chức",
             contactEmail: `btc-${randomUUID().slice(0, 6)}@udn.vn`,
           },
         });
@@ -366,7 +366,7 @@ test.describe("T-420 Trang chủ sau đăng nhập (/home)", () => {
         mode = "empty";
         releaseLoading();
         await expect(page.getByText("Chưa có hạn nộp bài nào sắp tới")).toBeVisible();
-        await expect(page.getByText("Bạn chưa tham gia đội thi nào")).toBeVisible();
+        await expect(page.getByText("Bạn chưa vào đội thi nào")).toBeVisible();
         await expect(page.getByText("Hiện chưa có cuộc thi nào đang mở đăng ký")).toBeVisible();
 
         mode = "error";

@@ -551,9 +551,7 @@ organizerTest.describe("QA review #80: thẩm định sinh viên SC-25", () => {
       await dialog.getByLabel(/Lý do/).fill(reason);
       await page.route("**/api/v1/auth/session", (route) => route.abort("internetdisconnected"));
       await dialog.getByRole("button", { name: "Từ chối xác minh" }).click();
-      await expect(
-        dialog.getByText("Không thể kết nối tới máy chủ để lấy mã bảo mật CSRF."),
-      ).toBeVisible();
+      await expect(dialog.getByText("Không kết nối được tới máy chủ.")).toBeVisible();
       await expect(dialog.getByLabel(/Lý do/)).toHaveValue(reason);
       await expect(dialog.getByRole("button", { name: "Từ chối xác minh" })).toBeEnabled();
       await expectNoWcagViolations(page, info);

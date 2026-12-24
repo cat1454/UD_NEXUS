@@ -107,10 +107,10 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
     setIdentity((prev) => (prev === null ? null : applyIdentityOutcome(prev, outcome)));
     setIdentityNotice(
       outcome.verificationStatus === "DOMAIN_VERIFIED"
-        ? "Đã xác thực email trường thành công. Bạn có thể bấm Gia nhập đội ngay."
+        ? "Đã xác thực email trường thành công. Bạn có thể bấm Vào đội ngay."
         : identity?.verificationRejected
           ? REJECTED_IDENTITY_COPY.saved
-          : "Đã lưu Trường thành viên và MSSV. Bạn có thể bấm Gia nhập đội ngay.",
+          : "Đã lưu Trường thành viên và MSSV. Bạn có thể bấm Vào đội ngay.",
     );
     router.refresh();
   }
@@ -124,12 +124,12 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
             <Icon name="lock" className="size-5" />
           </div>
           <h1 className="text-2xl text-text">
-            {hasToken ? "Đăng nhập để nhận lời mời vào đội" : "Đăng nhập để gia nhập đội thi"}
+            {hasToken ? "Đăng nhập để nhận lời mời vào đội" : "Đăng nhập để vào đội thi"}
           </h1>
           <p className="text-muted">
             {hasToken
-              ? "Bạn vừa mở một đường dẫn mời tham gia đội thi trên UD_NEXUS. Hãy đăng nhập bằng tài khoản sinh viên để tiếp tục xác nhận gia nhập."
-              : "Chỉ tài khoản sinh viên đã đăng nhập mới có thể gia nhập đội thi."}
+              ? "Bạn vừa mở một đường dẫn mời vào đội thi trên UD_NEXUS. Hãy đăng nhập bằng tài khoản sinh viên để tiếp tục xác nhận vào đội."
+              : "Chỉ tài khoản sinh viên đã đăng nhập mới có thể vào đội thi."}
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <Link
@@ -153,15 +153,15 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
       <div className="mx-auto flex max-w-xl flex-col gap-6">
         <ErrorAlert
           title="Tài khoản đang bị tạm khóa"
-          message="Bạn không thể gia nhập đội thi khi tài khoản đang ở trạng thái tạm khóa."
-          hint="Kiểm tra thông báo chế tài hoặc gửi khiếu nại nếu cho rằng quyết định chưa chính xác."
+          message="Bạn không thể vào đội thi khi tài khoản đang ở trạng thái tạm khóa."
+          hint="Xem thông báo xử lý vi phạm hoặc gửi khiếu nại nếu cho rằng quyết định chưa chính xác."
         />
         <Link
           href={{ pathname: APPEAL_PATH }}
           prefetch={false}
           className={actionStyles("secondary")}
         >
-          Xem chế tài và gửi khiếu nại
+          Xem quyết định và gửi khiếu nại
         </Link>
       </div>
     );
@@ -185,8 +185,8 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
           Trang này dành cho sinh viên
         </h1>
         <p className="text-muted">
-          Gia nhập đội thi chỉ áp dụng cho tài khoản sinh viên Đại học Đà Nẵng. Tài khoản của bạn
-          vẫn xem được thông tin cuộc thi và hồ sơ của mình.
+          Chỉ tài khoản sinh viên Đại học Đà Nẵng vào được đội thi. Tài khoản của bạn vẫn xem được
+          thông tin cuộc thi và hồ sơ của mình.
         </p>
         <div className="flex flex-wrap gap-3">
           <Link href={{ pathname: "/competitions" }} className={actionStyles("primary")}>
@@ -225,12 +225,12 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
         </div>
         <h1 className="text-2xl sm:text-3xl text-text">
           {hasToken && !showManualCodeInstead
-            ? "Xác nhận gia nhập đội qua đường dẫn mời"
-            : "Gia nhập đội bằng mã mời"}
+            ? "Xác nhận vào đội qua đường dẫn mời"
+            : "Vào đội bằng mã mời"}
         </h1>
         <p className="text-muted">
           {hasToken && !showManualCodeInstead
-            ? "Bấm nút bên dưới để hoàn tất gia nhập đội. Hệ thống sẽ tự cập nhật sĩ số và điều kiện dự thi của đội ngay lập tức."
+            ? "Bấm nút bên dưới để vào đội. Hệ thống sẽ tự cập nhật sĩ số và điều kiện dự thi của đội ngay lập tức."
             : "Nhập mã mời 6 ký tự dạng XXX-XXX do Trưởng nhóm cung cấp."}
         </p>
       </header>
@@ -257,12 +257,12 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
               <h2 className="text-base text-warning">
                 {identity.verificationRejected
                   ? REJECTED_IDENTITY_COPY.title
-                  : "Cần khai báo trường thành viên trước khi gia nhập đội"}
+                  : "Cần khai báo trường thành viên trước khi vào đội"}
               </h2>
               <p className="text-sm text-text">
                 {identity.verificationRejected
                   ? REJECTED_IDENTITY_COPY.description
-                  : "Hoàn thiện thông tin sinh viên một lần để hệ thống xác nhận trường của bạn khi tham gia đội thi."}
+                  : "Hoàn thiện thông tin sinh viên một lần để hệ thống xác nhận trường của bạn khi vào đội thi."}
               </p>
             </div>
           </div>
@@ -282,8 +282,8 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
           <div className="flex flex-col gap-1.5">
             <h2 className="text-lg text-text">Bạn đã sẵn sàng tham gia?</h2>
             <p className="text-sm text-muted">
-              Mỗi sinh viên chỉ tham gia tối đa một đội trong cùng một cuộc thi. Đường dẫn mời sẽ
-              hết hiệu lực nếu quá hạn hoặc Trưởng nhóm đã tạo lại mã mới.
+              Mỗi sinh viên chỉ vào một đội trong một cuộc thi. Đường dẫn mời hết hiệu lực khi quá
+              hạn hoặc Trưởng nhóm tạo mã mới.
             </p>
           </div>
 
@@ -314,7 +314,7 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
 
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
             <Button variant="cta" loading={joiningLink} onClick={() => void handleJoinByLink()}>
-              {identity.hasValidIdentity ? "Gia nhập đội ngay" : "Xác minh và gia nhập đội"}
+              {identity.hasValidIdentity ? "Vào đội ngay" : "Xác minh và vào đội"}
             </Button>
             <Button
               variant="secondary"
@@ -351,7 +351,7 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
       <StudentIdentityDialog
         open={identityDialogOpen}
         onClose={() => setIdentityDialogOpen(false)}
-        contextReason="Hoàn thiện thông tin trường thành viên Đại học Đà Nẵng trước khi gia nhập đội thi."
+        contextReason="Hoàn thiện thông tin trường thành viên Đại học Đà Nẵng trước khi vào đội thi."
         initialHasStudentCodeConsent={identity.hasStudentCodeConsent}
         onCompleted={handleIdentityCompleted}
       />

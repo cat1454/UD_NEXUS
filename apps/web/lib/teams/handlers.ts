@@ -680,8 +680,8 @@ async function requireEligibleStudent(
   const session = await requireSession(prisma, request, now);
   if (session.user.systemRole !== STUDENT_SYSTEM_ROLE) {
     throw new ApiError("FORBIDDEN", {
-      message: "Chỉ tài khoản sinh viên được tham gia đội thi.",
-      hint: "Đăng nhập bằng tài khoản sinh viên để gia nhập đội.",
+      message: "Chỉ tài khoản sinh viên được vào đội thi.",
+      hint: "Đăng nhập bằng tài khoản sinh viên để vào đội.",
     });
   }
   requireTeamIdentity(session.user);

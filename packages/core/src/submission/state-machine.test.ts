@@ -105,7 +105,7 @@ describe("Submission FSM — Tab 1 §1.4.4", () => {
       expect.objectContaining({
         errorCode: "DEADLINE_PASSED",
         statusCode: 409,
-        hint: "Liên hệ BTC nếu cần xem xét gia hạn.",
+        hint: "Liên hệ Ban tổ chức nếu cần xem xét gia hạn.",
       }),
     );
   });

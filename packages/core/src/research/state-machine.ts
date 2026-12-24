@@ -53,7 +53,7 @@ const TRANSITIONS: Record<
     to: "AWAITING_ADVISOR",
     requiresReason: false,
     conflictMessage: "Đề tài không còn ở trạng thái bản nháp để gửi thuyết minh.",
-    conflictHint: "Tải lại đề tài. Chỉ gửi được khi hồ sơ ở trạng thái DRAFT.",
+    conflictHint: "Tải lại đề tài. Chỉ gửi được khi đề tài còn là bản nháp.",
   },
   advisorAccept: {
     from: "AWAITING_ADVISOR",
@@ -95,7 +95,7 @@ const TRANSITIONS: Record<
     to: "CLOSED",
     requiresReason: false,
     conflictMessage: "Đề tài không ở trạng thái chờ nghiệm thu.",
-    conflictHint: "Chỉ ghi kết quả nghiệm thu khi đề tài ở trạng thái AWAITING_ACCEPTANCE.",
+    conflictHint: "Chỉ ghi kết quả nghiệm thu được khi đề tài đang chờ nghiệm thu.",
   },
 };
 
@@ -190,7 +190,7 @@ export function validateResearchSubmission(
       fields.push({
         location: "body",
         field: spec.key,
-        message: `${spec.label} không được chứa ký tự NUL.`,
+        message: `${spec.label} chứa ký tự không hợp lệ.`,
       });
     } else if (value.length > spec.max) {
       fields.push({

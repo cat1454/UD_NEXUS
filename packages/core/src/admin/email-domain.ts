@@ -142,7 +142,7 @@ export const emailDomainNameSchema = z
       ctx.addIssue({
         code: "custom",
         message:
-          "Không được thêm tên miền hộp thư công cộng hoặc đuôi dùng chung vào danh sách trường thành viên (QT1).",
+          "Không được thêm tên miền hộp thư công cộng hoặc đuôi dùng chung vào danh sách trường thành viên.",
       });
     }
   });
@@ -160,12 +160,15 @@ export function normalizeTenantId(raw: string | null | undefined): string | null
 /** Lược đồ Zod cho `tenantId` tùy chọn (Entra ID tenant UUID hoặc tên miền tenant, tối đa 64 ký tự). */
 export const tenantIdSchema = z
   .union([
-    z.string().trim().max(TENANT_ID_MAX_LENGTH, `Mã tenant tối đa ${TENANT_ID_MAX_LENGTH} ký tự.`),
+    z
+      .string()
+      .trim()
+      .max(TENANT_ID_MAX_LENGTH, `Mã tổ chức Microsoft tối đa ${TENANT_ID_MAX_LENGTH} ký tự.`),
     z.null(),
   ])
   .transform((value) => normalizeTenantId(value))
   .refine((value) => value === null || TENANT_ID_PATTERN.test(value), {
-    message: "Mã tenant chỉ gồm chữ cái, chữ số, dấu chấm, gạch ngang hoặc gạch dưới.",
+    message: "Mã tổ chức Microsoft chỉ gồm chữ cái, chữ số, dấu chấm, gạch ngang hoặc gạch dưới.",
   });
 
 export interface EmailDomainAuditSnapshot {

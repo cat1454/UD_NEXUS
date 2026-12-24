@@ -116,12 +116,20 @@ export default async function PrivacyPolicyPage() {
         </PolicySection>
 
         <PolicySection id="luu-tin-nhan">
-          <p>
-            Hệ thống lưu tin nhắn trong Phiên ghép đội, kênh kết nối 7 ngày và kênh trao đổi trên
-            Bảng tin tối đa 90 ngày kể từ khi gửi. Nếu tin nhắn liên quan đến báo cáo vi phạm đang
-            xử lý, hệ thống giữ lại nội dung cần thiết làm bằng chứng. Trong vòng 180 ngày kể từ khi
-            giải quyết báo cáo, hệ thống phải ẩn danh hóa hoặc xóa nội dung bản sao bằng chứng.
-          </p>
+          <ul className="flex list-disc flex-col gap-2 pl-5">
+            <li>
+              Tin nhắn trong Phiên ghép đội, kênh kết nối 7 ngày và kênh trao đổi trên Bảng tin được
+              lưu tối đa 90 ngày kể từ khi gửi.
+            </li>
+            <li>
+              Nếu tin nhắn liên quan đến báo cáo vi phạm đang xử lý, hệ thống giữ lại nội dung cần
+              thiết làm bằng chứng.
+            </li>
+            <li>
+              Trong vòng 180 ngày kể từ khi giải quyết báo cáo, hệ thống phải ẩn danh hóa hoặc xóa
+              nội dung bản sao bằng chứng.
+            </li>
+          </ul>
         </PolicySection>
 
         <PolicySection id="quyen">
@@ -130,7 +138,7 @@ export default async function PrivacyPolicyPage() {
             <li>Nhận bản sao dữ liệu cá nhân của bạn.</li>
             <li>
               Yêu cầu xóa tài khoản. Dữ liệu cần giữ để hồ sơ cuộc thi không bị sai lệch (thành viên
-              đội, bảng điểm, nhật ký kiểm toán) được ẩn danh hóa thay vì xóa.
+              đội, bảng điểm, nhật ký hệ thống) được ẩn danh hóa thay vì xóa.
             </li>
           </ul>
           <p>Các quyền này nằm tại Hồ sơ → Quyền dữ liệu sau khi bạn đăng nhập.</p>

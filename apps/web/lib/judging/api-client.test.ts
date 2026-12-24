@@ -147,7 +147,7 @@ describe("judging api-client", () => {
           {
             statusCode: 409,
             errorCode: "CONFLICT",
-            message: "Giám khảo đang chờ BTC rà soát COI theo khoa.",
+            message: "Giám khảo đang chờ Ban tổ chức rà soát xung đột lợi ích theo khoa.",
             hint: "Rà soát đầy đủ thành viên đội rồi thử lại.",
             details: { reason: "FACULTY_REVIEW_PENDING", submissionId: "s1", judgeId: "j1" },
             timestamp: "2026-12-19T00:00:00.000Z",

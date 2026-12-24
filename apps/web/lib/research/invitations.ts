@@ -89,7 +89,7 @@ export function listResearchCandidatesRoute(deps: ResearchDeps) {
       if (project.status !== "DRAFT") {
         throw new ApiError("CONFLICT", {
           message: "Chỉ tìm được ứng viên khi đề tài ở trạng thái bản nháp.",
-          hint: "Đề tài hiện không ở trạng thái DRAFT nên không thể tuyển thêm cộng sự.",
+          hint: "Đề tài không còn là bản nháp nên không thể tuyển thêm cộng sự.",
         });
       }
 
@@ -248,7 +248,7 @@ async function executeInviteCollaborator(
     if (checkedAt < availableAt) {
       throw new ApiError("CONFLICT", {
         message: "Chưa hết thời gian chờ để mời lại sinh viên này.",
-        hint: "Vui lòng chờ đến thời điểm availableAt rồi thử mời lại.",
+        hint: "Người này vừa từ chối hoặc để lời mời hết hạn. Hãy mời lại sau.",
         details: { availableAt: availableAt.toISOString() },
       });
     }
@@ -257,7 +257,7 @@ async function executeInviteCollaborator(
   if (!isEligibleCandidateAccount(invitee, checkedAt)) {
     throw new ApiError("VALIDATION_ERROR", {
       message: "Sinh viên được chọn không đủ điều kiện nhận lời mời cộng sự.",
-      hint: "Chọn sinh viên đang hoạt động, đã có định danh trường và bật sẵn sàng ghép đội.",
+      hint: "Chọn sinh viên đang hoạt động, đã khai báo trường và bật sẵn sàng ghép đội.",
       details: {
         fields: [
           {

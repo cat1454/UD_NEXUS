@@ -39,7 +39,7 @@ export function IdentityRevealDialog({ reportId, onRevealed, onClose }: Identity
       onClose={onClose}
       closeDisabled={submitting}
       title="Xem danh tính thật?"
-      description="Lý do và tên của bạn được ghi vào nhật ký kiểm toán. Chỉ xem khi cần để xử lý báo cáo này."
+      description="Lý do và tên của bạn được ghi vào nhật ký hệ thống. Chỉ xem khi cần để xử lý báo cáo này."
       footer={
         <>
           <Button

@@ -34,7 +34,7 @@ export const metadata: Metadata = {
 };
 
 const COLORS = [
-  ["--color-primary", "Liên kết, nút chính, vòng focus"],
+  ["--color-primary", "Đường dẫn, nút chính, vòng focus"],
   ["--color-cta", "Nút hành động chính tương phản cao"],
   ["--color-success", "Thành công"],
   ["--color-warning", "Cảnh báo (chữ)"],
@@ -98,7 +98,7 @@ export default function DesignSystemPage() {
       <header className="flex flex-col gap-2 rounded-lg bg-hero p-6">
         <h1 className="text-3xl">Design system UD_NEXUS</h1>
         <p className="text-muted">
-          Dùng phím Tab để kiểm tra thứ tự di chuyển giữa các nút, ô nhập và liên kết.
+          Dùng phím Tab để kiểm tra thứ tự di chuyển giữa các nút, ô nhập và đường dẫn.
         </p>
         <div className="flex flex-wrap gap-x-6">
           <Link
@@ -237,7 +237,7 @@ export default function DesignSystemPage() {
           <Card
             title="Hackathon Đà Nẵng Xanh 2027"
             href="/"
-            description="Cả thẻ là một liên kết, trình đọc màn hình chỉ đọc tên cuộc thi."
+            description="Cả thẻ là một đường dẫn, trình đọc màn hình chỉ đọc tên cuộc thi."
             footer="Còn 5 ngày 04:12 để đăng ký"
           >
             <StatusBadge status="OPEN" />
@@ -245,7 +245,7 @@ export default function DesignSystemPage() {
           <Card
             title="Cuộc thi Khởi nghiệp Xanh Đại học Đà Nẵng"
             href="/"
-            description="Thẻ liên kết có nút riêng: nút nằm trên lớp phủ nên bấm nút không mở thẻ."
+            description="Thẻ đường dẫn có nút riêng: nút nằm trên lớp phủ nên bấm nút không mở thẻ."
           >
             <div>
               <Button size="sm" variant="secondary">

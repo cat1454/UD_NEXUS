@@ -50,7 +50,7 @@ export const studentVerificationReasonSchema = z
   .union([
     z
       .string()
-      .refine((value) => !value.includes("\u0000"), "Lý do không được chứa ký tự NUL.")
+      .refine((value) => !value.includes("\u0000"), "Lý do chứa ký tự không hợp lệ.")
       .trim()
       .max(
         STUDENT_VERIFICATION_REASON_MAX_LENGTH,

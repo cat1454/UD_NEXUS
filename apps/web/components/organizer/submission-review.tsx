@@ -6,7 +6,7 @@ import { JudgeScoreApiError, requestJson } from "@/lib/judging/score-workspace-a
 import type { ReviewDetail } from "@/lib/organizer/review-endpoints";
 
 const labels = {
-  PRIVATE: "Liên kết riêng tư",
+  PRIVATE: "Đường dẫn riêng tư",
   UNREACHABLE: "Không truy cập được",
   PUBLIC_OK: "Công khai",
   PENDING: "Chưa xác nhận",

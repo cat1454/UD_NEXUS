@@ -307,7 +307,7 @@ test("xử lý 409 VERSION_LIMIT_REACHED ở API-29 và API-33: giữ nguyên b�
         statusCode: 409,
         errorCode: "VERSION_LIMIT_REACHED",
         message: "Hồ sơ đã đạt giới hạn phiên bản.",
-        hint: "Giữ bản cục bộ để tránh mất nội dung.",
+        hint: "Sao chép nội dung ra nơi khác để không bị mất.",
       }),
     });
   });
@@ -322,7 +322,7 @@ test("xử lý 409 VERSION_LIMIT_REACHED ở API-29 và API-33: giữ nguyên b�
           statusCode: 409,
           errorCode: "VERSION_LIMIT_REACHED",
           message: "Hồ sơ đã đạt giới hạn phiên bản.",
-          hint: "Giữ bản cục bộ để tránh mất nội dung.",
+          hint: "Sao chép nội dung ra nơi khác để không bị mất.",
         }),
       });
     },
@@ -454,7 +454,7 @@ test("không làm mất bản nháp cục bộ khi AUTOSAVE trả 409 VERSION_LI
   await page.getByRole("button", { name: "Khôi phục bản #1" }).click();
 
   await expect(page.getByTestId("version-restore-feedback")).toContainText(
-    "chưa lưu được lên máy chủ",
+    "thay đổi hiện tại chưa được lưu",
   );
   expect(restoreCallCount).toBe(0);
   await expect(titleInput).toHaveValue(unsavedTitle);
@@ -478,7 +478,7 @@ test("không làm mất bản nháp cục bộ khi AUTOSAVE trả 409 VERSION_LI
   expect(restoreCallCount).toBe(1);
   await expect(page.getByTestId("local-recovery-banner")).toBeVisible();
 
-  await page.getByRole("button", { name: "Khôi phục bản nháp cục bộ" }).click();
+  await page.getByRole("button", { name: "Khôi phục bản nháp này" }).click();
   await expect(titleInput).toHaveValue(unsavedTitle);
   await fitsViewport(page);
 });
@@ -598,7 +598,7 @@ test("không làm mất chỉnh sửa B nhập thêm lúc AUTOSAVE(A) đang ch�
 
   // Phải chặn khôi phục để bảo toàn B (chưa có trong LOCAL_RECOVERY #4) và giữ nguyên localStorage
   await expect(page.getByTestId("version-restore-feedback")).toContainText(
-    "chỉnh sửa mới hơn bản khôi phục",
+    "bạn vừa sửa thêm nội dung",
   );
   expect(restoreCallCount).toBe(0);
   await expect(titleInput).toHaveValue(valueB);
@@ -612,7 +612,7 @@ test("không làm mất chỉnh sửa B nhập thêm lúc AUTOSAVE(A) đang ch�
   // 4. Tải lại trang: vẫn còn bản nháp cục bộ chứa B để khôi phục lại
   await page.reload();
   await expect(page.getByTestId("local-recovery-banner")).toBeVisible();
-  await page.getByRole("button", { name: "Khôi phục bản nháp cục bộ" }).click();
+  await page.getByRole("button", { name: "Khôi phục bản nháp này" }).click();
   await expect(titleInput).toHaveValue(valueB);
   await fitsViewport(page);
 });
@@ -669,7 +669,7 @@ test("Trưởng nhóm chạy kiểm tra tiền nộp (API-34 checkedVersion) và
             key: "LINK_PUBLIC",
             ok: true,
             severity: "BLOCKING",
-            message: "Quyền truy cập công khai của các liên kết.",
+            message: "Quyền truy cập công khai của các đường dẫn.",
             hint: "Đạt yêu cầu.",
           },
         ],
@@ -702,8 +702,8 @@ test("Trưởng nhóm chạy kiểm tra tiền nộp (API-34 checkedVersion) và
   await page.goto("/design-system/submissions");
   await expect(page.getByRole("heading", { name: "Soạn hồ sơ dự thi" })).toBeVisible();
 
-  // Chạy kiểm tra tiền nộp cho bản #2
-  await page.getByRole("button", { name: "Chạy kiểm tra tiền nộp" }).click();
+  // Kiểm tra trước khi nộp cho bản #2
+  await page.getByRole("button", { name: "Kiểm tra trước khi nộp" }).click();
   await expect(page.getByTestId("preflight-results")).toContainText("bản #2");
 
   // Sửa nội dung sau khi kiểm tra -> phải cảnh báo kết quả cũ và khóa nộp cho đến khi lưu & kiểm tra lại
@@ -714,7 +714,7 @@ test("Trưởng nhóm chạy kiểm tra tiền nộp (API-34 checkedVersion) và
   // Lưu thủ công thành #3 rồi chạy lại kiểm tra tiền nộp (#3)
   await page.getByRole("button", { name: "Lưu bản thủ công" }).click();
   await expect(page.getByTestId("autosave-status")).toContainText("#3");
-  await page.getByRole("button", { name: "Chạy kiểm tra tiền nộp" }).click();
+  await page.getByRole("button", { name: "Kiểm tra trước khi nộp" }).click();
   await expect(page.getByTestId("preflight-results")).toContainText("bản #3");
 
   // Mở hộp thoại xác nhận nộp và gửi lên máy chủ kèm đúng X-Submission-Version: 3
@@ -920,8 +920,8 @@ test("quản lý tệp dự thi, bảo toàn bản nháp, checklist FILE_FORMAT 
     page.getByTestId("submission-file-item-01950000-0000-7000-8000-000000000901"),
   ).toBeVisible();
 
-  // Chạy kiểm tra tiền nộp -> liệt kê đúng tệp INFECTED và PENDING chưa đạt
-  await page.getByRole("button", { name: "Chạy kiểm tra tiền nộp" }).click();
+  // Kiểm tra trước khi nộp -> liệt kê đúng tệp INFECTED và PENDING chưa đạt
+  await page.getByRole("button", { name: "Kiểm tra trước khi nộp" }).click();
   await expect(page.getByTestId("preflight-non-clean-files")).toContainText("tep-nghi-ngo.png");
   await expect(page.getByTestId("preflight-non-clean-files")).toContainText("thuyet-minh-moi.pdf");
   await expect(page.getByRole("button", { name: "Nộp bài chính thức" })).toBeDisabled();
@@ -1033,7 +1033,7 @@ test("DELETE 204 nhưng tải lại API-28 lỗi vẫn gỡ tệp, cập nhật 
   await expect(page.getByRole("button", { name: "Chọn tệp tải lên" })).toBeDisabled();
 
   // Chạy preflight ban đầu -> chặn nộp do tep-loi-can-xoa.png
-  await page.getByRole("button", { name: "Chạy kiểm tra tiền nộp" }).click();
+  await page.getByRole("button", { name: "Kiểm tra trước khi nộp" }).click();
   await expect(page.getByTestId("preflight-non-clean-files")).toContainText("tep-loi-can-xoa.png");
 
   // Xóa tệp lỗi -> DELETE 204, API-28 refresh lỗi 500

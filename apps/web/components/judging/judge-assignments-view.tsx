@@ -372,9 +372,9 @@ export function JudgeAssignmentsView() {
           <Icon name="alert" className="mt-1 shrink-0" />
           <p>
             {warningCount === 1
-              ? "Một bài trên trang này có liên kết không mở được."
-              : `${warningCount} bài trên trang này có liên kết không mở được.`}{" "}
-            Liên kết có thể vừa chuyển riêng tư hoặc hết hạn, hãy mở thử tài liệu trước khi chấm.
+              ? "Một bài trên trang này có đường dẫn không mở được."
+              : `${warningCount} bài trên trang này có đường dẫn không mở được.`}{" "}
+            Đường dẫn có thể vừa chuyển riêng tư hoặc hết hạn, hãy mở thử tài liệu trước khi chấm.
           </p>
         </div>
       )}
@@ -517,7 +517,7 @@ function LinkWarning() {
   return (
     <span className="inline-flex items-start gap-1 text-sm font-medium text-warning">
       <Icon name="alert" className="mt-1 shrink-0" />
-      Cần kiểm tra liên kết
+      Cần kiểm tra đường dẫn
     </span>
   );
 }

@@ -233,7 +233,7 @@ export function sanctionHistoryText(summary: SanctionSummary): string {
     summary.ANON_RESTRICT_7D > 0 ? `${summary.ANON_RESTRICT_7D} lần hạn chế ẩn danh` : null,
     summary.ACCOUNT_LOCK > 0 ? `${summary.ACCOUNT_LOCK} lần khóa tài khoản` : null,
   ].filter((part) => part !== null);
-  return parts.length === 0 ? "Chưa từng bị chế tài" : parts.join(", ");
+  return parts.length === 0 ? "Chưa từng bị xử lý vi phạm" : parts.join(", ");
 }
 
 export interface DecisionOption<T extends string> {
@@ -253,14 +253,14 @@ export function verdictOptions(
       value: "VIOLATION",
       label: `Vi phạm: ${SANCTION_TEXT[level].toLowerCase()}`,
       effect: `Nội dung bị gỡ. ${SANCTION_EFFECT[level]}`,
-      confirmLabel: "Áp dụng chế tài",
+      confirmLabel: "Xử lý vi phạm",
       variant: "danger",
       noteRequired: true,
     },
     {
       value: "DISMISS",
       label: "Không vi phạm: bác bỏ báo cáo",
-      effect: "Nội dung đang tạm ẩn được hiện lại. Người đăng không bị chế tài.",
+      effect: "Nội dung đang tạm ẩn được hiện lại. Người đăng không bị xử lý.",
       confirmLabel: "Bác bỏ báo cáo",
       variant: "primary",
       noteRequired: false,
@@ -272,16 +272,16 @@ export const APPEAL_DECISION_OPTIONS: readonly DecisionOption<AppealDecisionBody
   {
     value: "ACCEPT",
     label: "Chấp nhận khiếu nại",
-    effect: "Chế tài bị thu hồi và không còn tính vào lịch sử vi phạm.",
-    confirmLabel: "Thu hồi chế tài",
+    effect: "Quyết định xử lý bị thu hồi và không còn tính vào lịch sử vi phạm.",
+    confirmLabel: "Thu hồi quyết định",
     variant: "primary",
     noteRequired: true,
   },
   {
     value: "REJECT",
     label: "Từ chối khiếu nại",
-    effect: "Chế tài giữ nguyên hiệu lực.",
-    confirmLabel: "Giữ nguyên chế tài",
+    effect: "Quyết định xử lý giữ nguyên hiệu lực.",
+    confirmLabel: "Giữ nguyên quyết định",
     variant: "danger",
     noteRequired: true,
   },
@@ -310,7 +310,7 @@ export function buildResolveBody(
 export function resolveDoneText(result: ResolveResult): string {
   const scope = `Đã xử lý ${result.resolvedReportCount} báo cáo`;
   return result.sanctionLevel === null
-    ? `${scope}: bác bỏ, không áp dụng chế tài.`
+    ? `${scope}: bác bỏ, không xử lý người đăng.`
     : `${scope}: vi phạm, áp dụng ${SANCTION_TEXT[result.sanctionLevel].toLowerCase()}.`;
 }
 
@@ -323,8 +323,8 @@ const ACCOUNT_STATUS_TEXT: Readonly<Record<AppealDecisionResult["accountStatus"]
 export function appealDoneText(result: AppealDecisionResult): string {
   const decision =
     result.status === "ACCEPTED"
-      ? "Đã chấp nhận khiếu nại và thu hồi chế tài."
-      : "Đã từ chối khiếu nại, chế tài giữ nguyên.";
+      ? "Đã chấp nhận khiếu nại và thu hồi quyết định xử lý."
+      : "Đã từ chối khiếu nại, quyết định xử lý giữ nguyên.";
   return `${decision} ${ACCOUNT_STATUS_TEXT[result.accountStatus]}`;
 }
 
@@ -368,7 +368,7 @@ export function appealsEmptyCopy(status: AppealStatusFilter): EmptyCopy {
   return status === "PENDING"
     ? {
         title: "Không còn khiếu nại chờ xử lý",
-        description: "Khiếu nại mới sẽ hiện ở đây khi người bị chế tài gửi.",
+        description: "Khiếu nại mới sẽ hiện ở đây khi người bị xử lý gửi.",
       }
     : {
         title: "Chưa có khiếu nại phù hợp",

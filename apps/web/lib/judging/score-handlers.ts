@@ -724,15 +724,15 @@ function assertEligibleJudge(eligibility: Awaited<ReturnType<typeof loadJudgeEli
   if (eligibility.status === "COI_CONFLICT") throw new ApiError("COI_CONFLICT");
   if (eligibility.status === "FACULTY_REVIEW_PENDING") {
     throw new ApiError("CONFLICT", {
-      message: "Giám khảo đang chờ BTC rà soát COI theo khoa.",
-      hint: "Chờ BTC hoàn tất rà soát trước khi xem hoặc sửa điểm.",
+      message: "Giám khảo đang chờ Ban tổ chức rà soát xung đột lợi ích theo khoa.",
+      hint: "Chờ Ban tổ chức hoàn tất rà soát trước khi xem hoặc sửa điểm.",
       details: { reason: "FACULTY_REVIEW_PENDING" },
     });
   }
   if (eligibility.status === "COI_UNDECLARED") {
     throw new ApiError("CONFLICT", {
       message: "Giám khảo chưa khai báo xung đột lợi ích.",
-      hint: "Hoàn tất khai báo COI trước khi xem hoặc sửa điểm.",
+      hint: "Hoàn tất khai báo xung đột lợi ích trước khi xem hoặc sửa điểm.",
       details: { reason: "COI_UNDECLARED" },
     });
   }

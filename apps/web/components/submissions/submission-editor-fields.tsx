@@ -152,8 +152,7 @@ function EditorFieldShell({
           </p>
         ) : foreignLock ? (
           <p id={`${id}-lock-hint`} className="text-xs text-warning">
-            Trường đang tạm chỉ đọc để tránh ghi đè chéo. Bạn vẫn chỉnh sửa bình thường các mục
-            khác.
+            Mục này tạm khóa vì có người đang sửa. Các mục khác vẫn sửa được.
           </p>
         ) : (
           <span />
@@ -409,7 +408,7 @@ export function SubmissionEditorFields({
           <h2 className="text-lg font-semibold text-text">Đường dẫn tài liệu công khai</h2>
           <p className="text-sm text-muted">
             Bật chế độ &ldquo;Bất kỳ ai có đường liên kết đều xem được&rdquo; trên Google Drive,
-            Docs, Figma hoặc GitHub để kiểm tra tiền nộp không bị chặn.
+            Docs, Figma hoặc GitHub để không bị chặn khi nộp.
           </p>
         </header>
         <div className="space-y-5">

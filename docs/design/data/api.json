@@ -80,7 +80,7 @@
     {
       "status": 400,
       "code": "VALIDATION_ERROR",
-      "message": "Dữ liệu gửi lên không hợp lệ. Gợi ý: xem danh sách trường lỗi trong details và sửa lại."
+      "message": "Dữ liệu gửi lên không hợp lệ. Gợi ý: kiểm tra lại thông tin đã nhập rồi thử lại."
     },
     {
       "status": 400,
@@ -130,7 +130,7 @@
     {
       "status": 400,
       "code": "CONTENT_FILTERED",
-      "message": "Nội dung chứa số điện thoại, liên kết cá nhân hoặc ngôn từ không phù hợp. Gợi ý: xóa phần bị đánh dấu rồi gửi lại."
+      "message": "Nội dung chứa số điện thoại, đường dẫn cá nhân hoặc ngôn từ không phù hợp. Gợi ý: xóa phần bị đánh dấu rồi gửi lại."
     },
     {
       "status": 401,
@@ -160,7 +160,7 @@
     {
       "status": 403,
       "code": "ANON_RESTRICTED",
-      "message": "Tài khoản đang bị hạn chế tính năng ẩn danh 7 ngày. Gợi ý: xem thời điểm hết hạn trong thông báo chế tài."
+      "message": "Tài khoản đang bị hạn chế tính năng ẩn danh 7 ngày. Gợi ý: xem thời điểm hết hạn trong thông báo xử lý vi phạm."
     },
     {
       "status": 403,
@@ -180,7 +180,7 @@
     {
       "status": 409,
       "code": "COI_CONFLICT",
-      "message": "Giám khảo có xung đột lợi ích hoặc từng cố vấn đội này nên không được chấm. Gợi ý: BTC phân công giám khảo khác."
+      "message": "Giám khảo có xung đột lợi ích hoặc từng cố vấn đội này nên không được chấm. Gợi ý: Ban tổ chức phân công giám khảo khác."
     },
     {
       "status": 404,
@@ -200,7 +200,7 @@
     {
       "status": 409,
       "code": "VERSION_LIMIT_REACHED",
-      "message": "Hồ sơ đã đạt giới hạn phiên bản. Gợi ý: giữ bản cục bộ để tránh mất nội dung."
+      "message": "Hồ sơ đã đạt giới hạn phiên bản. Gợi ý: sao chép nội dung ra nơi khác để không bị mất."
     },
     {
       "status": 409,
@@ -215,12 +215,12 @@
     {
       "status": 409,
       "code": "ALREADY_IN_TEAM",
-      "message": "Bạn đã thuộc một đội của cuộc thi này. Gợi ý: rời đội cũ trước khi gia nhập đội khác."
+      "message": "Bạn đã thuộc một đội của cuộc thi này. Gợi ý: rời đội cũ trước khi vào đội khác."
     },
     {
       "status": 409,
       "code": "INTER_SCHOOL_REQUIRED",
-      "message": "Đội chưa đáp ứng điều kiện quy mô hoặc liên trường (QT3). Gợi ý: mời thêm thành viên từ trường khác."
+      "message": "Đội chưa đáp ứng điều kiện quy mô hoặc liên trường. Gợi ý: mời thêm thành viên từ trường khác."
     },
     {
       "status": 409,
@@ -255,7 +255,7 @@
     {
       "status": 409,
       "code": "PREFLIGHT_FAILED",
-      "message": "Bài nộp chưa qua danh sách kiểm tra tiền nộp. Gợi ý: xem từng mục chưa đạt trong details."
+      "message": "Bài nộp chưa đạt kiểm tra trước khi nộp. Gợi ý: sửa các mục chưa đạt rồi kiểm tra lại."
     },
     {
       "status": 409,
@@ -275,12 +275,12 @@
     {
       "status": 423,
       "code": "FIELD_LOCKED",
-      "message": "Trường này đang được thành viên khác chỉnh sửa. Gợi ý: chờ khóa tự giải phóng (tối đa 60 giây)."
+      "message": "Mục này đang được thành viên khác chỉnh sửa. Gợi ý: chờ khóa tự giải phóng (tối đa 60 giây)."
     },
     {
       "status": 409,
       "code": "SCORE_LOCKED",
-      "message": "Bảng điểm đã khóa. Gợi ý: đề nghị BTC mở khóa kèm lý do."
+      "message": "Bảng điểm đã khóa. Gợi ý: đề nghị Ban tổ chức mở khóa kèm lý do."
     },
     {
       "status": 409,
@@ -305,7 +305,7 @@
     {
       "status": 409,
       "code": "RESOURCE_IN_USE",
-      "message": "Không thể xóa vì còn đội thi, bài dự thi hoặc điểm liên kết (QT12). Gợi ý: lưu trữ thay vì xóa."
+      "message": "Không thể xóa vì còn đội thi, bài dự thi hoặc điểm liên kết. Gợi ý: lưu trữ thay vì xóa."
     },
     {
       "status": 409,
@@ -330,7 +330,7 @@
     {
       "status": 422,
       "code": "STATEMENT_REJECTED",
-      "message": "Nhận định chưa qua Cổng lọc (quá ngắn, trùng lặp, chép đề bài hoặc chứa thông tin định danh). Gợi ý: sửa theo lý do trong details trước khi phiên bắt đầu."
+      "message": "Nhận định chưa qua Cổng lọc (quá ngắn, trùng lặp, chép đề bài hoặc chứa thông tin định danh). Gợi ý: sửa lại theo lý do được nêu trước khi phiên bắt đầu."
     },
     {
       "status": 409,
@@ -365,7 +365,7 @@
     {
       "status": 409,
       "code": "APPEAL_ALREADY_SUBMITTED",
-      "message": "Mỗi quyết định chế tài chỉ được khiếu nại một lần."
+      "message": "Mỗi quyết định xử lý chỉ được khiếu nại một lần."
     },
     {
       "status": 409,
@@ -380,7 +380,7 @@
     {
       "status": 409,
       "code": "SCHOOL_EMAIL_TAKEN",
-      "message": "Email trường này đã được dùng để xác minh cho một tài khoản khác. Gợi ý: đăng nhập bằng tài khoản Google đã liên kết trước đó hoặc liên hệ BTC."
+      "message": "Email trường này đã được dùng để xác minh cho một tài khoản khác. Gợi ý: đăng nhập bằng tài khoản Google đã liên kết trước đó hoặc liên hệ Ban tổ chức."
     },
     {
       "status": 429,
@@ -390,12 +390,12 @@
     {
       "status": 500,
       "code": "INTERNAL_ERROR",
-      "message": "Lỗi hệ thống. Gợi ý: thử lại; nếu lặp lại hãy gửi mã tham chiếu cho BTC."
+      "message": "Lỗi hệ thống. Gợi ý: thử lại; nếu lặp lại hãy gửi mã tham chiếu cho Ban tổ chức."
     },
     {
       "status": 503,
       "code": "SERVICE_NOT_READY",
-      "message": "Dịch vụ chưa sẵn sàng (CSDL, Redis hoặc hàng đợi không khả dụng)."
+      "message": "Hệ thống đang tạm gián đoạn."
     }
   ],
   "endpoints": [

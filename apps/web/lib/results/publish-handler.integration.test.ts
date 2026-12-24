@@ -249,7 +249,7 @@ describe("API-104 khi vòng cần Trưởng BGK xác nhận (T-337)", () => {
       expect(response.status).toBe(409);
       expect(await response.json()).toMatchObject({
         errorCode: "CONFLICT",
-        hint: expect.stringContaining("Trưởng BGK") as string,
+        hint: expect.stringContaining("Trưởng Ban giám khảo") as string,
       });
       expect(await statusesOf(roundId)).toEqual(["STAGED"]);
       expect(await p.round.findUniqueOrThrow({ where: { id: roundId } })).toMatchObject({

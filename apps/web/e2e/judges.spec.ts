@@ -383,7 +383,9 @@ test.describe("SC-28 Hội đồng chấm", () => {
     await expect(page.getByText(/Đã thay thế giám khảo PGS\.TS Nguyễn An/)).toBeVisible();
 
     await page.getByRole("button", { name: "Xem chi tiết theo đội" }).click();
-    await expect(page.getByText(/chưa cung cấp danh sách thành viên hoạt động/)).toBeVisible();
+    await expect(
+      page.getByText(/Để ghi kết quả rà soát, mở mục “Rà soát theo khoa”/),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Đóng chi tiết" }).click();
 
     await page.getByRole("button", { name: "Thu hồi lời mời" }).first().click();

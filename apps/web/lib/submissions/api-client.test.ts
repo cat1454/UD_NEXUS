@@ -184,7 +184,7 @@ describe("submissions api-client", () => {
           {
             statusCode: 409,
             errorCode: "PREFLIGHT_FAILED",
-            message: "Bài nộp chưa qua kiểm tra tiền nộp.",
+            message: "Bài nộp chưa đạt kiểm tra trước khi nộp.",
             hint: "Xem chi tiết mục lỗi.",
             details: {
               checks: [

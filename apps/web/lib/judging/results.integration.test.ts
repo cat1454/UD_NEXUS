@@ -107,7 +107,7 @@ it("exposes an unresolved tie, audits the decision, and hides saved drafts from 
     hint: string;
   };
   expect(missingDecisionBody.errorCode).toBe("VALIDATION_ERROR");
-  expect(missingDecisionBody.hint).toContain("QT9 chưa đặc tả");
+  expect(missingDecisionBody.hint).toContain("Các đội vẫn bằng điểm");
 
   const saved = await save(f.put(), f.context);
   expect(saved.status).toBe(200);

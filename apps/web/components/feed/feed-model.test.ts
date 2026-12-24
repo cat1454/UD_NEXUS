@@ -106,7 +106,7 @@ describe("hạn nộp bài của đội (#368)", () => {
       "Chưa nộp",
       "Bản nháp",
       "Đã nộp",
-      "Cần sửa liên kết",
+      "Cần sửa đường dẫn",
     ]);
   });
 });

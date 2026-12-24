@@ -31,14 +31,14 @@ const ROLES: readonly {
       // /teams/[teamId]/submissions/[roundId]
       { text: "Nộp bài từng vòng, có danh sách kiểm tra tệp và đường dẫn trước khi nộp." },
       // /teams/[teamId]/results
-      { text: "Xem kết quả chi tiết của đội ngay khi ban tổ chức công bố." },
+      { text: "Xem kết quả chi tiết của đội ngay khi Ban tổ chức công bố." },
     ],
   },
   {
     id: "co-van",
     label: "Cố vấn",
     icon: "chat",
-    lead: "Đồng hành cùng các đội trong cuộc thi mà ban tổ chức mời bạn.",
+    lead: "Đồng hành cùng các đội trong cuộc thi mà Ban tổ chức mời bạn.",
     tasks: [
       // /invitations/[token]
       { text: "Nhận lời mời cố vấn qua email và chấp nhận ngay trên UD_NEXUS." },
@@ -57,7 +57,7 @@ const ROLES: readonly {
       // /judge/assignments/[assignmentId]
       { text: "Chấm theo từng tiêu chí, đọc bài và nhập điểm trên cùng một màn hình." },
       // /judge/rounds/[roundId]/council
-      { text: "Cùng hội đồng rà lại điểm của vòng trước khi chốt." },
+      { text: "Cùng Hội đồng chấm rà lại điểm của vòng trước khi chốt." },
     ],
   },
   {

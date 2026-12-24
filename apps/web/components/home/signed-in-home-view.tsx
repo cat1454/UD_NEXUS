@@ -108,7 +108,7 @@ function WorkspaceShortcuts({
         </h2>
         <EmptyState
           title="Chưa có không gian làm việc nào được gán"
-          description="Tài khoản của bạn hiện chưa thuộc đơn vị tổ chức, hội đồng chấm hay nhóm cố vấn nào. Bạn vẫn có thể xem các cuộc thi hoặc đăng ký đơn vị tổ chức mới."
+          description="Bạn chưa thuộc đơn vị tổ chức, hội đồng chấm hay nhóm cố vấn nào. Bạn vẫn xem được cuộc thi hoặc đăng ký đơn vị mới."
           action={
             <div className="flex flex-wrap gap-3">
               <Link
@@ -337,7 +337,7 @@ export function SignedInHomeView({
               ) : deadlinesState.items.length === 0 ? (
                 <EmptyState
                   title="Chưa có hạn nộp bài nào sắp tới"
-                  description="Khi bạn tham gia đội thi ở một cuộc thi có vòng đang mở, hạn nộp gần nhất sẽ hiện tại đây."
+                  description="Khi bạn vào đội thi ở một cuộc thi có vòng đang mở, hạn nộp gần nhất sẽ hiện tại đây."
                   action={
                     <Link
                       href={{ pathname: "/competitions" }}
@@ -426,7 +426,7 @@ export function SignedInHomeView({
                 />
               ) : visibleTeams.length === 0 ? (
                 <EmptyState
-                  title="Bạn chưa tham gia đội thi nào"
+                  title="Bạn chưa vào đội thi nào"
                   description="Tạo đội thi mới hoặc nhập mã mời 6 ký tự từ Trưởng nhóm để bắt đầu."
                   action={
                     <div className="flex flex-wrap gap-3">
@@ -442,7 +442,7 @@ export function SignedInHomeView({
                         prefetch={false}
                         className={actionStyles("secondary", "sm")}
                       >
-                        Gia nhập bằng mã mời
+                        Vào đội bằng mã mời
                       </Link>
                     </div>
                   }

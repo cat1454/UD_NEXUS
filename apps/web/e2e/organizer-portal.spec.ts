@@ -171,7 +171,7 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     // Mục 4: Chỉ có duy nhất 1 phần tử main (#noi-dung) từ AppShell, không có menu trùng.
     await expect(page.getByRole("main")).toHaveCount(1);
     await expect(page.getByRole("main")).toHaveAttribute("id", "noi-dung");
-    await expect(page.getByRole("navigation", { name: "Điều hướng Ban Tổ Chức" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Điều hướng Ban tổ chức" })).toHaveCount(0);
     await fitsViewport(page);
     await expectNoWcagViolations(page, info);
 

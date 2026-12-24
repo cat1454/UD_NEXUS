@@ -361,7 +361,7 @@ async function fetchCsrfToken(forceRefresh = false): Promise<string> {
         statusCode: 0,
         errorCode: "NETWORK_ERROR",
         message: "Không thể kết nối tới máy chủ để kiểm tra phiên đăng nhập.",
-        hint: "Kiểm tra kết nối mạng rồi thử lại. Bản nháp vẫn được giữ cục bộ.",
+        hint: "Kiểm tra kết nối mạng rồi thử lại. Bản nháp vẫn còn trên trình duyệt này.",
       },
       { isNetworkError: true },
     );
@@ -429,11 +429,11 @@ async function buildErrorFromResponse(
       message:
         typeof bodyRecord?.message === "string"
           ? bodyRecord.message
-          : "Dung lượng bản nháp vượt quá giới hạn cho phép của máy chủ.",
+          : "Bản nháp vượt quá dung lượng cho phép.",
       hint:
         typeof bodyRecord?.hint === "string"
           ? bodyRecord.hint
-          : "Rút gọn bớt nội dung văn bản rồi thử lưu lại. Bản nháp cục bộ vẫn được giữ nguyên.",
+          : "Rút gọn bớt nội dung văn bản rồi thử lưu lại. Bản nháp vẫn còn trên trình duyệt này.",
     });
   }
 
@@ -544,7 +544,7 @@ async function requestJson<T>(options: RequestOptions, retriedCsrf = false): Pro
         statusCode: 0,
         errorCode: "NETWORK_ERROR",
         message: "Mất kết nối mạng hoặc không thể gửi yêu cầu tới máy chủ.",
-        hint: "Kiểm tra lại kết nối mạng; nội dung chưa lưu vẫn được giữ cục bộ trên trình duyệt.",
+        hint: "Kiểm tra lại kết nối mạng; nội dung chưa lưu vẫn còn trên trình duyệt này.",
       },
       { isNetworkError: true },
     );

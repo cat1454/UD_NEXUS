@@ -784,9 +784,8 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
       <header className="ui-enter flex flex-col gap-2">
         <h1 className="text-2xl font-semibold text-text">Thẩm định</h1>
         <p className="text-muted">
-          Duyệt hồ sơ đơn vị tổ chức và tài khoản sinh viên dùng email cá nhân. Mỗi quyết định cần
-          ghi lý do. Người gửi hồ sơ nhận thông báo kết quả và xem được lý do khi bị từ chối. Dòng
-          vừa xử lý giữ nguyên chỗ để bạn thấy kết quả, lần tải sau mới sắp lại theo bộ lọc.
+          Duyệt đơn vị tổ chức và sinh viên dùng email cá nhân. Mỗi quyết định cần ghi lý do; người
+          gửi hồ sơ xem được lý do khi bị từ chối.
         </p>
       </header>
 

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { expectNoWcagViolations } from "./axe";
+import { expectNoWcagViolationsFullPage } from "./axe";
 
 async function devLogin(page: Page, account: "sv-dut" | "sv-bi-khoa" | "btc") {
   await page.goto("/");
@@ -54,7 +54,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
     await expect(axesSection.getByRole("columnheader", { name: "Trục tư duy" })).toBeAttached();
 
     const pblSection = main.locator("section", {
-      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
+      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
     });
     await expect(pblSection).toBeVisible();
 
@@ -69,12 +69,12 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
     await expect(takeawaysSection).toBeVisible();
 
     const contactsSection = main.locator("section", {
-      has: page.getByRole("heading", { level: 2, name: /Liên hệ đã định danh/ }),
+      has: page.getByRole("heading", { level: 2, name: /Danh bạ/ }),
     });
     await expect(contactsSection).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
-    await expectNoWcagViolations(page, info);
+    await expectNoWcagViolationsFullPage(page, info);
   });
 
   test("cập nhật bio, readyForTeaming, axisChartPublic giữ nguyên sau reload rồi khôi phục", async ({
@@ -165,7 +165,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
 
     const main = page.getByRole("main");
     const pblSection = main.locator("section", {
-      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
+      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
     });
     await expect(pblSection).toBeVisible();
 
@@ -199,7 +199,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
     await page.reload();
     await expect(page.getByText("Không tìm thấy nội dung")).toHaveCount(0);
     const reloadedPblSection = main.locator("section", {
-      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
+      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
     });
     const editedItem = reloadedPblSection.locator("li", { hasText: editedTitle });
     await expect(editedItem).toBeVisible();
@@ -217,7 +217,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
     await expect(
       main
         .locator("section", {
-          has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
+          has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
         })
         .locator("li", { hasText: editedTitle }),
     ).toHaveCount(0);
@@ -298,7 +298,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
 
     const main = page.getByRole("main");
     const pblSection = main.locator("section", {
-      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
+      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
     });
     const addButton = pblSection.getByRole("button", { name: "+ Thêm đồ án", exact: true });
     await addButton.focus();
@@ -383,14 +383,14 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
     expect(longUrl.length).toBeGreaterThanOrEqual(120);
 
     const pblSection = main.locator("section", {
-      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
+      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
     });
     await pblSection.getByRole("button", { name: "+ Thêm đồ án", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await dialog.getByLabel(/Tên đồ án/).fill(longUnbrokenTitle);
     await dialog.getByLabel("Tóm tắt nội dung").fill(longUnbrokenSummary);
-    await dialog.getByLabel(/Liên kết sản phẩm/).fill(longUrl);
+    await dialog.getByLabel(/Đường dẫn sản phẩm/).fill(longUrl);
     await dialog.getByRole("button", { name: "Thêm đồ án" }).click();
     await expect(dialog).toBeHidden();
 

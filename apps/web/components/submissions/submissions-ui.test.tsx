@@ -103,7 +103,7 @@ describe("SC-10 Submission UI components", () => {
     expect(rateLimited).toContain('role="status"');
 
     const offline = html(<AutosaveStatusPill state={{ phase: "offline" }} currentVersion={5} />);
-    expect(offline).toContain("Mất kết nối — đang giữ bản nháp cục bộ");
+    expect(offline).toContain("Mất kết nối — bản nháp còn trên trình duyệt này");
 
     const versionLimit = html(
       <AutosaveStatusPill
@@ -115,7 +115,7 @@ describe("SC-10 Submission UI components", () => {
         currentVersion={5}
       />,
     );
-    expect(versionLimit).toContain("Đã đạt giới hạn phiên bản — giữ bản cục bộ");
+    expect(versionLimit).toContain("Đạt giới hạn phiên bản — bản nháp còn trên trình duyệt này");
 
     const header = html(
       <SubmissionWorkspaceHeader
@@ -230,7 +230,7 @@ describe("SC-10 Submission UI components", () => {
     expect(markup).toContain("Khôi phục");
   });
 
-  it("hiển thị danh sách kiểm tra tiền nộp bằng biểu tượng + chữ, khóa nút nộp cho Thành viên và hiển thị lỗi nghiệp vụ rõ ràng", () => {
+  it("hiển thị danh sách kiểm tra trước khi nộp bằng biểu tượng + chữ, khóa nút nộp cho Thành viên và hiển thị lỗi nghiệp vụ rõ ràng", () => {
     const memberMarkup = html(
       <PreflightSubmitPanel
         team={{ ...SAMPLE_TEAM, myRole: "MEMBER" }}
@@ -311,7 +311,7 @@ describe("SC-10 Submission UI components", () => {
         onJumpToSection={vi.fn()}
       />,
     );
-    expect(errorMarkup).toContain("Không chạy được kiểm tra tiền nộp");
+    expect(errorMarkup).toContain("Không kiểm tra được bài nộp");
     expect(errorMarkup).toContain("corr-404");
     expect(errorMarkup).not.toContain("submit-success-banner");
 
@@ -341,7 +341,7 @@ describe("SC-10 Submission UI components", () => {
       />,
     );
     expect(stalePreflightMarkup).toContain('data-testid="preflight-stale-notice"');
-    expect(stalePreflightMarkup).toContain("chạy lại kiểm tra tiền nộp trước khi nộp");
+    expect(stalePreflightMarkup).toContain("hãy kiểm tra lại trước khi nộp");
   });
 
   it("hiển thị biểu ngữ xung đột phiên bản và khôi phục bản nháp cục bộ không ghi đè ngầm", () => {
@@ -373,8 +373,8 @@ describe("SC-10 Submission UI components", () => {
         onDiscardLocal={vi.fn()}
       />,
     );
-    expect(localHtml).toContain("Khôi phục bản nháp cục bộ");
-    expect(localHtml).toContain("Giữ bản trên máy chủ");
+    expect(localHtml).toContain("Khôi phục bản nháp này");
+    expect(localHtml).toContain("Giữ bản trong hồ sơ");
   });
 
   it("hiển thị khu vực tệp đính kèm với đầy đủ trạng thái rỗng, chờ quét, an toàn, không an toàn và chế độ chỉ đọc (T-089)", () => {

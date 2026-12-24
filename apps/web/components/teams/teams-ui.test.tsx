@@ -180,18 +180,18 @@ describe("TeamHubView (/teams)", () => {
     const markup = html(<TeamHubView initialIdentity={VERIFIED_IDENTITY} initialTeams={[]} />);
     expect(markup).toContain("Đội của tôi");
     expect(markup).toContain("Tạo đội thi mới");
-    expect(markup).toContain("Gia nhập đội bằng mã mời");
+    expect(markup).toContain("Vào đội bằng mã mời");
     expect(markup).toContain('href="/teams/new"');
     // Một nút Tạo đội mới duy nhất ở đầu trang.
     expect(markup.match(/href="\/teams\/new"/g)).toHaveLength(1);
     expect(markup).toContain("Đã xác thực trường");
     // Không yêu cầu khai báo lại khi đã xác minh (WCAG 3.3.7)
-    expect(markup).not.toContain("Cần xác minh trường thành viên trước khi lập hoặc gia nhập đội");
+    expect(markup).not.toContain("Cần xác minh trường thành viên trước khi lập hoặc vào đội");
   });
 
   it("khi chưa khai báo trường: hiện cảnh báo giải thích rõ và nút mở xác minh", () => {
     const markup = html(<TeamHubView initialIdentity={MISSING_IDENTITY} initialTeams={[]} />);
-    expect(markup).toContain("Cần xác minh trường thành viên trước khi lập hoặc gia nhập đội");
+    expect(markup).toContain("Cần xác minh trường thành viên trước khi lập hoặc vào đội");
     expect(markup).toContain("Xác minh ngay");
     // Chỉ một nút mở xác minh, không lặp ở đầu trang và thẻ Tạo đội.
     expect(markup).not.toContain("Hoàn thiện thông tin sinh viên");
@@ -345,8 +345,8 @@ describe("JoinTeamView (/teams/join)", () => {
         inviteToken="secret-token-123"
       />,
     );
-    expect(markup).toContain("Xác nhận gia nhập đội qua đường dẫn mời");
-    expect(markup).toContain("Gia nhập đội ngay");
+    expect(markup).toContain("Xác nhận vào đội qua đường dẫn mời");
+    expect(markup).toContain("Vào đội ngay");
     expect(markup).toContain("Nhập mã mời XXX-XXX thay thế");
   });
 });
@@ -641,7 +641,7 @@ describe("CreateTeamView — chống chọn nhầm cuộc thi (P2 review #287)",
     );
 
     expect(markup).toContain('data-testid="requested-competition-unavailable"');
-    expect(markup).toContain("đã hết hạn đăng ký hoặc không còn khả dụng");
+    expect(markup).toContain("không còn nhận đăng ký");
     expect(markup).not.toContain("Cuộc thi đã hết hạn");
     // Ô chọn trở về trống; lỗi chỉ hiện sau khi bấm Tạo đội thi.
     expect(markup).toContain('<option value="" selected="">');

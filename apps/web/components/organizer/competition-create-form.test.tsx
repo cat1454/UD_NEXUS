@@ -26,7 +26,7 @@ describe("CompetitionCreateForm", () => {
     expect(html).toContain("Tiếp: Thông tin");
     expect(html).not.toContain("<main");
     expect(html).not.toContain("<aside");
-    expect(html).not.toContain("Điều hướng Ban Tổ Chức");
+    expect(html).not.toContain("Điều hướng Ban tổ chức");
   });
 
   it("chỉ liệt kê đơn vị mà người dùng là Chủ trì và nói rõ lý do với Cộng tác viên", () => {

@@ -191,9 +191,7 @@ export function TeamFeedbackList({
   readonly feedbacks: readonly TeamMentorFeedback[];
 }) {
   if (feedbacks.length === 0) {
-    return (
-      <p className="text-muted">Góp ý xuất hiện ở đây sau khi Cố vấn ghi biên bản buổi hẹn.</p>
-    );
+    return <p className="text-muted">Góp ý xuất hiện ở đây sau khi Cố vấn gửi ghi chú buổi hẹn.</p>;
   }
   return (
     <ul className="flex flex-col gap-3">
@@ -344,7 +342,7 @@ export function TeamMentoringView({ teamId }: { readonly teamId: string }) {
               onBook={(slotId) => void book(slotId)}
             />
             <p className="text-sm text-muted">
-              Giờ Việt Nam (GMT+7). Địa điểm hoặc liên kết họp hiện sau khi đặt lịch.
+              Giờ Việt Nam (GMT+7). Địa điểm hoặc đường dẫn họp hiện sau khi đặt lịch.
             </p>
           </section>
           <div className="flex flex-col gap-6">

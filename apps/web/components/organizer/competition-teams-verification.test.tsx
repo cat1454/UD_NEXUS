@@ -190,7 +190,7 @@ describe("CompetitionTeamsVerificationView", () => {
         initialError={{
           code: "FORBIDDEN",
           message: "Bạn không có quyền xem danh sách sinh viên của cuộc thi này.",
-          hint: "Chỉ thành viên Ban Tổ Chức thuộc đơn vị tổ chức mới được phép truy cập.",
+          hint: "Chỉ thành viên Ban tổ chức thuộc đơn vị tổ chức mới được phép truy cập.",
           correlationId: "corr-105",
         }}
       />,

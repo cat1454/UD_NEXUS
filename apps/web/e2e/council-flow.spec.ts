@@ -43,7 +43,7 @@ test("T-340: hai vòng, Hội đồng chọn khác thứ hạng, trả lại, du
     const student = { universityId: university.id, verificationStatus: "DOMAIN_VERIFIED" } as const;
     const [organizer, chair, chosenLeader, droppedLeader] = await Promise.all([
       f.user(staff),
-      f.user({ ...staff, fullName: `Trưởng BGK ${runId}` }),
+      f.user({ ...staff, fullName: `Trưởng Ban giám khảo ${runId}` }),
       f.user(student),
       f.user(student),
     ]);
@@ -142,15 +142,15 @@ test("T-340: hai vòng, Hội đồng chọn khác thứ hạng, trả lại, du
 
     // 1. BTC chỉ định Trưởng BGK, chọn đội hạng 2 kèm giải trình rồi trình duyệt.
     await btc.goto(`/organizer/competitions/${competition.id}/results?roundId=${first.id}`);
-    await councilPanel(btc).getByLabel("Trưởng BGK").selectOption(chair.id);
+    await councilPanel(btc).getByLabel("Trưởng Ban giám khảo").selectOption(chair.id);
     await andReload(btc, () =>
-      councilPanel(btc).getByRole("button", { name: "Chỉ định Trưởng BGK" }).click(),
+      councilPanel(btc).getByRole("button", { name: "Chỉ định Trưởng Ban giám khảo" }).click(),
     );
     const saveDraft = async (comment: string) => {
       await main(btc).getByLabel(`Kết quả của ${topTeam.name}`).selectOption("ELIMINATED");
       await main(btc).getByLabel(`Kết quả của ${chosenTeam.name}`).selectOption("ADVANCED");
       await main(btc)
-        .getByLabel(`Nhận xét Hội đồng cho ${chosenTeam.name} (chỉ đội này thấy)`)
+        .getByLabel(`Nhận xét của Hội đồng chấm cho ${chosenTeam.name} (chỉ đội này thấy)`)
         .fill(comment);
       await main(btc)
         .getByLabel(/Giải trình nội bộ khi chọn khác thứ hạng/)
@@ -158,7 +158,7 @@ test("T-340: hai vòng, Hội đồng chọn khác thứ hạng, trả lại, du
       await andReload(btc, () => main(btc).getByRole("button", { name: "Lưu Dự thảo" }).click());
     };
     const submit = () =>
-      andReload(btc, () => councilPanel(btc).getByRole("button", { name: "Trình duyệt" }).click());
+      andReload(btc, () => councilPanel(btc).getByRole("button", { name: "Gửi duyệt" }).click());
     await saveDraft("");
     await submit();
 
@@ -166,7 +166,7 @@ test("T-340: hai vòng, Hội đồng chọn khác thứ hạng, trả lại, du
     const councilUrl = `/judge/rounds/${first.id}/council`;
     await chairPage.goto(councilUrl);
     await expect(main(chairPage).getByText(REASON)).toBeVisible();
-    await chairPage.getByRole("button", { name: "Trả lại BTC" }).click();
+    await chairPage.getByRole("button", { name: "Trả lại Ban tổ chức" }).click();
     await chairPage.getByRole("dialog").getByLabel("Lý do trả lại").fill(RETURN_REASON);
     await chairPage.getByRole("dialog").getByRole("button", { name: "Trả lại dự thảo" }).click();
     await expect(chairPage.getByText(/Đã trả lại/)).toBeVisible();

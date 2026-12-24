@@ -50,7 +50,7 @@ export const FEED_BOX_LABELS: Record<FeedConnectionBox, string> = {
   INCOMING: "Yêu cầu đến",
   OUTGOING: "Đã gửi",
   EXPIRED: "Chờ chọn danh tính",
-  REVEALED: "Đã định danh",
+  REVEALED: "Đã xem danh tính",
 };
 
 export const FEED_STATUS_LABELS: Record<FeedConnectionStatus, string> = {
@@ -147,7 +147,7 @@ export function describeFeedChannelClock(
       const remainingMs = Date.parse(detail.expiresAt) - serverNowMs;
       const text = formatRemainingText(remainingMs);
       return {
-        label: "Kênh đã định danh",
+        label: "Đã xem danh tính",
         remainingText: text,
         spokenText: `Hai bạn đã xem danh tính. Thời gian nhắn tin trong kênh: ${text}.`,
         showReminder12h: false,
@@ -155,7 +155,7 @@ export function describeFeedChannelClock(
       };
     }
     return {
-      label: "Kênh đã định danh",
+      label: "Đã xem danh tính",
       remainingText: "Đã hết 72 giờ (chỉ đọc)",
       spokenText: "Hai bạn đã xem danh tính. Kênh đã hết 72 giờ và chuyển sang chế độ chỉ đọc.",
       showReminder12h: false,

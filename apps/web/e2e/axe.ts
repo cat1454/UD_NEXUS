@@ -41,3 +41,27 @@ export async function expectNoWcagViolations(page: Page, testInfo: TestInfo): Pr
   expect(results.passes.length, "axe không chạy được quy tắc nào").toBeGreaterThan(0);
   expect(formatViolations(results.violations), "vi phạm WCAG A/AA theo axe").toEqual([]);
 }
+
+/** Số lần nới khung tối đa, phòng khi trang dài thêm vì dữ liệu tải sau. */
+const MAX_VIEWPORT_GROWTH_STEPS = 5;
+
+/**
+ * Như `expectNoWcagViolations` nhưng nới khung cao bằng cả trang trước khi quét. Trang không phải cuộn
+ * thì thanh trên và thanh dưới cố định không che dở nút nào khi axe đo vùng chạm, nên kết quả không
+ * phụ thuộc trang dài hay ngắn thêm vài dòng.
+ */
+export async function expectNoWcagViolationsFullPage(
+  page: Page,
+  testInfo: TestInfo,
+): Promise<void> {
+  const viewport = page.viewportSize()!;
+  let height = viewport.height;
+  for (let step = 0; step < MAX_VIEWPORT_GROWTH_STEPS; step += 1) {
+    const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+    if (pageHeight <= height) break;
+    height = pageHeight;
+    await page.setViewportSize({ width: viewport.width, height });
+  }
+  await expectNoWcagViolations(page, testInfo);
+  await page.setViewportSize(viewport);
+}

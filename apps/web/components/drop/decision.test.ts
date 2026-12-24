@@ -16,7 +16,7 @@ describe("decision helpers", () => {
   it("phân biệt nhãn và mô tả lựa chọn theo hai kiểu phòng và vai trò", () => {
     expect(revealLabel("TEAM")).toBe("Mời vào đội");
     expect(revealLabel("CANDIDATE")).toBe("Vào đội");
-    expect(revealLabel("SOLO")).toBe("Lộ diện và lập đội");
+    expect(revealLabel("SOLO")).toBe("Xem danh tính và lập đội");
 
     expect(choiceLabel("SAVE_CONNECTION", "SOLO")).toBe("Lưu kết nối 7 ngày");
     expect(choiceLabel("END", "TEAM")).toBe("Kết thúc");
@@ -52,7 +52,7 @@ describe("decision helpers", () => {
 
   it("giải thích quy tắc lựa chọn bằng lời thường, khớp phép lấy lựa chọn thấp hơn ở core", () => {
     expect(DROP_CHOICE_RULE).toBe(
-      "Không ai thấy bạn chọn gì. Nếu hai bạn chọn khác nhau, cả hai nhận lựa chọn ít ràng buộc hơn.",
+      "Không ai thấy bạn chọn gì. Hai bạn chọn khác nhau thì lấy mức nhẹ hơn, theo thứ tự: Kết thúc, Lưu kết nối, Lập đội.",
     );
     expect(choiceOptionDescription("SAVE_CONNECTION", "SOLO")).toContain("7 ngày");
     expect(choiceOptionDescription("END", "SOLO")).toContain("Thẻ tổng kết");

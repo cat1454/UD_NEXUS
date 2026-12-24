@@ -201,7 +201,7 @@ export function CompetitionTeamsVerificationView({
     setSubmitError(null);
 
     if (actionDecision === "VERIFY") {
-      setStatusNotice(`Đã xác nhận định danh sinh viên ${targetName} (xác minh thủ công).`);
+      setStatusNotice(`Đã xác minh sinh viên ${targetName} (xác minh thủ công).`);
       await fetchUnverifiedStudents(currentPage);
     } else {
       setStatusNotice(
@@ -318,7 +318,7 @@ export function CompetitionTeamsVerificationView({
           blocking={false}
           title="Cuộc thi chưa ở trạng thái cho phép xác minh"
           message="Ban tổ chức chỉ có thể xác nhận hoặc từ chối sinh viên khi cuộc thi đang công bố, đang chấm hoặc đã công bố kết quả."
-          hint="Hãy công bố cuộc thi trước khi thực hiện đối chiếu định danh sinh viên."
+          hint="Hãy công bố cuộc thi trước khi xác minh sinh viên."
         />
       )}
 

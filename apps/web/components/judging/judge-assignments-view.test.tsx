@@ -148,11 +148,11 @@ describe("AssignmentList", () => {
     />,
   );
 
-  it("không còn cột Liên kết, chỉ đánh dấu bài có liên kết lỗi ngay dưới tên đội", () => {
+  it("không còn cột Đường dẫn, chỉ đánh dấu bài có đường dẫn lỗi ngay dưới tên đội", () => {
     expect(html).not.toContain("Hợp lệ");
-    expect(html).not.toContain(">Liên kết<");
+    expect(html).not.toContain(">Đường dẫn<");
     // Một lần ở bảng, một lần ở thẻ điện thoại.
-    expect(html.match(/Cần kiểm tra liên kết/g)).toHaveLength(2);
+    expect(html.match(/Cần kiểm tra đường dẫn/g)).toHaveLength(2);
     expect(html).toContain("ui-stagger");
   });
 

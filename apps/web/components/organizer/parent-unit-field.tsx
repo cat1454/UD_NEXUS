@@ -30,10 +30,11 @@ interface ParentUnitHints {
 }
 
 const REGISTRATION_HINTS: ParentUnitHints = {
-  failed: "Chưa tải được danh sách. Bạn vẫn gửi được hồ sơ, Quản trị Đại học Đà Nẵng sẽ duyệt.",
+  failed:
+    "Chưa tải được danh sách. Bạn vẫn gửi được hồ sơ, Quản trị viên Đại học Đà Nẵng sẽ duyệt.",
   empty:
-    "Trường này chưa có đơn vị quản lý nào được duyệt. Quản trị Đại học Đà Nẵng sẽ duyệt hồ sơ.",
-  ready: "Đơn vị bạn chọn sẽ duyệt hồ sơ. Để trống thì Quản trị Đại học Đà Nẵng duyệt.",
+    "Trường này chưa có đơn vị quản lý nào được duyệt. Quản trị viên Đại học Đà Nẵng sẽ duyệt hồ sơ.",
+  ready: "Đơn vị bạn chọn sẽ duyệt hồ sơ. Để trống thì Quản trị viên Đại học Đà Nẵng duyệt.",
 };
 
 interface LoadedOptions {

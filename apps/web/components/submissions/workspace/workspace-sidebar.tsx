@@ -1,4 +1,4 @@
-// Cột phải của SC-10: hạn nộp, kiểm tra tiền nộp, nộp bài và lịch sử phiên bản.
+// Cột phải của SC-10: hạn nộp, kiểm tra trước khi nộp, nộp bài và lịch sử phiên bản.
 import type { Dispatch, SetStateAction } from "react";
 
 import { CountdownTimer } from "@/components/ui";
@@ -68,7 +68,7 @@ export function WorkspaceSidebar({
 }: WorkspaceSidebarProps) {
   return (
     <aside
-      aria-label="Hạn nộp, kiểm tra tiền nộp và lịch sử phiên bản"
+      aria-label="Hạn nộp, kiểm tra trước khi nộp và lịch sử phiên bản"
       className="space-y-4 lg:sticky lg:top-6"
     >
       <CountdownTimer

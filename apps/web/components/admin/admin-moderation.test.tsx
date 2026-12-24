@@ -92,7 +92,7 @@ describe("chế tài theo QT11", () => {
 
   it("tóm tắt lịch sử chế tài", () => {
     expect(sanctionHistoryText({ WARNING: 0, ANON_RESTRICT_7D: 0, ACCOUNT_LOCK: 0 })).toBe(
-      "Chưa từng bị chế tài",
+      "Chưa từng bị xử lý vi phạm",
     );
     expect(sanctionHistoryText({ WARNING: 1, ANON_RESTRICT_7D: 1, ACCOUNT_LOCK: 0 })).toBe(
       "1 cảnh cáo, 1 lần hạn chế ẩn danh",

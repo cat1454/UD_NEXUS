@@ -47,7 +47,9 @@ for (const action of ["APPROVE", "RETURN"]) {
     await expect(page.getByText(/Đã thử nghiệm thực tế/)).toBeVisible();
     await expectNoWcagViolations(page, info);
     await page
-      .getByRole("button", { name: action === "RETURN" ? "Trả lại BTC" : "Xác nhận kết quả" })
+      .getByRole("button", {
+        name: action === "RETURN" ? "Trả lại Ban tổ chức" : "Xác nhận kết quả",
+      })
       .click();
     const dialog = page.getByRole("dialog");
     if (action === "RETURN") {

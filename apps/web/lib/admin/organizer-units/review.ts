@@ -80,7 +80,7 @@ export async function reviewOrganizerUnit(
   ) {
     throw new ApiError("CONFLICT", {
       message: "Hồ sơ đang chờ đơn vị quản lý trực tiếp thẩm định.",
-      hint: "Quản trị ĐHĐN thẩm định được khi hồ sơ chờ quá 7 ngày kể từ lần gửi gần nhất.",
+      hint: "Quản trị viên Đại học Đà Nẵng thẩm định được khi hồ sơ chờ quá 7 ngày kể từ lần gửi gần nhất.",
     });
   }
 

@@ -16,7 +16,7 @@ export interface TeamIdentity extends StudentIdentitySnapshot {
 export function requireTeamIdentity(user: TeamIdentity): string {
   if (isStudentVerificationRejected(user)) {
     throw new ApiError("STUDENT_IDENTITY_REQUIRED", {
-      message: "Quản trị viên đã từ chối xác minh trường và MSSV của bạn.",
+      message: "Trường và MSSV của bạn bị từ chối xác minh.",
       hint: "Xác minh bằng email trường, hoặc sửa trường và MSSV rồi chờ Quản trị viên xác minh lại.",
       details: { reason: VERIFICATION_REJECTED_REASON },
     });

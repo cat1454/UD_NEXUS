@@ -336,12 +336,12 @@ test("T-165: từ chối/hết hạn lời mời, đơn vị trả hồ sơ quay
     await main(lead).getByRole("searchbox", { name: "Đơn vị chủ trì" }).fill(runId);
     await button(lead, `Chọn ${unit.name}`).click();
 
-    await button(lead, "Gửi cho GVHD").click();
+    await button(lead, "Gửi cho giảng viên hướng dẫn").click();
     await expect(lead.getByRole("dialog")).toContainText(
       "1 lời mời cộng sự chưa trả lời sẽ hết hiệu lực.",
     );
     await dialogButton(lead, "Gửi thuyết minh").click();
-    await expect(main(lead).getByText("Chờ GVHD xác nhận")).toBeVisible();
+    await expect(main(lead).getByText("Chờ giảng viên xác nhận")).toBeVisible();
     await expect(membersRegion).toContainText("Lời mời hết hạn");
 
     // SC-42: SV2 bấm "Nhận lời" trên trang cũ (chưa reload) -> API-138 trả 409, UI tự làm mới danh sách lời mời và vẫn chặn 404
@@ -390,9 +390,9 @@ test("T-165: từ chối/hết hạn lời mời, đơn vị trả hồ sơ quay
     await main(lead)
       .getByRole("textbox", { name: "Phương pháp" })
       .fill("Đặt tủ cảm biến IP67 dùng nguồn pin mặt trời 12V cách ly tại 2 điểm đo.");
-    await button(lead, "Gửi cho GVHD").click();
+    await button(lead, "Gửi cho giảng viên hướng dẫn").click();
     await dialogButton(lead, "Gửi thuyết minh").click();
-    await expect(main(lead).getByText("Chờ GVHD xác nhận")).toBeVisible();
+    await expect(main(lead).getByText("Chờ giảng viên xác nhận")).toBeVisible();
 
     // QT14: Chưa hiện ở tab chờ duyệt của Đơn vị (SC-45), mà nằm ở tab Chờ xác nhận của GVHD (SC-44)
     await officer.goto("/research/unit");

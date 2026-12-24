@@ -139,7 +139,7 @@ export function defaultVietnamEveningDateTimeLocal(daysAhead: number): string {
 
 /** Biểu mẫu tạo và sửa cùng dùng một câu để BTC biết email này ai cũng thấy (T-440). */
 export const CONTACT_EMAIL_HINT =
-  "Không bắt buộc. Email này hiện công khai trên trang cuộc thi, không cấp quyền đăng nhập hay quyền Ban Tổ Chức.";
+  "Không bắt buộc. Email này hiện công khai trên trang cuộc thi, không cấp quyền đăng nhập hay quyền Ban tổ chức.";
 
 export const DEFAULT_PRIZE_STRUCTURE_TEMPLATE = [
   "Giải Nhất: 30.000.000đ + Cúp vô địch, Giấy chứng nhận",
@@ -253,7 +253,7 @@ export const competitionDraftSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["rubric"],
-        message: "Thứ tự phá hòa phải duy nhất và liên tục từ 1.",
+        message: "Thứ tự khi bằng điểm không được trùng và phải liên tục từ 1.",
       });
     }
   });

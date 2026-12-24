@@ -131,7 +131,7 @@ export function CouncilReviewView({
       {result?.kind === "forbidden" && (
         <NotFoundState
           title="Bạn chưa xem được dự thảo này"
-          description="Chỉ Trưởng Ban giám khảo được chỉ định mới xem và duyệt kết quả vòng này, khi Ban tổ chức đã trình dự thảo. Nếu bạn vừa xác nhận hoặc trả lại, dự thảo đã về Ban tổ chức."
+          description="Chỉ Trưởng Ban giám khảo xem được, khi Ban tổ chức đã gửi duyệt. Nếu bạn vừa xác nhận hoặc trả lại, dự thảo đã về Ban tổ chức."
           backHref="/judge/assignments"
           backLabel="Về bài được phân công"
         />
@@ -235,7 +235,7 @@ function StateNote({ data }: { readonly data: CouncilData }) {
     <>
       {data.state === "PENDING_APPROVAL" ? (
         <p className="text-muted">
-          Ban tổ chức đã trình dự thảo. Bạn xem hết bảng xếp hạng dưới đây, rồi xác nhận kết quả
+          Ban tổ chức đã gửi duyệt dự thảo. Bạn xem hết bảng xếp hạng dưới đây, rồi xác nhận kết quả
           hoặc trả lại kèm lý do.
         </p>
       ) : (
@@ -261,8 +261,8 @@ function StateNote({ data }: { readonly data: CouncilData }) {
           className="flex items-start gap-2 rounded-md bg-danger-subtle p-3 text-sm text-danger"
         >
           <Icon name="alert" className="mt-1 shrink-0" />
-          Xác nhận không còn hiệu lực vì điểm hoặc Trưởng BGK đã thay đổi. Ban tổ chức cần trình
-          lại.
+          Xác nhận không còn hiệu lực vì điểm hoặc Trưởng Ban giám khảo đã thay đổi. Ban tổ chức cần
+          gửi duyệt lại.
         </p>
       )}
     </>
@@ -301,7 +301,7 @@ export function ReviewSummary({ counts }: { readonly counts: CouncilSummaryCount
           {counts.tied > 0 && (
             <li className="flex items-start gap-2 text-text">
               <Icon name="info" className="mt-1 shrink-0 text-info" />
-              {counts.tied} đội đồng hạng. Xem cột Ghi chú để biết cách phá hòa.
+              {counts.tied} đội đồng hạng. Xem cột Ghi chú để biết cách xếp hạng.
             </li>
           )}
         </ul>
@@ -596,8 +596,8 @@ function DoneCard({ action }: { readonly action: "APPROVE" | "RETURN" }) {
           </h2>
           <p className="text-muted">
             {action === "APPROVE"
-              ? "Muốn sửa kết quả, Ban tổ chức cần thu hồi dự thảo và trình lại để bạn duyệt."
-              : "Ban tổ chức sẽ sửa theo lý do bạn ghi và trình lại. Bạn sẽ nhận được thông báo."}
+              ? "Muốn sửa kết quả, Ban tổ chức cần thu hồi dự thảo rồi gửi bạn duyệt lại."
+              : "Ban tổ chức sẽ sửa theo lý do bạn ghi và gửi duyệt lại. Bạn sẽ nhận được thông báo."}
           </p>
         </div>
       </div>
@@ -660,7 +660,7 @@ function ActionBar({
             className="w-full sm:w-auto"
             onClick={() => open("return")}
           >
-            Trả lại BTC
+            Trả lại Ban tổ chức
           </Button>
           <Button variant="cta" className="w-full sm:w-auto" onClick={() => open("approve")}>
             <Icon name="check" />
@@ -674,7 +674,7 @@ function ActionBar({
         onClose={close}
         onConfirm={() => void submit("APPROVE")}
         title={data.final ? "Xác nhận kết quả vòng chung kết?" : "Xác nhận kết quả vòng này?"}
-        description="Sau khi bạn xác nhận, Ban tổ chức có thể công bố kết quả cho các đội. Muốn sửa phải nhờ Ban tổ chức thu hồi dự thảo và trình lại."
+        description="Sau khi bạn xác nhận, Ban tổ chức có thể công bố kết quả cho các đội. Muốn sửa phải nhờ Ban tổ chức thu hồi dự thảo và gửi duyệt lại."
         confirmLabel={busy ? "Đang chốt…" : "Chốt kết quả"}
         cancelLabel="Xem lại"
         icon="check"
@@ -697,7 +697,7 @@ function ActionBar({
         closeDisabled={busy}
         initialFocusRef={reasonRef}
         title="Trả lại dự thảo cho Ban tổ chức"
-        description="Ban tổ chức sẽ đọc lý do này, sửa dự thảo rồi trình lại để bạn duyệt."
+        description="Ban tổ chức sẽ đọc lý do này, sửa dự thảo rồi gửi bạn duyệt lại."
         footer={
           <>
             <Button

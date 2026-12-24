@@ -573,7 +573,7 @@ function CompetitionDetailContent({
     try {
       const shareUrl = window.location.href;
       await navigator.clipboard.writeText(shareUrl);
-      setCopyFeedback("Đã sao chép liên kết cuộc thi.");
+      setCopyFeedback("Đã sao chép đường dẫn cuộc thi.");
     } catch {
       setCopyFeedback("Không sao chép được tự động, hãy chép đường dẫn trên thanh địa chỉ.");
     }
@@ -780,7 +780,7 @@ function CompetitionDetailContent({
               <div className="flex items-center gap-3 border-l-2 border-border-control pl-4 py-1 text-sm text-muted">
                 <Icon name="calendar" className="shrink-0 text-primary" />
                 <p>
-                  <span className="font-medium text-text">Chưa có lịch vòng thi.</span> Ban Tổ Chức
+                  <span className="font-medium text-text">Chưa có lịch vòng thi.</span> Ban tổ chức
                   chưa công bố chi tiết các vòng thi cho cuộc thi này.
                 </p>
               </div>
@@ -906,7 +906,7 @@ function CompetitionDetailContent({
                 Yêu cầu cuộc thi
               </h2>
               <p className="mt-0.5 text-sm text-muted">
-                Kiểm tra nhanh điều kiện đội thi và tải tệp thể lệ chính thức từ Ban Tổ Chức.
+                Kiểm tra nhanh điều kiện đội thi và tải tệp thể lệ chính thức từ Ban tổ chức.
               </p>
             </div>
 
@@ -1061,8 +1061,8 @@ function CompetitionDetailContent({
                 </h2>
                 <p className="mt-0.5 text-sm text-muted">
                   {isRulesExpanded
-                    ? "Thang điểm, thứ tự ưu tiên phá hòa và nội dung thể lệ chính thức."
-                    : "Bấm Mở rộng để xem chi tiết tiêu chí chấm điểm và thứ tự ưu tiên phá hòa."}
+                    ? "Thang điểm, cách xếp hạng khi bằng điểm và thể lệ chính thức."
+                    : "Bấm Mở rộng để xem tiêu chí chấm và cách xếp hạng khi bằng điểm."}
                 </p>
               </div>
               <Button
@@ -1112,7 +1112,7 @@ function CompetitionDetailContent({
                 </ol>
               ) : (
                 <p className="text-sm text-muted">
-                  Ban Tổ Chức chưa công bố bộ tiêu chí chấm điểm chi tiết cho cuộc thi này.
+                  Ban tổ chức chưa công bố bộ tiêu chí chấm điểm chi tiết cho cuộc thi này.
                 </p>
               )}
             </div>
@@ -1316,7 +1316,7 @@ function CompetitionDetailContent({
               className="inline-flex min-h-touch w-fit items-center gap-2 rounded-lg px-2 text-sm font-medium text-text hover:bg-surface-sunken"
             >
               <ShareGlyph className="size-4 text-muted" />
-              <span>Sao chép liên kết cuộc thi</span>
+              <span>Sao chép đường dẫn cuộc thi</span>
             </button>
 
             {copyFeedback !== null && (

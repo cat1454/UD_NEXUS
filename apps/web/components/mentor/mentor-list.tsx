@@ -132,7 +132,7 @@ export function MentorList({ competitionId, mentors, onRevoked }: MentorListProp
         title={isRemoval && target !== null ? `Rút ${mentorLabel(target)}?` : "Thu hồi lời mời?"}
         description={
           isRemoval
-            ? "Người này không còn mở khung giờ hay xem hồ sơ đội trong cuộc thi. Biên bản góp ý cũ vẫn giữ."
+            ? "Người này không còn mở khung giờ hay xem hồ sơ đội trong cuộc thi. Ghi chú góp ý cũ vẫn giữ."
             : "Đường dẫn trong thư mời không dùng được nữa."
         }
         confirmLabel={isRemoval ? "Rút Cố vấn" : "Thu hồi lời mời"}
@@ -142,7 +142,7 @@ export function MentorList({ competitionId, mentors, onRevoked }: MentorListProp
         <div className="flex flex-col gap-3">
           <ReasonTextarea
             label="Lý do"
-            hint="Lưu vào nhật ký kiểm toán. Đừng ghi thông tin cá nhân."
+            hint="Lưu vào nhật ký hệ thống. Đừng ghi thông tin cá nhân."
             value={reason}
             maxLength={MAX_REVOKE_REASON_LENGTH}
             disabled={saving}

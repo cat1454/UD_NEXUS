@@ -206,11 +206,11 @@ test("SC-38: kết luận vi phạm đúng bậc kế tiếp, gặp 409 thì t�
   for (const radio of await dialog.getByRole("radio").all()) await expect(radio).not.toBeChecked();
   await expect(dialog.getByRole("button", { name: "Ghi quyết định" })).toBeDisabled();
   await dialog.getByRole("radio", { name: "Vi phạm: hạn chế ẩn danh 7 ngày" }).check();
-  await expect(dialog.getByRole("button", { name: "Áp dụng chế tài" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Xử lý vi phạm" })).toBeDisabled();
   await dialog.getByLabel("Lý do kết luận").fill("Cố ý gửi số điện thoại");
   await expectNoWcagViolations(page, info);
   await expectNoHorizontalScroll(page);
-  await dialog.getByRole("button", { name: "Áp dụng chế tài" }).click();
+  await dialog.getByRole("button", { name: "Xử lý vi phạm" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Báo cáo đã được xử lý ở nơi khác.");
   await dialog.getByRole("button", { name: "Tải lại danh sách" }).click();
   await expect(dialog).toBeHidden();
@@ -220,7 +220,7 @@ test("SC-38: kết luận vi phạm đúng bậc kế tiếp, gặp 409 thì t�
   await page.getByRole("button", { name: "Kết luận báo cáo" }).click();
   await dialog.getByRole("radio", { name: "Vi phạm: hạn chế ẩn danh 7 ngày" }).check();
   await dialog.getByLabel("Lý do kết luận").fill("Cố ý gửi số điện thoại");
-  await dialog.getByRole("button", { name: "Áp dụng chế tài" }).click();
+  await dialog.getByRole("button", { name: "Xử lý vi phạm" }).click();
   await expect(
     page.getByText("Đã xử lý 3 báo cáo: vi phạm, áp dụng hạn chế ẩn danh 7 ngày."),
   ).toBeVisible();
@@ -268,12 +268,14 @@ test("SC-38: chấp nhận khiếu nại bắt buộc có lý do", async ({ page
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(appeal.statement)).toBeVisible();
   await dialog.getByRole("radio", { name: "Chấp nhận khiếu nại" }).check();
-  const submit = dialog.getByRole("button", { name: "Thu hồi chế tài" });
+  const submit = dialog.getByRole("button", { name: "Thu hồi quyết định" });
   await expect(submit).toBeDisabled();
   await dialog.getByLabel("Lý do quyết định").fill("Bằng chứng không đủ");
   await expectNoWcagViolations(page, info);
   await submit.click();
-  await expect(page.getByText(/Đã chấp nhận khiếu nại và thu hồi chế tài\./)).toBeVisible();
+  await expect(
+    page.getByText(/Đã chấp nhận khiếu nại và thu hồi quyết định xử lý\./),
+  ).toBeVisible();
   await expect(page.getByText("Không còn khiếu nại chờ xử lý")).toBeVisible();
   await expect(page.getByRole("group", { name: "Danh sách khiếu nại" })).toBeFocused();
   expect(bodies).toEqual([{ decision: "ACCEPT", note: "Bằng chứng không đủ" }]);

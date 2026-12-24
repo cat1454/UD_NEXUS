@@ -39,15 +39,15 @@ export const councilUrl = (roundId: string) =>
 
 export const STATE_LABELS: Readonly<Record<CouncilData["state"], string>> = {
   DRAFT: "Đang soạn dự thảo",
-  PENDING_APPROVAL: "Chờ Trưởng BGK duyệt",
-  RETURNED: "Trưởng BGK yêu cầu chỉnh sửa",
-  APPROVED: "Trưởng BGK đã xác nhận",
+  PENDING_APPROVAL: "Chờ Trưởng Ban giám khảo duyệt",
+  RETURNED: "Trưởng Ban giám khảo yêu cầu chỉnh sửa",
+  APPROVED: "Trưởng Ban giám khảo đã xác nhận",
 };
 
 export const ACTION_LABELS: Readonly<Record<string, string>> = {
   COUNCIL_DRAFT_SAVED: "Lưu dự thảo",
-  COUNCIL_ASSIGN: "Chỉ định Trưởng BGK",
-  COUNCIL_SUBMIT: "Trình duyệt",
+  COUNCIL_ASSIGN: "Chỉ định Trưởng Ban giám khảo",
+  COUNCIL_SUBMIT: "Gửi duyệt",
   COUNCIL_RETURN: "Trả lại để chỉnh sửa",
   COUNCIL_WITHDRAW: "Thu hồi dự thảo",
   COUNCIL_APPROVE: "Xác nhận kết quả",
@@ -69,9 +69,9 @@ export function actorLabel(
 ): string {
   const known = item.actorId ? data.candidates.find((c) => c.id === item.actorId) : undefined;
   if (known) return known.name;
-  if (CHAIR_ACTIONS.has(item.action)) return "Trưởng BGK";
+  if (CHAIR_ACTIONS.has(item.action)) return "Trưởng Ban giám khảo";
   if (ORGANIZER_ACTIONS.has(item.action)) return "Ban tổ chức";
-  return "Thành viên hội đồng";
+  return "Thành viên Hội đồng chấm";
 }
 
 export function roundLabel(final: boolean): string {
@@ -138,7 +138,7 @@ export const OUTCOME_BADGE: Readonly<Record<CouncilRow["outcome"], string>> = {
 /** Câu gợi ý chèn nhanh vào lý do trả lại, giống bình luận mẫu khi yêu cầu sửa trong rà soát mã. */
 export const RETURN_SUGGESTIONS: readonly string[] = [
   "Cần kiểm tra lại điểm của đội:",
-  "Ghi chú phá hòa chưa rõ ràng.",
+  "Ghi chú xếp hạng khi bằng điểm chưa rõ ràng.",
   "Tên giải hoặc kết quả chưa đúng với điểm.",
 ];
 
@@ -159,7 +159,11 @@ export function councilSteps(
   state: CouncilData["state"],
   published: boolean,
 ): readonly CouncilStep[] {
-  const labels = ["BTC soạn dự thảo", "Trưởng BGK duyệt", "BTC công bố"] as const;
+  const labels = [
+    "Ban tổ chức soạn dự thảo",
+    "Trưởng Ban giám khảo duyệt",
+    "Ban tổ chức công bố",
+  ] as const;
   const current = published
     ? labels.length
     : state === "PENDING_APPROVAL"

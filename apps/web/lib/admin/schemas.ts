@@ -73,7 +73,7 @@ export const adminUserVerificationFormSchema = z.object({
       STUDENT_VERIFICATION_REASON_MAX_LENGTH,
       `Lý do không được vượt quá ${STUDENT_VERIFICATION_REASON_MAX_LENGTH} ký tự.`,
     )
-    .refine((value) => !value.includes("\u0000"), "Lý do không được chứa ký tự NUL."),
+    .refine((value) => !value.includes("\u0000"), "Lý do chứa ký tự không hợp lệ."),
 });
 
 /**
@@ -92,7 +92,7 @@ export const createEmailDomainFormSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["tenantId"],
-        message: "Mã tenant chỉ áp dụng cho nhà cung cấp Microsoft 365.",
+        message: "Mã tổ chức Microsoft chỉ dùng cho nhà cung cấp Microsoft 365.",
       });
     }
   });
@@ -112,7 +112,7 @@ export const updateEmailDomainFormSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["tenantId"],
-        message: "Mã tenant chỉ áp dụng cho nhà cung cấp Microsoft 365.",
+        message: "Mã tổ chức Microsoft chỉ dùng cho nhà cung cấp Microsoft 365.",
       });
     }
   });
