@@ -83,6 +83,7 @@ model User {
   // Cuộc thi và đội (T-016)
   contactOrganizerUnits      OrganizerUnit[]        @relation("OrganizerUnitContactUser")
   reviewedOrganizerUnits     OrganizerUnit[]        @relation("OrganizerUnitReviewedBy")
+  suspendedOrganizerUnits    OrganizerUnit[]        @relation("OrganizerUnitSuspendedBy")
   organizerMemberships       OrganizerMember[]      @relation("OrganizerMemberUser")
   addedOrganizerMembers      OrganizerMember[]      @relation("OrganizerMemberAddedBy")
   competitionOrganizerRoles  CompetitionOrganizer[] @relation("CompetitionOrganizerUser")

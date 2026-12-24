@@ -60,6 +60,13 @@ function unitRow(index: number) {
     reviewNote: null,
     reviewedAt: null,
     createdAt: "2026-12-19T08:00:00.000Z",
+    submittedAt: "2026-12-19T08:00:00.000Z",
+    parentUnit: { id: UUID(999), name: "Hội Sinh viên trường Bách khoa" },
+    autoApproveAt: "2027-01-03T08:00:00.000Z",
+    suspendedAt: null,
+    suspendedReason: null,
+    hasLead: true,
+    leadInvitation: null,
   };
 }
 

@@ -1,45 +1,44 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  adminUnitReviewFormSchema,
   adminUserVerificationFormSchema,
   createEmailDomainFormSchema,
+  grantUnitSchema,
   updateEmailDomainFormSchema,
 } from "./schemas";
 
-describe("adminUnitReviewFormSchema", () => {
-  it("chấp nhận phê duyệt và từ chối khi có lý do hợp lệ", () => {
-    expect(
-      adminUnitReviewFormSchema.parse({
-        decision: "APPROVE",
-        reason: "Đủ minh chứng thành lập CLB trực thuộc trường.",
-      }),
-    ).toEqual({
-      decision: "APPROVE",
-      reason: "Đủ minh chứng thành lập CLB trực thuộc trường.",
-    });
+describe("grantUnitSchema", () => {
+  const valid = {
+    name: " Ban Khoa học ",
+    unitType: "EQUIVALENT_UNIT",
+    universityId: null,
+    leadName: "Nguyễn An",
+    leadEmail: "AN@UDN.VN",
+  };
 
-    expect(
-      adminUnitReviewFormSchema.parse({
-        decision: "REJECT",
-        reason: "  Thiếu quyết định công nhận từ Đoàn trường.  ",
-      }),
-    ).toEqual({
-      decision: "REJECT",
-      reason: "Thiếu quyết định công nhận từ Đoàn trường.",
+  it("chuẩn hóa tên và email", () => {
+    expect(grantUnitSchema.parse(valid)).toMatchObject({
+      name: "Ban Khoa học",
+      leadEmail: "an@udn.vn",
     });
   });
 
-  it("từ chối mọi quyết định nếu thiếu lý do hoặc chỉ có khoảng trắng", () => {
-    expect(adminUnitReviewFormSchema.safeParse({ decision: "REJECT", reason: "" }).success).toBe(
-      false,
-    );
+  it.each([
+    ["name", " ", "Nhập tên đơn vị."],
+    ["leadName", "", "Nhập họ tên người phụ trách."],
+    ["leadEmail", "an@", "Nhập email hợp lệ."],
+  ])("ô %s sai thì có lỗi tiếng Việt đúng ô", (field, value, message) => {
+    const result = grantUnitSchema.safeParse({ ...valid, [field]: value });
+    expect(result.error?.issues).toMatchObject([{ path: [field], message }]);
+  });
+
+  it("chỉ cấp Đoàn, Hội ĐHĐN và Ban/Đơn vị tương đương", () => {
+    expect(grantUnitSchema.safeParse({ ...valid, unitType: "CLUB" }).success).toBe(false);
+    const universityId = "018f0000-0000-7000-8000-000000000000";
+    expect(grantUnitSchema.safeParse({ ...valid, universityId }).success).toBe(true);
     expect(
-      adminUnitReviewFormSchema.safeParse({ decision: "NEEDS_INFO", reason: "   " }).success,
+      grantUnitSchema.safeParse({ ...valid, unitType: "YOUTH_UNION", universityId }).success,
     ).toBe(false);
-    expect(adminUnitReviewFormSchema.safeParse({ decision: "APPROVE", reason: "" }).success).toBe(
-      false,
-    );
   });
 });
 

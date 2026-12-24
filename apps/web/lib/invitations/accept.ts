@@ -234,6 +234,13 @@ function acceptInvitationBy<P>(
               role: memberRole,
             },
           });
+          // Đơn vị do Quản trị ĐHĐN cấp chưa có người đại diện: Chủ trì đầu tiên nhận vai này (ADR-55).
+          if (memberRole === "LEAD") {
+            await tx.organizerUnit.updateMany({
+              where: { id: invitedUnitId, contactUserId: null },
+              data: { contactUserId: session.user.id },
+            });
+          }
         }
         if (invitation.kind === "COMPETITION_STAFF") {
           await joinCompetitionOrganizers(tx, {

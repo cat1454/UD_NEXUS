@@ -1,14 +1,8 @@
 // Logic thuần của trang Thẩm định (/admin/units): tab trên đường dẫn, bộ lọc, câu trống theo bộ lọc
 // và nhãn tab có số việc đang chờ. Tách khỏi component để kiểm thử không cần trình duyệt.
-import {
-  PARENT_REVIEW_DAYS,
-  isManagingUnitType,
-  isUnitReviewOverdue,
-} from "@ud-nexus/core/organizer";
+import { parentUnitTypeOf } from "@ud-nexus/core/organizer";
 
-import { UNIT_STATUS_TEXT, formatVnDateTime } from "@/components/organizer/unit-labels";
-
-const DAY_MS = 86_400_000;
+import { UNIT_STATUS_TEXT, invitationExpiry } from "@/components/organizer/unit-labels";
 
 export type AdminUnitsTab = "units" | "students";
 
@@ -139,27 +133,78 @@ export function studentVerificationBadge(row: {
   }
 }
 
-/** Đơn vị chưa có cấp trên thì Quản trị gắn được lần đầu; hồ sơ đã từ chối thì không (API-198). */
-export function canAttachParentUnit(unit: {
+interface AttachableUnit {
   readonly unitType: string;
   readonly status: string;
-}): boolean {
-  return (
-    unit.status !== "REJECTED" && (unit.unitType === "CLUB" || isManagingUnitType(unit.unitType))
-  );
+  readonly universityId: string | null;
 }
 
-/** Hồ sơ có đơn vị quản lý thì đơn vị đó duyệt trước, Quản trị duyệt thay khi quá hạn (ADR-44). */
-export function parentReviewText(
-  parentName: string,
-  submittedAt: string,
+/**
+ * Đơn vị chưa có cấp trên thì Quản trị gắn được lần đầu; hồ sơ đã từ chối thì không (API-198). Đoàn, Hội
+ * cấp ĐHĐN đã duyệt đứng đầu nhánh nên không có cấp trên.
+ */
+export function canAttachParentUnit(unit: AttachableUnit): boolean {
+  const isBranchRoot = unit.status === "APPROVED" && unit.universityId === null;
+  return unit.status !== "REJECTED" && !isBranchRoot && parentUnitTypeOf(unit.unitType) !== null;
+}
+
+export const NO_PARENT_TEXT =
+  "Chưa có đơn vị quản lý nên chưa ai duyệt được. Gắn đơn vị quản lý để bắt đầu tính 15 ngày.";
+
+interface LeadInvitation {
+  readonly email: string;
+  readonly status: "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED";
+  readonly expiresAt: string;
+}
+
+/** Trạng thái lời mời Chủ trì của đơn vị chưa có Chủ trì (ADR-55). */
+export function leadInvitationText(
+  invitation: LeadInvitation | null,
   now: Date = new Date(),
 ): string {
-  const submitted = new Date(submittedAt);
-  if (isUnitReviewOverdue(submitted, now))
-    return `${parentName} chưa duyệt sau ${PARENT_REVIEW_DAYS} ngày, bạn duyệt thay được.`;
-  const deadline = new Date(submitted.getTime() + PARENT_REVIEW_DAYS * DAY_MS);
-  return `Đang chờ ${parentName} duyệt, tới ${formatVnDateTime(deadline.toISOString(), now)}.`;
+  if (invitation === null || invitation.status === "ACCEPTED") return "Chưa có Chủ trì.";
+  const expiry = invitationExpiry(invitation.expiresAt, now);
+  if (invitation.status === "PENDING" && !expiry.expired)
+    return `Chờ ${invitation.email} nhận lời mời Chủ trì. ${expiry.text}.`;
+  const outcome = invitation.status === "REVOKED" ? "đã hủy" : "đã hết hạn";
+  return `Lời mời Chủ trì gửi ${invitation.email} ${outcome}.`;
+}
+
+export interface SuspensionCopy {
+  readonly title: string;
+  readonly consequence: string;
+  readonly reasonLabel: string;
+  readonly placeholder: string;
+  readonly confirmLabel: string;
+  readonly pendingLabel: string;
+  readonly variant: "primary" | "danger";
+  readonly done: string;
+}
+
+export function suspensionCopy(isSuspending: boolean, unitName: string): SuspensionCopy {
+  return isSuspending
+    ? {
+        title: `Tạm dừng ${unitName}?`,
+        consequence:
+          "Đơn vị không tạo, phát hành cuộc thi, không mời thành viên và không duyệt cấp dưới. Cuộc thi đã phát hành vẫn chạy. Mọi thành viên nhận thông báo kèm lý do.",
+        reasonLabel: "Lý do tạm dừng",
+        placeholder: "Ví dụ: Đơn vị đang được sắp xếp lại nhân sự.",
+        confirmLabel: "Tạm dừng đơn vị",
+        pendingLabel: "Đang tạm dừng…",
+        variant: "danger",
+        done: `Đã tạm dừng ${unitName}.`,
+      }
+    : {
+        title: `Mở lại ${unitName}?`,
+        consequence:
+          "Đơn vị hoạt động lại như trước. Hồ sơ cấp dưới đang chờ được tính lại 15 ngày. Mọi thành viên nhận thông báo kèm lý do.",
+        reasonLabel: "Lý do mở lại",
+        placeholder: "Ví dụ: Đơn vị đã kiện toàn nhân sự.",
+        confirmLabel: "Mở lại đơn vị",
+        pendingLabel: "Đang mở lại…",
+        variant: "primary",
+        done: `Đã mở lại ${unitName}.`,
+      };
 }
 
 export interface EmptyCopy {
@@ -236,7 +281,7 @@ export function studentsEmptyCopy(
   }
 }
 
-/** Trần độ dài lý do thẩm định hồ sơ đơn vị, khớp adminUnitReviewFormSchema (lib/admin/schemas.ts). */
+/** Trần độ dài lý do thẩm định hồ sơ đơn vị, khớp API-200. */
 export const UNIT_REVIEW_REASON_MAX_LENGTH = 2_000;
 
 /** Dòng lý do đặt cạnh nút gửi đang khóa vì ô lý do bắt buộc còn trống (design-system.md §11). */

@@ -10,6 +10,7 @@ const valid = {
   name: " Đơn vị ",
   unitType: "CLUB",
   universityId: "018f0000-0000-7000-8000-000000000000",
+  parentUnitId: "018f0000-0000-7000-8000-000000000001",
   contactName: " Đại diện ",
   contactEmail: " PERSON@example.com ",
   evidenceUrl: "https://example.com/evidence",
@@ -36,6 +37,20 @@ describe("organizer unit validation", () => {
       expect(createOrganizerUnitSchema.safeParse({ ...valid, evidenceUrl }).success).toBe(false);
     },
   );
+
+  it("bắt buộc chọn đơn vị quản lý trực tiếp", () => {
+    for (const parentUnitId of [undefined, null, ""]) {
+      const result = createOrganizerUnitSchema.safeParse({ ...valid, parentUnitId });
+      expect(result.error?.issues).toMatchObject([
+        { path: ["parentUnitId"], message: "Chọn đơn vị quản lý trực tiếp." },
+      ]);
+    }
+    expect(updateOrganizerUnitSchema.safeParse({ parentUnitId: null }).success).toBe(false);
+  });
+
+  it.each(["FACULTY", "UNIVERSITY", "EQUIVALENT_UNIT"])("không tự đăng ký loại %s", (unitType) => {
+    expect(createOrganizerUnitSchema.safeParse({ ...valid, unitType }).success).toBe(false);
+  });
 
   it("accepts HTTP and rejects empty, null and unlisted updates", () => {
     expect(

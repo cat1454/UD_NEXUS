@@ -78,17 +78,43 @@ describe("UnitRegistrationView", () => {
   });
 
   it("hồ sơ đang chờ nói rõ đơn vị nào duyệt", () => {
-    const render = (parentUnit: OrganizerUnitItem["parentUnit"]) =>
+    const render = (
+      parentUnit: OrganizerUnitItem["parentUnit"],
+      autoApproveAt: string | null = null,
+    ) =>
       renderToStaticMarkup(
         <UnitRegistrationView
           initialUniversities={UNIVERSITIES}
-          initialUnits={[unit({ status: "PENDING", parentUnit })]}
+          initialUnits={[unit({ status: "PENDING", parentUnit, autoApproveAt })]}
         />,
       );
-    expect(render({ id: "p", name: "Đoàn trường Bách khoa" })).toContain(
-      "Đang chờ Đoàn trường Bách khoa duyệt.",
+    const parent = { id: "p", name: "Hội Sinh viên trường Bách khoa" };
+    expect(render(parent, "2026-12-30T03:00:00.000Z")).toContain(
+      "Đang chờ Hội Sinh viên trường Bách khoa duyệt. Nếu chưa có quyết định, hệ thống tự duyệt sau 10:00, 30/12",
     );
-    expect(render(null)).toContain("Đang chờ Quản trị viên Đại học Đà Nẵng duyệt.");
+    expect(render(parent)).toContain("Hội Sinh viên trường Bách khoa đang bị tạm dừng");
+    expect(render(null)).toContain("Hồ sơ chưa có đơn vị quản lý.");
+  });
+
+  it("đơn vị bị tạm dừng hiện lý do và không còn nút tạo cuộc thi", () => {
+    const html = renderToStaticMarkup(
+      <UnitRegistrationView
+        initialUniversities={UNIVERSITIES}
+        initialUnits={[
+          unit({ suspendedAt: "2026-12-22T03:00:00.000Z", suspendedReason: "Sai phạm quy chế" }),
+        ]}
+      />,
+    );
+    expect(html).toContain("Đang bị tạm dừng: </span>Sai phạm quy chế");
+    expect(html).not.toContain("/organizer/competitions/new");
+  });
+
+  it("biểu mẫu chỉ có loại đơn vị tự đăng ký được", () => {
+    const html = renderToStaticMarkup(
+      <UnitRegistrationView initialUniversities={UNIVERSITIES} initialUnits={[]} />,
+    );
+    expect(html).toContain('value="YOUTH_UNION_BRANCH"');
+    expect(html).not.toMatch(/value="(FACULTY|UNIVERSITY|EQUIVALENT_UNIT)"/);
   });
 
   it("nút gửi là CTA đen duy nhất, khóa kèm lý do khi còn ô bắt buộc trống", () => {

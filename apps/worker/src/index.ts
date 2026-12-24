@@ -60,6 +60,11 @@ import {
   MENTOR_REMINDER_JOB,
   createMentorReminderJobs,
 } from "./mentoring/reminder-jobs";
+import {
+  createUnitReviewJobs,
+  UNIT_REVIEW_SWEEP_EVERY_MS,
+  UNIT_REVIEW_SWEEP_JOB,
+} from "./organizer-units/review-jobs";
 import { createJobRegistry, defineJob, type JobDefinition } from "./job-registry";
 import { createJobRuntime, type JobRuntime } from "./job-runtime";
 import { notifyHandlers } from "./notifications/notify";
@@ -193,6 +198,7 @@ function main(): void {
     prisma: () => prisma,
     logger: consoleLogger,
   });
+  const unitReviews = createUnitReviewJobs({ prisma: () => prisma, logger: consoleLogger });
   const retention = createRetentionJobs({ prisma: () => prisma, logger: consoleLogger });
   // Task nghiệp vụ đăng ký hàm xử lý theo loại sự kiện Outbox vào Map dưới đây. NOTIFY (T-044) phục vụ
   // mọi thông báo; chỗ phát chỉ cần `buildNotifyEvent` của @ud-nexus/core.
@@ -291,6 +297,7 @@ function main(): void {
     ...savedExpiry.jobs,
     ...feed.jobs,
     ...mentorReminders.jobs,
+    ...unitReviews.jobs,
     ...dataExports.jobs,
     ...accountDeletions.jobs,
     ...retention.jobs,
@@ -361,6 +368,10 @@ function main(): void {
 
   schedulePolling(runtime.queue, MENTOR_REMINDER_JOB, MENTOR_REMINDER_EVERY_MS).catch(
     (error: unknown) => consoleLogger.error("[worker] Không đặt được lịch nhắc buổi cố vấn", error),
+  );
+  schedulePolling(runtime.queue, UNIT_REVIEW_SWEEP_JOB, UNIT_REVIEW_SWEEP_EVERY_MS).catch(
+    (error: unknown) =>
+      consoleLogger.error("[worker] Không đặt được lịch quét hạn duyệt đơn vị", error),
   );
   schedulePolling(runtime.queue, ACCOUNT_DELETION_SWEEP_JOB, ACCOUNT_DELETION_SWEEP_EVERY_MS).catch(
     (error: unknown) =>

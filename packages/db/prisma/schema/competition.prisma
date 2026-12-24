@@ -1,36 +1,43 @@
 // Cuộc thi và đội (T-016): organizer_units, organizer_members, competitions, rounds, rubric_criteria,
 // teams, team_members theo Tab 3.
 
-/// Đơn vị tổ chức (CLB, Đoàn – Hội, Khoa, Trường) và trạng thái thẩm định lần đầu (QT2, B10, A01).
+/// Đơn vị tổ chức trong cây Đoàn – Hội và trạng thái thẩm định lần đầu (QT2, B10, A01, ADR-55).
 /// Viết tay trong migration: UNIQUE ux_organizer_units_university_name (university_id, LOWER(name)),
 /// UNIQUE ux_organizer_units_udn_name (LOWER(name)) WHERE university_id IS NULL,
-/// CHECK unit_type IN ('CLUB','YOUTH_UNION','STUDENT_ASSOCIATION','FACULTY','UNIVERSITY'),
-/// CHECK university_id chỉ trống với Đoàn, Hội (đơn vị cấp ĐHĐN); CHECK parent_id <> id (ADR-44, T-431),
+/// CHECK unit_type IN ('CLUB','YOUTH_UNION','STUDENT_ASSOCIATION','FACULTY','UNIVERSITY',
+/// 'YOUTH_UNION_BRANCH','STUDENT_ASSOC_BRANCH','EQUIVALENT_UNIT'),
+/// CHECK university_id chỉ trống với Đoàn, Hội, Ban/Đơn vị tương đương; CHECK parent_id <> id,
+/// CHECK đơn vị tạm dừng phải APPROVED và có suspended_reason (T-543),
 /// CHECK status IN ('PENDING','NEEDS_INFO','APPROVED','REJECTED'),
 /// CHECK bắt buộc review_note khi status IN ('NEEDS_INFO','REJECTED').
 model OrganizerUnit {
-  id            String    @id @default(uuid(7)) @db.Uuid
-  universityId  String?   @map("university_id") @db.Uuid
-  parentId      String?   @map("parent_id") @db.Uuid
-  name          String    @db.VarChar(255)
-  unitType      String    @map("unit_type") @db.VarChar(20)
-  contactUserId String    @map("contact_user_id") @db.Uuid
-  evidenceUrl   String?   @map("evidence_url") @db.Text
-  status        String    @default("PENDING") @db.VarChar(12)
-  reviewNote    String?   @map("review_note") @db.Text
-  reviewedById  String?   @map("reviewed_by_id") @db.Uuid
-  reviewedAt    DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  id              String    @id @default(uuid(7)) @db.Uuid
+  universityId    String?   @map("university_id") @db.Uuid
+  parentId        String?   @map("parent_id") @db.Uuid
+  name            String    @db.VarChar(255)
+  unitType        String    @map("unit_type") @db.VarChar(20)
+  /// Trống khi Quản trị ĐHĐN vừa cấp đơn vị và Chủ trì đầu tiên chưa nhận lời mời.
+  contactUserId   String?   @map("contact_user_id") @db.Uuid
+  evidenceUrl     String?   @map("evidence_url") @db.Text
+  status          String    @default("PENDING") @db.VarChar(12)
+  reviewNote      String?   @map("review_note") @db.Text
+  reviewedById    String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt      DateTime? @map("reviewed_at") @db.Timestamptz(6)
   /// Lần gửi hồ sơ gần nhất, mốc tính hạn 7 ngày của đơn vị quản lý trực tiếp (ADR-44, T-432).
-  submittedAt   DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  contactName   String    @map("contact_name") @db.VarChar(120)
-  contactEmail  String    @map("contact_email") @db.VarChar(255)
+  submittedAt     DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  contactName     String    @map("contact_name") @db.VarChar(120)
+  contactEmail    String    @map("contact_email") @db.VarChar(255)
+  suspendedAt     DateTime? @map("suspended_at") @db.Timestamptz(6)
+  suspendedReason String?   @map("suspended_reason") @db.Text
+  suspendedById   String?   @map("suspended_by_id") @db.Uuid
 
   university   University?       @relation(fields: [universityId], references: [id], onDelete: Restrict)
   parent       OrganizerUnit?    @relation("OrganizerUnitTree", fields: [parentId], references: [id], onDelete: Restrict)
   children     OrganizerUnit[]   @relation("OrganizerUnitTree")
-  contactUser  User              @relation("OrganizerUnitContactUser", fields: [contactUserId], references: [id], onDelete: Restrict)
+  contactUser  User?             @relation("OrganizerUnitContactUser", fields: [contactUserId], references: [id], onDelete: Restrict)
   reviewedBy   User?             @relation("OrganizerUnitReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  suspendedBy  User?             @relation("OrganizerUnitSuspendedBy", fields: [suspendedById], references: [id], onDelete: SetNull)
   members      OrganizerMember[]
   competitions Competition[]
 
@@ -40,6 +47,7 @@ model OrganizerUnit {
   // NCKH (T-152)
   researchProjects ResearchProject[]
 
+  @@unique([unitType], map: "ux_organizer_units_udn_root", where: raw("((university_id IS NULL) AND (parent_id IS NULL) AND ((status)::text = 'APPROVED'::text) AND ((unit_type)::text = ANY ((ARRAY['YOUTH_UNION'::character varying, 'STUDENT_ASSOCIATION'::character varying])::text[])))"))
   @@index([universityId], map: "idx_org_units_university")
   @@index([parentId], map: "idx_org_units_parent")
   @@index([status, createdAt], map: "idx_org_units_status")

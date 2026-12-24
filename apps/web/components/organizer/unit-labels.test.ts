@@ -9,6 +9,9 @@ import {
   memberRoleText,
   reinvitableInvitationIds,
   unitStatusText,
+  autoApproveCountdown,
+  missingParentText,
+  registrationReviewerText,
   unitTypeText,
 } from "./unit-labels";
 
@@ -28,6 +31,9 @@ describe("nhãn đơn vị tổ chức", () => {
     expect(unitTypeText("CLUB")).toBe("Câu lạc bộ / Đội / Nhóm");
     expect(unitTypeText("YOUTH_UNION")).toBe("Đoàn Thanh niên");
     expect(unitTypeText("STUDENT_ASSOCIATION")).toBe("Hội Sinh viên");
+    expect(unitTypeText("YOUTH_UNION_BRANCH")).toBe("Liên chi Đoàn");
+    expect(unitTypeText("STUDENT_ASSOC_BRANCH")).toBe("Liên chi Hội");
+    expect(unitTypeText("EQUIVALENT_UNIT")).toBe("Ban / Đơn vị tương đương");
     expect(unitTypeText("X")).toBe("Đơn vị khác");
     expect(invitationStatusText("PENDING")).toBe("Chờ nhận lời");
     expect(invitationStatusText("EXPIRED")).toBe("Đã hết hạn");
@@ -84,5 +90,30 @@ describe("lời mời nào được mời lại", () => {
       { invitationId: "d", email: "d@udn.vn", status: "REVOKED" },
     ]);
     expect([...ids]).toEqual(["b"]);
+  });
+});
+
+describe("hạn tự duyệt hồ sơ đơn vị (ADR-55)", () => {
+  const now = new Date("2026-12-24T03:00:00.000Z");
+
+  it("đếm ngày, dưới 24 giờ thì đếm giờ, quá hạn thì báo sắp tự duyệt", () => {
+    expect(autoApproveCountdown("2026-12-29T03:00:00.000Z", now)).toBe("10:00, 29/12 · còn 5 ngày");
+    expect(autoApproveCountdown("2026-12-24T13:30:00.000Z", now)).toBe("20:30, 24/12 · còn 11 giờ");
+    expect(autoApproveCountdown("2026-12-24T02:59:00.000Z", now)).toContain("sắp tự duyệt");
+  });
+
+  it("biểu mẫu nói trước ai duyệt và ngày tự duyệt", () => {
+    expect(registrationReviewerText("Hội trường A", now)).toBe(
+      "Hội trường A sẽ duyệt hồ sơ. Nếu chưa có quyết định, hệ thống tự duyệt sau ngày 08/01/2027.",
+    );
+  });
+
+  it.each([
+    ["CLUB", "Hội Sinh viên trường cần đăng ký"],
+    ["YOUTH_UNION_BRANCH", "Đoàn trường cần đăng ký"],
+    ["YOUTH_UNION", "Chưa có Đoàn Thanh niên Đại học Đà Nẵng"],
+    ["STUDENT_ASSOCIATION", "Chưa có Hội Sinh viên Đại học Đà Nẵng"],
+  ])("loại %s báo đúng đơn vị cần có trước", (unitType, expected) => {
+    expect(missingParentText(unitType)).toContain(expected);
   });
 });

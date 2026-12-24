@@ -302,9 +302,15 @@ export async function createOrganizerUnit(
 ) {
   const universityId = overrides.universityId ?? (await createUniversity(db, {}, seq)).id;
   const contactUserId = overrides.contactUserId ?? (await createUser(db, {}, seq)).id;
-  return db.organizerUnit.create({
-    data: buildOrganizerUnitInput(universityId, contactUserId, overrides, seq),
+  const unit = await db.organizerUnit.create({
+    data: buildOrganizerUnitInput(
+      universityId,
+      contactUserId,
+      { ...overrides, contactUserId },
+      seq,
+    ),
   });
+  return { ...unit, contactUserId };
 }
 
 export async function createCompetition(

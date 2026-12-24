@@ -1,6 +1,7 @@
 "use client";
 // Hàng chờ duyệt và danh sách đơn vị trực thuộc của đơn vị cấp trên (T-433, ADR-44). Mặc định mở hàng chờ,
 // hồ sơ gửi trước đứng trước. Mọi quyết định đều cần lý do.
+import { UNIT_AUTO_APPROVE_DAYS, UNIT_REVIEW_REMINDER_DAYS } from "@ud-nexus/core/organizer";
 import { useCallback, useEffect, useId, useState } from "react";
 
 import {
@@ -34,7 +35,12 @@ import {
 } from "@/lib/portal/url-params";
 import { useUrlParams } from "@/lib/portal/use-url-params";
 
-import { formatVnDateTime, unitStatusText, unitTypeText } from "./unit-labels";
+import {
+  autoApproveCountdown,
+  formatVnDateTime,
+  unitStatusText,
+  unitTypeText,
+} from "./unit-labels";
 
 type Filter = "PENDING" | "ALL";
 interface PendingReview {
@@ -77,6 +83,12 @@ function ChildUnitCard({
         </dd>
         <dt className="text-muted">Gửi lúc</dt>
         <dd className="text-text">{formatVnDateTime(unit.submittedAt)}</dd>
+        {unit.autoApproveAt && (
+          <>
+            <dt className="text-muted">Tự duyệt sau</dt>
+            <dd className="font-medium text-text">{autoApproveCountdown(unit.autoApproveAt)}</dd>
+          </>
+        )}
         {unit.reviewNote && (
           <>
             <dt className="text-muted">Ghi chú</dt>
@@ -94,7 +106,12 @@ function ChildUnitCard({
           Xem minh chứng<span className="sr-only"> của {unit.name} (mở thẻ mới)</span>
         </a>
       )}
-      {unit.status === "PENDING" && (
+      {unit.status === "PENDING" && !unit.autoApproveAt && (
+        <p className="text-sm text-muted">
+          Đơn vị của bạn đang bị tạm dừng nên chưa duyệt được hồ sơ này.
+        </p>
+      )}
+      {unit.status === "PENDING" && unit.autoApproveAt && (
         <div className="flex flex-wrap gap-2">
           {DECISIONS.map(({ value, label }) => (
             <Button
@@ -239,7 +256,8 @@ export function ChildUnitsView({ unitId }: { readonly unitId: string }) {
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold text-text">Đơn vị trực thuộc</h1>
         <p className="text-muted">
-          Hồ sơ chờ quá 7 ngày thì Quản trị viên Đại học Đà Nẵng duyệt thay được.
+          Hồ sơ chờ quá {UNIT_AUTO_APPROVE_DAYS} ngày thì hệ thống tự duyệt. Bạn được nhắc một lần
+          khi còn {UNIT_REVIEW_REMINDER_DAYS} ngày.
         </p>
       </header>
       <div role="group" aria-label="Lọc đơn vị" className="flex flex-wrap gap-2">
