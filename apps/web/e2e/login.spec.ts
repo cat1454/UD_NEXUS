@@ -81,7 +81,7 @@ test.describe("khách", () => {
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Đăng nhập với Google" })).toBeVisible();
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
-    await expect(page.getByText("Sinh viên dùng Microsoft 365")).toBeVisible();
+    await expect(page.getByText("Email trường dùng Microsoft 365")).toBeVisible();
     await expect(alertOf(page)).toHaveCount(0);
     await expectFits(page);
     await expectNoWcagViolations(page, info);
