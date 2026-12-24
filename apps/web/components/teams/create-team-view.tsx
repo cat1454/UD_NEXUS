@@ -417,7 +417,7 @@ export function CreateTeamView({
               <p className="text-sm text-text">
                 {identity.verificationRejected
                   ? REJECTED_IDENTITY_COPY.description
-                  : "Hệ thống cần biết trường thành viên Đại học Đà Nẵng của bạn để xác minh hồ sơ sinh viên và kiểm tra điều kiện dự thi. Chỉ cần khai báo một lần duy nhất."}
+                  : "Chọn trường của bạn để xác minh và kiểm tra điều kiện dự thi. Chỉ cần làm một lần."}
               </p>
             </div>
           </div>
@@ -460,7 +460,7 @@ export function CreateTeamView({
               title="Chưa có cuộc thi nào đang mở đăng ký"
               description={
                 requestedCompetitionUnavailable
-                  ? "Cuộc thi từ đường dẫn bạn mở hiện đã hết hạn đăng ký hoặc không khả dụng, và hiện chưa có cuộc thi nào khác đang mở."
+                  ? "Cuộc thi bạn mở không còn nhận đăng ký, và chưa có cuộc thi nào khác đang mở."
                   : "Khi Ban tổ chức công bố cuộc thi mới và mở vòng đăng ký, bạn có thể tạo đội tại đây."
               }
               action={
@@ -479,8 +479,7 @@ export function CreateTeamView({
                 >
                   <Icon name="alert" className="mt-0.5 shrink-0" />
                   <span>
-                    Cuộc thi được chọn từ đường dẫn hiện đã hết hạn đăng ký hoặc không còn khả dụng.
-                    Vui lòng chọn lại một cuộc thi đang mở bên dưới để tiếp tục.
+                    Cuộc thi bạn mở không còn nhận đăng ký. Hãy chọn cuộc thi khác bên dưới.
                   </span>
                 </div>
               )}

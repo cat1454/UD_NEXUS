@@ -183,7 +183,7 @@ export function createPutJudgeConflictsHandler(
               action: "JUDGE_ASSIGNMENT_COI_REPLACED",
               targetType: "JUDGE_ASSIGNMENT",
               targetId: assignment.id,
-              reason: "Giám khảo khai báo COI với đội.",
+              reason: "Giám khảo khai báo xung đột lợi ích với đội.",
               beforeData: { status: assignment.status },
               afterData: { status: "REPLACED", competitionId: competition.id },
               correlationId: toAuditCorrelationId(correlationId),

@@ -49,11 +49,11 @@ export function UnitMembersView({
         backHref: "/organizer/units/new",
         backLabel: "Đơn vị tổ chức",
         heading: unit ? `Thành viên · ${unit.name}` : "Thành viên Ban tổ chức",
-        intro: "Chủ trì mời thêm người, đổi vai trò hoặc thu hồi quyền thành viên.",
+        intro: "Chủ trì đơn vị mời thêm người, đổi vai trò hoặc thu hồi quyền thành viên.",
         caption: `Thành viên của ${unit?.name ?? "đơn vị"}`,
-        inviteLocked: "Chỉ Chủ trì của đơn vị mới mời được thành viên mới.",
+        inviteLocked: "Chỉ Chủ trì đơn vị mời được thành viên mới.",
         roleConsequence: {
-          LEAD: "Chủ trì mời được thành viên mới, đổi vai trò và thu hồi quyền của người khác.",
+          LEAD: "Chủ trì đơn vị mời được thành viên mới, đổi vai trò và thu hồi quyền của người khác.",
           COLLABORATOR:
             "Cộng tác viên không còn mời, đổi vai trò hay thu hồi quyền thành viên khác.",
         },

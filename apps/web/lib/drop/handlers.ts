@@ -142,7 +142,7 @@ export function createCreateRegistrationHandler(
       throw new ApiError("CONFLICT", {
         message:
           body.kind === "TEAM" ? "Bạn hoặc đội đã đăng ký phiên này." : "Bạn đã đăng ký phiên này.",
-        hint: "Sửa bản đăng ký hiện có (API-47) hoặc hủy (API-48) rồi đăng ký lại.",
+        hint: "Sửa đăng ký hiện có, hoặc hủy rồi đăng ký lại.",
       });
     }
 

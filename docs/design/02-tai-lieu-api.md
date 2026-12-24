@@ -27,7 +27,7 @@
 | HTTP | Mã lỗi | Thông điệp |
 |---|---|---|
 | 400 | COMMENT_TAG_REQUIRED | Bình luận phải gắn một trong 4 nhãn định hướng phản biện. Gợi ý: chọn nhãn trước khi gửi. |
-| 400 | CONTENT_FILTERED | Nội dung chứa số điện thoại, liên kết cá nhân hoặc ngôn từ không phù hợp. Gợi ý: xóa phần bị đánh dấu rồi gửi lại. |
+| 400 | CONTENT_FILTERED | Nội dung chứa số điện thoại, đường dẫn cá nhân hoặc ngôn từ không phù hợp. Gợi ý: xóa phần bị đánh dấu rồi gửi lại. |
 | 400 | EMAIL_NOT_VERIFIED_BY_PROVIDER | Nhà cung cấp chưa xác minh thư điện tử này. Gợi ý: xác minh email trong tài khoản Google rồi thử lại. |
 | 400 | FILE_TOO_LARGE | Tệp vượt 20 MB hoặc bài nộp đã đủ 5 tệp. Gợi ý: nén tệp hoặc xóa bớt tệp cũ. |
 | 400 | INVALID_FILE_TYPE | Tệp không đúng định dạng cho phép (nội dung thật không khớp đuôi tệp). Gợi ý: chỉ tải PDF, PPTX, PNG, JPG. |
@@ -36,10 +36,10 @@
 | 400 | OTP_INVALID_OR_EXPIRED | Mã OTP 6 số không đúng hoặc đã hết hạn (10 phút). Gợi ý: kiểm tra lại mã hoặc yêu cầu gửi mã mới. |
 | 400 | OTP_MAX_ATTEMPTS | Bạn đã nhập sai mã OTP quá 5 lần nên mã đã bị hủy. Gợi ý: yêu cầu gửi mã OTP mới. |
 | 400 | SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED | Tên miền thư điện tử chưa thuộc danh sách chính thức của các trường Đại học Đà Nẵng. Gợi ý: kiểm tra lại đuôi email trường hoặc chuyển sang khai báo Trường + MSSV. |
-| 400 | VALIDATION_ERROR | Dữ liệu gửi lên không hợp lệ. Gợi ý: xem danh sách trường lỗi trong details và sửa lại. |
+| 400 | VALIDATION_ERROR | Dữ liệu gửi lên không hợp lệ. Gợi ý: kiểm tra lại thông tin đã nhập rồi thử lại. |
 | 401 | UNAUTHENTICATED | Bạn chưa đăng nhập hoặc phiên đã hết hạn. Gợi ý: đăng nhập lại. |
 | 403 | ACCOUNT_SUSPENDED | Tài khoản đang bị khóa. Gợi ý: gửi khiếu nại nếu bạn cho rằng quyết định chưa đúng. |
-| 403 | ANON_RESTRICTED | Tài khoản đang bị hạn chế tính năng ẩn danh 7 ngày. Gợi ý: xem thời điểm hết hạn trong thông báo chế tài. |
+| 403 | ANON_RESTRICTED | Tài khoản đang bị hạn chế tính năng ẩn danh 7 ngày. Gợi ý: xem thời điểm hết hạn trong thông báo xử lý vi phạm. |
 | 403 | CONSENT_REQUIRED | Cần đồng ý điều khoản xử lý dữ liệu cá nhân cho mục đích này. Gợi ý: mở màn hình chấp thuận và xác nhận. |
 | 403 | CSRF_INVALID | Thiếu hoặc sai mã chống giả mạo yêu cầu. Gợi ý: tải lại trang rồi thử lại. |
 | 403 | FORBIDDEN | Bạn không có quyền thực hiện thao tác này. |
@@ -49,10 +49,10 @@
 | 404 | NOT_FOUND | Không tìm thấy tài nguyên hoặc bạn không thuộc phạm vi được xem. |
 | 404 | RESULTS_NOT_PUBLISHED | Kết quả chưa được công bố. |
 | 409 | ALIAS_BLOCKED | Không thể tương tác vì một trong hai bên đã chặn bí danh. |
-| 409 | ALREADY_IN_TEAM | Bạn đã thuộc một đội của cuộc thi này. Gợi ý: rời đội cũ trước khi gia nhập đội khác. |
-| 409 | APPEAL_ALREADY_SUBMITTED | Mỗi quyết định chế tài chỉ được khiếu nại một lần. |
+| 409 | ALREADY_IN_TEAM | Bạn đã thuộc một đội của cuộc thi này. Gợi ý: rời đội cũ trước khi vào đội khác. |
+| 409 | APPEAL_ALREADY_SUBMITTED | Mỗi quyết định xử lý chỉ được khiếu nại một lần. |
 | 409 | CHOICE_WINDOW_CLOSED | Đã hết thời gian lựa chọn cuối phiên hoặc cuối kênh. |
-| 409 | COI_CONFLICT | Giám khảo có xung đột lợi ích hoặc từng cố vấn đội này nên không được chấm. Gợi ý: BTC phân công giám khảo khác. |
+| 409 | COI_CONFLICT | Giám khảo có xung đột lợi ích hoặc từng cố vấn đội này nên không được chấm. Gợi ý: Ban tổ chức phân công giám khảo khác. |
 | 409 | CONFLICT | Trạng thái hiện tại không cho phép thao tác này. Gợi ý: tải lại dữ liệu. |
 | 409 | CONNECTION_LIMIT_REACHED | Bài đăng đã có tối đa 5 kênh đang mở. |
 | 409 | CONNECTION_NOT_OPEN | Kênh trao đổi chưa mở, đã hết hạn hoặc đã đóng. Mở yêu cầu Kết nối mới nếu cả hai vẫn muốn trao đổi. |
@@ -62,7 +62,7 @@
 | 409 | DOMAIN_EXISTS | Tên miền đã có trong danh sách. |
 | 409 | DROP_REGISTRATION_CLOSED | Phiên ghép đội đã đóng nhận đăng ký hoặc chỉnh sửa. |
 | 409 | EXTENSION_ALREADY_USED | Vòng thi đã dùng hết số lần gia hạn 24 giờ cho phép. |
-| 409 | INTER_SCHOOL_REQUIRED | Đội chưa đáp ứng điều kiện quy mô hoặc liên trường (QT3). Gợi ý: mời thêm thành viên từ trường khác. |
+| 409 | INTER_SCHOOL_REQUIRED | Đội chưa đáp ứng điều kiện quy mô hoặc liên trường. Gợi ý: mời thêm thành viên từ trường khác. |
 | 409 | INVITATION_INVALID | Lời mời không còn hiệu lực (đã dùng, hết hạn hoặc bị thu hồi). |
 | 409 | INVITE_CODE_EXPIRED | Mã mời hoặc đường dẫn mời đã hết hạn hoặc bị thay. Gợi ý: xin Trưởng nhóm mã mới. |
 | 409 | INVITE_CODE_INVALID | Mã mời không đúng. Gợi ý: kiểm tra lại 6 ký tự dạng XXX-XXX. |
@@ -70,26 +70,26 @@
 | 409 | LINK_NOT_PUBLIC | Đường dẫn chưa ở chế độ công khai hoặc yêu cầu đăng nhập. Gợi ý: bật 'Bất kỳ ai có đường liên kết đều xem được' rồi kiểm tra lại. |
 | 409 | MENTOR_QUOTA_EXCEEDED | Đội đã dùng hết số buổi cố vấn của vòng này. |
 | 409 | MIN_JUDGES_REQUIRED | Mỗi bài dự thi cần tối thiểu 2 giám khảo hợp lệ. |
-| 409 | PREFLIGHT_FAILED | Bài nộp chưa qua danh sách kiểm tra tiền nộp. Gợi ý: xem từng mục chưa đạt trong details. |
+| 409 | PREFLIGHT_FAILED | Bài nộp chưa đạt kiểm tra trước khi nộp. Gợi ý: sửa các mục chưa đạt rồi kiểm tra lại. |
 | 409 | REPORT_DUPLICATE | Bạn đã báo cáo nội dung này. |
-| 409 | RESOURCE_IN_USE | Không thể xóa vì còn đội thi, bài dự thi hoặc điểm liên kết (QT12). Gợi ý: lưu trữ thay vì xóa. |
+| 409 | RESOURCE_IN_USE | Không thể xóa vì còn đội thi, bài dự thi hoặc điểm liên kết. Gợi ý: lưu trữ thay vì xóa. |
 | 409 | RESULTS_ALREADY_PUBLISHED | Kết quả vòng thi đã được công bố. |
 | 409 | ROUND_NOT_OPEN | Vòng thi chưa mở hoặc đã đóng. |
-| 409 | SCHOOL_EMAIL_TAKEN | Email trường này đã được dùng để xác minh cho một tài khoản khác. Gợi ý: đăng nhập bằng tài khoản Google đã liên kết trước đó hoặc liên hệ BTC. |
+| 409 | SCHOOL_EMAIL_TAKEN | Email trường này đã được dùng để xác minh cho một tài khoản khác. Gợi ý: đăng nhập bằng tài khoản Google đã liên kết trước đó hoặc liên hệ Ban tổ chức. |
 | 409 | SCORES_NOT_FINALIZED | Điểm của vòng chưa chốt nên chưa thể công bố kết quả. Gợi ý: khóa lại các bảng điểm đã mở, lưu lại Kết quả Dự thảo rồi công bố hoặc hẹn giờ lại. |
-| 409 | SCORE_LOCKED | Bảng điểm đã khóa. Gợi ý: đề nghị BTC mở khóa kèm lý do. |
+| 409 | SCORE_LOCKED | Bảng điểm đã khóa. Gợi ý: đề nghị Ban tổ chức mở khóa kèm lý do. |
 | 409 | SCORING_INCOMPLETE | Còn bảng điểm chưa khóa nên chưa thể tổng hợp kết quả. |
 | 409 | SLOT_HAS_BOOKING | Khung giờ đã có đội đăng ký nên không thể xóa. |
 | 409 | TEAM_FULL | Đội đã đủ số thành viên tối đa của cuộc thi. |
 | 409 | TEAM_NOT_RECRUITING | Chỉ đội đang tìm thêm thành viên và còn chỗ mới đăng ký phòng Đội–ứng viên. |
 | 409 | VERSION_CONFLICT | Dữ liệu đã được người khác cập nhật. Gợi ý: tải phiên bản mới nhất; bản của bạn đã được lưu thành phiên bản khôi phục. |
-| 409 | VERSION_LIMIT_REACHED | Hồ sơ đã đạt giới hạn phiên bản. Gợi ý: giữ bản cục bộ để tránh mất nội dung. |
+| 409 | VERSION_LIMIT_REACHED | Hồ sơ đã đạt giới hạn phiên bản. Gợi ý: sao chép nội dung ra nơi khác để không bị mất. |
 | 413 | PAYLOAD_TOO_LARGE | Nội dung yêu cầu vượt giới hạn. Gợi ý: giảm dung lượng dữ liệu rồi thử lại. |
-| 422 | STATEMENT_REJECTED | Nhận định chưa qua Cổng lọc (quá ngắn, trùng lặp, chép đề bài hoặc chứa thông tin định danh). Gợi ý: sửa theo lý do trong details trước khi phiên bắt đầu. |
-| 423 | FIELD_LOCKED | Trường này đang được thành viên khác chỉnh sửa. Gợi ý: chờ khóa tự giải phóng (tối đa 60 giây). |
+| 422 | STATEMENT_REJECTED | Nhận định chưa qua Cổng lọc (quá ngắn, trùng lặp, chép đề bài hoặc chứa thông tin định danh). Gợi ý: sửa lại theo lý do được nêu trước khi phiên bắt đầu. |
+| 423 | FIELD_LOCKED | Mục này đang được thành viên khác chỉnh sửa. Gợi ý: chờ khóa tự giải phóng (tối đa 60 giây). |
 | 429 | RATE_LIMITED | Thao tác quá nhanh. Gợi ý: thử lại sau retryAfterSeconds giây. |
-| 500 | INTERNAL_ERROR | Lỗi hệ thống. Gợi ý: thử lại; nếu lặp lại hãy gửi mã tham chiếu cho BTC. |
-| 503 | SERVICE_NOT_READY | Dịch vụ chưa sẵn sàng (CSDL, Redis hoặc hàng đợi không khả dụng). |
+| 500 | INTERNAL_ERROR | Lỗi hệ thống. Gợi ý: thử lại; nếu lặp lại hãy gửi mã tham chiếu cho Ban tổ chức. |
+| 503 | SERVICE_NOT_READY | Hệ thống đang tạm gián đoạn. |
 
 ## 2.2. Endpoint REST
 

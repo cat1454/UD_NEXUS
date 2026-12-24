@@ -64,8 +64,8 @@ export function createUpdateStudentIdentityHandler(
     });
     if (studentCodeConsent === null) {
       throw new ApiError("CONSENT_REQUIRED", {
-        message: "Cần đồng ý xử lý Mã số sinh viên (STUDENT_CODE) trước khi khai báo.",
-        hint: "Mở màn hình chấp thuận và xác nhận mục đích STUDENT_CODE.",
+        message: "Cần đồng ý cho lưu Mã số sinh viên trước khi khai báo.",
+        hint: "Xác nhận đồng ý rồi thử lại.",
       });
     }
 
@@ -76,7 +76,7 @@ export function createUpdateStudentIdentityHandler(
     if (university === null) {
       throw new ApiError("NOT_FOUND", {
         message: "Không tìm thấy trường thành viên đang hoạt động.",
-        hint: "Chọn trường từ danh sách GET /api/v1/universities.",
+        hint: "Chọn trường trong danh sách.",
       });
     }
 
@@ -115,7 +115,7 @@ export function createUpdateStudentIdentityHandler(
       if (isUniqueViolation(error)) {
         throw new ApiError("CONFLICT", {
           message: "Mã số sinh viên này đã gắn với một tài khoản khác trong cùng trường.",
-          hint: "Kiểm tra lại MSSV hoặc liên hệ BTC để đối chiếu.",
+          hint: "Kiểm tra lại MSSV hoặc liên hệ Ban tổ chức để đối chiếu.",
           cause: error,
         });
       }

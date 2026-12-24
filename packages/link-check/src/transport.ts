@@ -64,7 +64,7 @@ function classifyHttpError(error: unknown): LinkCheckTransportError {
   if (error instanceof LinkCheckTransportError) return error;
   const code = getErrorCode(error);
   if (code === "ABORT_ERR" || code === "ETIMEDOUT" || code === "ERR_TIMEOUT") {
-    return new LinkCheckTransportError("REQUEST_TIMEOUT", "Hết thời gian chờ kết nối liên kết.");
+    return new LinkCheckTransportError("REQUEST_TIMEOUT", "Hết thời gian chờ mở đường dẫn.");
   }
   if (
     code !== null &&
@@ -77,7 +77,7 @@ function classifyHttpError(error: unknown): LinkCheckTransportError {
   ) {
     return new LinkCheckTransportError("TLS_ERROR", "Kết nối HTTPS không hợp lệ.");
   }
-  return new LinkCheckTransportError("NETWORK_ERROR", "Không thể kết nối tới liên kết.");
+  return new LinkCheckTransportError("NETWORK_ERROR", "Không mở được đường dẫn.");
 }
 
 function getErrorCode(error: unknown): string | null {
@@ -128,7 +128,7 @@ export function createNodeLinkCheckTransport(
   return {
     async resolveDns(hostname, signal): Promise<readonly DnsResolvedAddress[]> {
       if (isAbortSignalTimeout(signal)) {
-        throw new LinkCheckTransportError("DNS_TIMEOUT", "Quá thời hạn kiểm tra liên kết.");
+        throw new LinkCheckTransportError("DNS_TIMEOUT", "Quá thời hạn kiểm tra đường dẫn.");
       }
       try {
         const records = await new Promise<readonly LookupAddress[]>((resolve, reject) => {
@@ -218,7 +218,7 @@ export function createNodeLinkCheckTransport(
           const reason =
             input.signal.reason instanceof LinkCheckTransportError
               ? input.signal.reason
-              : new LinkCheckTransportError("REQUEST_TIMEOUT", "Quá thời hạn kiểm tra liên kết.");
+              : new LinkCheckTransportError("REQUEST_TIMEOUT", "Quá thời hạn kiểm tra đường dẫn.");
           req.destroy(reason);
         };
 
@@ -229,7 +229,7 @@ export function createNodeLinkCheckTransport(
         if (input.signal.aborted) {
           onAbort();
           finishReject(
-            new LinkCheckTransportError("REQUEST_TIMEOUT", "Quá thời hạn kiểm tra liên kết."),
+            new LinkCheckTransportError("REQUEST_TIMEOUT", "Quá thời hạn kiểm tra đường dẫn."),
           );
           return;
         }
@@ -258,7 +258,7 @@ export function createNodeLinkCheckTransport(
 
         req.on("timeout", () => {
           req.destroy(
-            new LinkCheckTransportError("REQUEST_TIMEOUT", "Quá thời hạn kiểm tra liên kết."),
+            new LinkCheckTransportError("REQUEST_TIMEOUT", "Quá thời hạn kiểm tra đường dẫn."),
           );
         });
 

@@ -27,8 +27,8 @@ export function ErrorAlertDemo() {
     <div className="flex max-w-2xl flex-col gap-4">
       <ErrorAlert
         title="Không tải được danh sách đội dự thi"
-        message="Dịch vụ chưa sẵn sàng (CSDL, Redis hoặc hàng đợi không khả dụng)."
-        hint="Thử lại sau ít phút. Nếu lỗi lặp lại, hãy gửi mã tham chiếu cho Ban Tổ Chức."
+        message="Hệ thống đang tạm gián đoạn."
+        hint="Thử lại sau ít phút. Nếu lỗi lặp lại, hãy gửi mã tham chiếu cho Ban tổ chức."
         correlationId="0b7c1f7e-3c55-4d0e-9f53-6a4c0e2f9d11"
         onRetry={() => setRetryCount((count) => count + 1)}
       />

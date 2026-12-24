@@ -33,7 +33,7 @@ export function isPushServiceEndpoint(value: string): boolean {
 export const pushEndpointSchema = z
   .string()
   .max(PUSH_ENDPOINT_MAX_LENGTH)
-  .refine(isPushServiceEndpoint, "Không phải địa chỉ Web Push của trình duyệt được hỗ trợ.");
+  .refine(isPushServiceEndpoint, "Trình duyệt này chưa được hỗ trợ nhận thông báo.");
 
 /** Khóa theo `PushSubscription.toJSON()`: base64url không đệm. */
 export const pushKeysSchema = z.strictObject({

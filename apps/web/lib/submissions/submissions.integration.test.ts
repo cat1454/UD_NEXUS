@@ -276,7 +276,7 @@ describe("T-058: kiểm tra và nộp bài chính thức", () => {
           id: link.id,
           checkStatus: "PRIVATE",
           failureReason: "GOOGLE_LOGIN_REQUIRED",
-          hint: "Bật quyền xem công khai cho liên kết rồi kiểm tra lại.",
+          hint: "Bật quyền xem công khai cho đường dẫn rồi kiểm tra lại.",
         },
       ],
     });
@@ -540,7 +540,7 @@ describe("T-058: kiểm tra và nộp bài chính thức", () => {
         {
           checkStatus: "UNREACHABLE",
           failureReason: "REQUEST_TIMEOUT",
-          hint: "Thử kiểm tra lại sau. Nếu vẫn gặp lỗi, mở liên kết để kiểm tra URL.",
+          hint: "Thử kiểm tra lại sau. Nếu vẫn gặp lỗi, mở đường dẫn để kiểm tra URL.",
         },
       ],
     });

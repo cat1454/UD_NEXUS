@@ -299,8 +299,8 @@ function ResultCard(props: ResultCardProps) {
         <p className="mt-2 text-lg font-semibold">{result.awardTitle}</p>
       )}
       {result.councilComment && (
-        <section className="mt-3" aria-label="Nhận xét Hội đồng">
-          <h3 className="text-base">Nhận xét Hội đồng</h3>
+        <section className="mt-3" aria-label="Nhận xét của Hội đồng chấm">
+          <h3 className="text-base">Nhận xét của Hội đồng chấm</h3>
           <p className="mt-1 whitespace-pre-line">{result.councilComment}</p>
         </section>
       )}

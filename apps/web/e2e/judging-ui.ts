@@ -38,8 +38,7 @@ export async function scoreAndLockThroughUi(
   await expect(sheet.getByLabel("Nhận xét chung")).toBeDisabled();
 }
 
-export const councilPanel = (page: Page) =>
-  page.getByRole("region", { name: "Xét duyệt Hội đồng" });
+export const councilPanel = (page: Page) => page.getByRole("region", { name: "Duyệt kết quả" });
 
 /** Màn hình kết quả tải lại trang sau mỗi lần lưu khi có Hội đồng; chờ xong rồi mới thao tác tiếp. */
 export async function andReload(page: Page, act: () => Promise<void>) {

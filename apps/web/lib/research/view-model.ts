@@ -12,7 +12,7 @@ export const RESEARCH_ROLE_LABELS: Readonly<Record<ResearchViewerRole, string>> 
 
 export const RESEARCH_STATUS_LABELS: Readonly<Record<ResearchProjectStatus, string>> = {
   DRAFT: "Bản nháp",
-  AWAITING_ADVISOR: "Chờ GVHD xác nhận",
+  AWAITING_ADVISOR: "Chờ giảng viên xác nhận",
   AWAITING_UNIT: "Chờ đơn vị duyệt",
   ACTIVE: "Đang thực hiện",
   AWAITING_ACCEPTANCE: "Chờ nghiệm thu",
@@ -105,8 +105,8 @@ export function projectHistory(
       title:
         item.stage === "ADVISOR"
           ? item.approved
-            ? "GVHD xác nhận hướng dẫn"
-            : "GVHD trả về bản nháp"
+            ? "Giảng viên xác nhận hướng dẫn"
+            : "Giảng viên trả về bản nháp"
           : item.approved
             ? "Đơn vị chủ trì phê duyệt thực hiện"
             : "Đơn vị chủ trì trả về bản nháp",

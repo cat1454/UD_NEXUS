@@ -328,7 +328,7 @@ export function checkRoundAllowsSubmissionInit(input: {
       allowed: false,
       errorCode: "CONFLICT",
       message: "Đội đã rút khỏi cuộc thi nên không thể tạo hồ sơ dự thi.",
-      hint: "Tạo hoặc tham gia đội hợp lệ khác để dự thi.",
+      hint: "Tạo hoặc vào đội hợp lệ khác để dự thi.",
     };
   }
   if (!input.hasEligiblePreviousRound) {
@@ -352,7 +352,7 @@ export function checkRoundAllowsSubmissionInit(input: {
       allowed: false,
       errorCode: "DEADLINE_PASSED",
       message: "Đã quá hạn nộp bài của vòng theo giờ máy chủ.",
-      hint: "Liên hệ BTC nếu cần xem xét gia hạn.",
+      hint: "Liên hệ Ban tổ chức nếu cần xem xét gia hạn.",
     };
   }
   if (input.roundStatus !== "OPEN") {
@@ -420,7 +420,7 @@ export function checkSubmissionEditable(input: {
       errorCode: "CONFLICT",
       message:
         "Hồ sơ đang trong 24 giờ sửa đường dẫn lỗi, không thể lưu hoặc khôi phục toàn bộ bản nháp.",
-      hint: "Trưởng nhóm chỉ sửa đúng đường dẫn lỗi qua chức năng cập nhật liên kết.",
+      hint: "Trưởng nhóm chỉ sửa được đường dẫn đang bị lỗi.",
     };
   }
   if (input.submissionStatus === "UNDER_REVIEW") {
@@ -444,7 +444,7 @@ export function checkSubmissionEditable(input: {
       editable: false,
       errorCode: "DEADLINE_PASSED",
       message: "Đã quá hạn nộp bài của vòng theo giờ máy chủ.",
-      hint: "Liên hệ BTC nếu cần xem xét gia hạn.",
+      hint: "Liên hệ Ban tổ chức nếu cần xem xét gia hạn.",
     };
   }
   if (input.roundStatus !== "OPEN") {

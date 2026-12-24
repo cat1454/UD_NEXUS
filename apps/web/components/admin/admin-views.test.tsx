@@ -59,7 +59,7 @@ describe("AdminEmailDomainsView", () => {
 
   it("nói trước điều gì xảy ra khi tắt tên miền, không dùng chữ 12 px", () => {
     const html = renderToStaticMarkup(<AdminEmailDomainsView />);
-    expect(html).toContain("không còn được tự xác thực");
+    expect(html).toContain("không còn tự xác thực");
     expect(html).toContain("không ai bị đăng xuất");
     expect(html).not.toContain("text-xs");
     expect(html).toContain("rounded-md border border-border bg-surface p-4 shadow-sm");

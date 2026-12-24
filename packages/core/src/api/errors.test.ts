@@ -36,6 +36,15 @@ describe("ERROR_CATALOG", () => {
     // Mã chưa có gợi ý trong thiết kế vẫn phải có hướng dẫn khắc phục (Tab 2 mục 2.1).
     expect(entry.hint.trim()).not.toBe("");
   });
+
+  it("không để lộ mã nội bộ trong câu người dùng đọc (design-system §11)", () => {
+    const internalCode = /\b(QT|API-|SC-|WS-)\d+|\bdetails\b|\bRedis\b|\bCSDL\b|\bCOI\b|\/api\/v1/;
+    const leaked = Object.entries(ERROR_CATALOG)
+      .filter(([, entry]) => internalCode.test(`${entry.message} ${entry.hint}`))
+      .map(([code]) => code);
+
+    expect(leaked).toEqual([]);
+  });
 });
 
 describe("isErrorCode", () => {

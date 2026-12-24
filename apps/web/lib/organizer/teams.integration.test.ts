@@ -444,7 +444,7 @@ describe("API-90 POST /api/v1/organizer/competitions/{competitionId}/reminders",
     const payloads = events.map(
       (event) => event.payload as { recipientIds: string[]; eventGroup: string; body: string },
     );
-    const repair = payloads.find((p) => p.body.includes("sửa liên kết"));
+    const repair = payloads.find((p) => p.body.includes("sửa đường dẫn"));
     expect(repair?.recipientIds).toEqual([...teams.linkFix.users].sort());
     expect(repair?.body).not.toContain("hết hạn nộp lúc");
     const payload = payloads.find((p) => p !== repair)!;

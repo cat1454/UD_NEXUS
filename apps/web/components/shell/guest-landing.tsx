@@ -22,14 +22,14 @@ const JOURNEY = [
   ["Nộp bài", "Nộp tệp và đường dẫn sản phẩm trước hạn. Danh sách kiểm tra chỉ ra mục còn thiếu."],
   [
     "Nhận kết quả",
-    "Giám khảo chấm bài, ban tổ chức công bố kết quả công khai. Đội xem kết quả chi tiết của mình riêng.",
+    "Giám khảo chấm bài, Ban tổ chức công bố kết quả công khai. Đội xem kết quả chi tiết của mình riêng.",
   ],
 ] as const;
 
 const FAQ: readonly { q: string; a: ReactNode }[] = [
   {
     q: "UD_NEXUS dành cho ai?",
-    a: "Cho sinh viên 9 trường thành viên Đại học Đà Nẵng lập đội cùng trường hoặc liên trường tùy thể lệ từng cuộc thi, cùng ban tổ chức, giám khảo và cố vấn.",
+    a: "Sinh viên 9 trường thành viên Đại học Đà Nẵng, cùng Ban tổ chức, giám khảo và cố vấn của các cuộc thi.",
   },
   {
     q: "Chưa đăng nhập thì xem được gì?",
@@ -41,18 +41,18 @@ const FAQ: readonly { q: string; a: ReactNode }[] = [
   },
   {
     q: "Trường tôi dùng email Microsoft 365 thì sao?",
-    a: "Bạn vẫn đăng nhập bằng Google, rồi xác minh một lần bằng mã OTP 6 số gửi về email trường để nhận huy hiệu. Chưa có email trường thì khai báo Trường và MSSV khi lập đội.",
+    a: "Bạn vẫn đăng nhập bằng Google, rồi nhập mã OTP gửi về email trường một lần. Chưa có email trường thì khai báo Trường và MSSV khi lập đội.",
   },
   {
     q: "Chưa có đội thì tham gia thế nào?",
-    a: "Vào Phiên ghép đội; giờ phiên kế tiếp ghi trên thẻ từng cuộc thi. Mỗi lượt trò chuyện kéo dài 12 phút bằng bí danh, không hiện ảnh, tên thật hay trường, nên bạn làm quen bằng ý tưởng trước.",
+    a: "Vào Phiên ghép đội và trò chuyện 8 phút bằng bí danh, không hiện ảnh, tên thật hay trường. Giờ mở phiên ghi trên thẻ từng cuộc thi.",
   },
   {
     q: "Dữ liệu cá nhân của tôi được dùng thế nào?",
     a: (
       <>
-        Bạn chấp thuận từng mục đích, như MSSV hay lịch sử trò chuyện 90 ngày, và có thể thu hồi,
-        tải bản sao hoặc yêu cầu xóa tài khoản. Chi tiết ở{" "}
+        Bạn đồng ý từng mục riêng, như MSSV hay lịch sử trò chuyện 90 ngày. Sau đó bạn vẫn thu hồi,
+        tải bản sao hoặc yêu cầu xóa tài khoản được. Chi tiết ở{" "}
         <Link
           href="/privacy"
           prefetch={false}

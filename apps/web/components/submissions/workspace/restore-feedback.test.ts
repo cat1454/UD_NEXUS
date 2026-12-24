@@ -16,8 +16,8 @@ function apiError(statusCode: number, errorCode: string, details?: Record<string
 
 describe("describeBlockedRestore", () => {
   it("nêu đúng lý do cho xung đột, hết chỗ lưu phiên bản và lỗi lưu khác", () => {
-    expect(describeBlockedRestore("conflict").hint).toContain("trước khi phát sinh xung đột");
-    expect(describeBlockedRestore("version_limit_reached").hint).toContain("giới hạn phiên bản");
+    expect(describeBlockedRestore("conflict").hint).toContain("chưa có trong bản khôi phục");
+    expect(describeBlockedRestore("version_limit_reached").hint).toContain("giới hạn số phiên bản");
     expect(describeBlockedRestore("error").message).toBe(
       "Chưa thể lưu thay đổi hiện tại trước khi khôi phục.",
     );
@@ -25,7 +25,7 @@ describe("describeBlockedRestore", () => {
 
   it("luôn cho biết nội dung đang soạn vẫn còn", () => {
     for (const phase of ["conflict", "version_limit_reached", "offline"] as const) {
-      expect(describeBlockedRestore(phase).hint).toContain("vẫn được giữ nguyên trên trình duyệt");
+      expect(describeBlockedRestore(phase).hint).toContain("trên trình duyệt");
     }
   });
 });

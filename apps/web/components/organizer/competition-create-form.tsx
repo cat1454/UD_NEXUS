@@ -520,7 +520,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
         }}
       >
         <header className="mb-6 rounded-xl bg-hero px-6 py-5">
-          <p className="text-sm font-semibold text-primary">Không gian Ban Tổ Chức</p>
+          <p className="text-sm font-semibold text-primary">Không gian Ban tổ chức</p>
           <h1 className="mt-1 text-2xl font-semibold">Tạo cuộc thi mới</h1>
           <p className="mt-1 text-sm text-muted">
             Tạo bản nháp từ biểu mẫu, cấu hình vòng thi, tiêu chí và lịch Phiên ghép đội.
@@ -532,9 +532,8 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
         >
           <strong>Quy tắc xét chọn ở mọi vòng</strong>
           <p>
-            Hội đồng có thể chọn đội xếp sau nếu ghi rõ lý do. Điểm và thứ hạng giữ nguyên. Trưởng
-            BGK xác nhận trước khi BTC công bố. Vòng giữa xét đi tiếp, vòng cuối xét giải. Hãy ghi
-            quy tắc này trong thể lệ.
+            Hội đồng chấm được chọn đội xếp sau nếu ghi rõ lý do; điểm và thứ hạng không đổi. Trưởng
+            Ban giám khảo xác nhận trước khi Ban tổ chức công bố. Hãy ghi quy tắc này trong thể lệ.
           </p>
         </section>
         <nav
@@ -721,8 +720,8 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                   className={inputClass}
                 />
                 <p className="mt-1 text-xs text-muted">
-                  Mỗi dòng 1 giải dạng <code>Tên giải: Giá trị + Cúp / quyền lợi</code>. Trang cuộc
-                  thi sẽ tự dựng bục vinh danh Nhất (cao hơn) – Nhì – Ba và nhóm giải phụ.
+                  Mỗi dòng một giải, dạng <code>Tên giải: Giá trị + Cúp / quyền lợi</code>. Trang
+                  cuộc thi tự xếp bục Nhất, Nhì, Ba và nhóm giải phụ.
                 </p>
               </div>
 
@@ -743,7 +742,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                   className={inputClass}
                 />
                 <p className="mt-1 text-xs text-muted">
-                  Mỗi dòng sẽ hiển thị thành một mục checklist trên trang Chi tiết cuộc thi.
+                  Mỗi dòng là một mục trong danh sách trên trang Chi tiết cuộc thi.
                 </p>
               </div>
 
@@ -770,7 +769,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                   )}
                 </div>
                 <p className="mt-1 text-xs text-muted">
-                  Định dạng PNG, JPEG hoặc WebP, tối đa 5 MiB (khuyến nghị tỉ lệ ngang 16:5). Ảnh sẽ
+                  Định dạng PNG, JPEG hoặc WebP, tối đa 5 MB (khuyến nghị tỉ lệ ngang 16:5). Ảnh sẽ
                   tự tải lên khi lưu bản nháp.
                 </p>
                 {bannerPreviewUrl !== null && (
@@ -850,7 +849,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                 <div>
                   <h2 className="text-lg font-semibold">Tiêu chí chấm</h2>
                   <p className="text-sm text-muted">
-                    Từ 3 đến 5 tiêu chí. Thứ tự là quy tắc phá hòa theo QT9.
+                    Từ 3 đến 5 tiêu chí. Khi bằng điểm, tiêu chí xếp trên được so trước.
                   </p>
                 </div>
                 <button
@@ -879,7 +878,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                 <table className="w-full min-w-[720px] border-collapse text-left">
                   <thead className="sticky top-0 bg-surface-sunken">
                     <tr>
-                      <th className="p-3">Thứ tự phá hòa</th>
+                      <th className="p-3">Thứ tự khi bằng điểm</th>
                       <th className="p-3">Tiêu chí</th>
                       <th className="p-3">Mô tả chuẩn đánh giá</th>
                       <th className="p-3">Thang</th>
@@ -1042,7 +1041,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                     className="w-full rounded-lg border border-border bg-surface-sunken p-3 text-sm text-text"
                   >
                     <p>
-                      <strong>Mã phiên thử (sessionId):</strong>{" "}
+                      <strong>Mã phiên thử:</strong>{" "}
                       <code className="font-mono text-xs">{trialSessionId}</code>
                     </p>
                     <p className="mt-1 text-xs text-muted">
@@ -1115,7 +1114,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
               </p>
               <p className="text-sm text-muted">
                 Lưu sẽ tạo cuộc thi ở trạng thái nháp. Chỉ đơn vị đã được duyệt mới có thể tạo và
-                phát hành cuộc thi (QT2).
+                phát hành cuộc thi.
               </p>
             </div>
           )}
@@ -1168,7 +1167,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
       <ConfirmDialog
         open={pendingTemplate !== null}
         title="Áp dụng vòng thi từ biểu mẫu mới?"
-        description="Bạn đã chỉnh sửa danh sách vòng thi. Đổi biểu mẫu sẽ thay các vòng hiện tại bằng cấu hình mặc định của biểu mẫu mới, các thông tin chung đã nhập vẫn được giữ nguyên."
+        description="Đổi biểu mẫu sẽ thay hết các vòng thi bạn đã sửa. Thông tin chung vẫn giữ."
         confirmLabel="Áp dụng vòng mẫu mới"
         cancelLabel="Giữ vòng hiện tại"
         onClose={() => setPendingTemplate(null)}

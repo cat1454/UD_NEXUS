@@ -82,7 +82,7 @@ export function useFieldLocks(session: WorkspaceSession, currentUserId: string) 
       );
       if (existingForeign !== undefined) {
         setLockNotice(
-          `Trường "${getFieldDisplayLabel(fieldKey)}" đang được ${existingForeign.lockedBy} chỉnh sửa. Chờ thành viên hoàn tất hoặc hết hạn khóa 60 giây rồi bấm "Làm mới".`,
+          `Mục "${getFieldDisplayLabel(fieldKey)}" đang được ${existingForeign.lockedBy} sửa. Chờ tối đa 60 giây rồi bấm "Làm mới".`,
         );
         return;
       }
@@ -155,7 +155,7 @@ export function useFieldLocks(session: WorkspaceSession, currentUserId: string) 
                   if (details !== null) {
                     upsertFieldLock(details);
                     setLockNotice(
-                      `Khóa trường "${getFieldDisplayLabel(fieldKey)}" đã chuyển sang ${details.lockedBy}.`,
+                      `Mục "${getFieldDisplayLabel(fieldKey)}" hiện do ${details.lockedBy} sửa.`,
                     );
                   }
                 }
@@ -169,7 +169,7 @@ export function useFieldLocks(session: WorkspaceSession, currentUserId: string) 
               if (details !== null) {
                 upsertFieldLock(details);
                 setLockNotice(
-                  `Trường "${getFieldDisplayLabel(fieldKey)}" đang được ${details.lockedBy} chỉnh sửa. Chờ khóa hết hạn (tối đa 60 giây) hoặc chọn mục khác để soạn.`,
+                  `Mục "${getFieldDisplayLabel(fieldKey)}" đang được ${details.lockedBy} sửa. Chờ tối đa 60 giây hoặc soạn mục khác.`,
                 );
               }
               return;
@@ -184,7 +184,7 @@ export function useFieldLocks(session: WorkspaceSession, currentUserId: string) 
               return;
             }
             setLockNotice(
-              `Không giữ được khóa trường "${getFieldDisplayLabel(fieldKey)}": ${error.message}`,
+              `Không giữ được mục "${getFieldDisplayLabel(fieldKey)}" để sửa: ${error.message}`,
             );
           }
         }

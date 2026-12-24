@@ -37,7 +37,7 @@ export const updateOrganizerUnitSchema = organizerUnitFieldsSchema
 export function assertOrganizerResubmission(status: string, evidenceUrl: string | null): void {
   if (status !== "NEEDS_INFO") {
     throw new ApiError("CONFLICT", {
-      message: "Chỉ được bổ sung hồ sơ khi đơn vị ở trạng thái NEEDS_INFO.",
+      message: "Chỉ bổ sung hồ sơ được khi đơn vị đang được yêu cầu bổ sung thông tin.",
       hint: "Tải lại trạng thái và xem yêu cầu bổ sung của quản trị viên.",
     });
   }

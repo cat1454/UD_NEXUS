@@ -255,7 +255,7 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
     });
     await save.click();
     await expect(scoreAlert).toContainText("Bảng điểm đã được khóa");
-    await expect(scoreAlert).toContainText("Liên hệ BTC nếu cần mở khóa");
+    await expect(scoreAlert).toContainText("Liên hệ Ban tổ chức nếu cần mở khóa");
     await page.unroute("**/api/v1/judge/assignments/*/score");
 
     await expect(save).toBeEnabled();

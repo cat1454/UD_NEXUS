@@ -224,11 +224,11 @@ export function PreflightSubmitPanel({
     }
     if (isPreflightStale) {
       return filesChangedAfterPreflight
-        ? `Tệp đính kèm đã thay đổi sau lần kiểm tra bản #${preflightResult.checkedVersion}; chạy lại kiểm tra tiền nộp trước khi nộp.`
-        : `Nội dung đã thay đổi sau lần kiểm tra bản #${preflightResult.checkedVersion}; chạy lại kiểm tra tiền nộp trước khi nộp.`;
+        ? `Tệp đính kèm đã thay đổi sau lần kiểm tra bản #${preflightResult.checkedVersion}. Hãy kiểm tra lại trước khi nộp.`
+        : `Nội dung đã thay đổi sau lần kiểm tra bản #${preflightResult.checkedVersion}. Hãy kiểm tra lại trước khi nộp.`;
     }
     if (preflightResult !== null && !preflightResult.passed) {
-      return `Còn ${blockingCount} mục chưa đạt yêu cầu tiền nộp.`;
+      return `Còn ${blockingCount} mục chưa đạt yêu cầu trước khi nộp.`;
     }
     return undefined;
   }
@@ -284,7 +284,7 @@ export function PreflightSubmitPanel({
 
       <div className="space-y-3">
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-text">Danh sách kiểm tra tiền nộp</h3>
+          <h3 className="text-sm font-semibold text-text">Danh sách kiểm tra trước khi nộp</h3>
           <Button
             variant="secondary"
             size="sm"
@@ -303,13 +303,13 @@ export function PreflightSubmitPanel({
               void onRunPreflight();
             }}
           >
-            Chạy kiểm tra tiền nộp
+            Kiểm tra trước khi nộp
           </Button>
         </div>
 
         {preflightError !== null ? (
           <ErrorAlert
-            title="Không chạy được kiểm tra tiền nộp"
+            title="Không kiểm tra được bài nộp"
             message={preflightError.message}
             hint={preflightError.hint}
             correlationId={preflightError.correlationId}
@@ -332,7 +332,7 @@ export function PreflightSubmitPanel({
                   {filesChangedAfterPreflight
                     ? "Danh sách hoặc trạng thái tệp đính kèm đã thay đổi"
                     : "Bản nháp hiện tại đã thay đổi"}{" "}
-                  — hãy chạy lại kiểm tra tiền nộp trước khi nộp chính thức.
+                  — hãy kiểm tra lại trước khi nộp chính thức.
                 </span>
               </div>
             )}
@@ -351,12 +351,12 @@ export function PreflightSubmitPanel({
                 {preflightResult.passed
                   ? warningCount > 0
                     ? `Đủ điều kiện nộp bản #${preflightResult.checkedVersion} (${warningCount} cảnh báo cần lưu ý)`
-                    : `Tất cả điều kiện tiền nộp đã đạt (bản #${preflightResult.checkedVersion})`
+                    : `Đã đạt mọi điều kiện nộp (bản #${preflightResult.checkedVersion})`
                   : `Chưa đủ điều kiện nộp (${blockingCount} mục chặn nộp)`}
               </span>
             </div>
 
-            <ul className="space-y-2" aria-label="Kết quả kiểm tra tiền nộp">
+            <ul className="space-y-2" aria-label="Kết quả kiểm tra trước khi nộp">
               {sortedChecks.map((item) => (
                 <PreflightCheckRow
                   key={`${item.key}-${item.message}`}
@@ -370,9 +370,9 @@ export function PreflightSubmitPanel({
           </div>
         ) : (
           <p className="text-xs leading-relaxed text-muted">
-            Bấm &ldquo;Chạy kiểm tra tiền nộp&rdquo; để máy chủ xác minh quy mô đội,{" "}
-            {requiresInterSchool ? "điều kiện liên trường, " : ""}tệp đính kèm và quyền truy cập
-            công khai của các đường dẫn trước khi nộp chính thức.
+            Bấm &ldquo;Kiểm tra trước khi nộp&rdquo; để biết quy mô đội,{" "}
+            {requiresInterSchool ? "điều kiện liên trường, " : ""}tệp và đường dẫn đã đủ điều kiện
+            chưa.
           </p>
         )}
       </div>
@@ -428,8 +428,8 @@ export function PreflightSubmitPanel({
         title={isResubmit ? "Xác nhận nộp lại hồ sơ chính thức?" : "Xác nhận nộp hồ sơ chính thức?"}
         description={
           isResubmit
-            ? "Bản nháp mà bạn vừa xem sẽ được chốt làm phiên bản nộp chính thức mới nhất của đội theo giờ máy chủ. Nếu có thành viên vừa lưu bản mới hơn, máy chủ sẽ báo xung đột để tránh nộp nhầm."
-            : "Phiên bản bản nháp mà bạn vừa xem sẽ được ghi nhận nộp chính thức theo giờ máy chủ. Trước khi hết hạn vòng thi, Trưởng nhóm vẫn có thể chỉnh sửa và nộp lại bản mới hơn."
+            ? "Bản nháp bạn vừa xem sẽ thay bài nộp chính thức hiện tại. Nếu có thành viên vừa lưu bản mới hơn, hệ thống sẽ báo để bạn xem lại."
+            : "Bản nháp bạn vừa xem sẽ là bài nộp chính thức. Trưởng nhóm vẫn sửa và nộp lại được trước hạn."
         }
         confirmLabel={isResubmit ? "Nộp lại hồ sơ chính thức" : "Nộp hồ sơ chính thức"}
         confirmVariant="cta"

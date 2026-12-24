@@ -39,8 +39,8 @@ export function WorkspaceBanners({
       {sessionExpired && (
         <ErrorAlert
           title="Phiên đăng nhập đã hết hạn"
-          message="Không thể đồng bộ hồ sơ lên máy chủ vì phiên làm việc đã kết thúc."
-          hint="Nội dung chưa lưu vẫn được giữ cục bộ trên trình duyệt này. Đăng nhập lại rồi mở lại trang để khôi phục."
+          message="Chưa lưu được hồ sơ vì phiên đăng nhập đã hết hạn."
+          hint="Nội dung chưa lưu vẫn còn trên trình duyệt này. Đăng nhập lại rồi mở lại trang để khôi phục."
         />
       )}
 
@@ -68,14 +68,11 @@ export function WorkspaceBanners({
               <Icon name="alert" className="size-4" />
             </span>
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="font-semibold text-warning">
-                Hồ sơ đã đạt giới hạn phiên bản lưu trữ trên máy chủ
-              </p>
+              <p className="font-semibold text-warning">Hồ sơ đã đạt giới hạn số phiên bản</p>
               <p className="text-sm text-text">{saveUiState.message}</p>
               <p className="text-sm text-muted">
-                {saveUiState.hint} Nội dung bạn đang soạn vẫn được giữ an toàn trên trình duyệt này
-                (không tạo thêm bản khôi phục trên máy chủ và không xóa lịch sử cũ). Hãy sao lưu nội
-                dung cục bộ hoặc tải lại bản mới nhất để tiếp tục bằng tự lưu.
+                {saveUiState.hint} Nội dung bạn đang soạn vẫn còn trên trình duyệt này. Hãy sao chép
+                ra nơi khác, hoặc tải bản mới nhất để soạn tiếp.
               </p>
             </div>
           </div>
@@ -123,7 +120,7 @@ export function WorkspaceBanners({
         <ErrorAlert
           title="Bản nháp vượt quá dung lượng cho phép"
           message={saveUiState.message}
-          hint="Rút gọn bớt nội dung văn bản hoặc chuyển tài liệu dài sang đường dẫn công khai ở Phần 3 rồi lưu lại. Bản nháp cục bộ vẫn còn nguyên."
+          hint="Rút gọn bớt nội dung văn bản hoặc chuyển tài liệu dài sang đường dẫn công khai ở Phần 3 rồi lưu lại. Bản nháp trên trình duyệt này vẫn còn nguyên."
         />
       )}
 

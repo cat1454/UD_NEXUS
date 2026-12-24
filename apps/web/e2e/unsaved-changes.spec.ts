@@ -179,7 +179,8 @@ const FORMS: readonly FormCase[] = [
       await mockResults(page);
       await page.goto(`/organizer/competitions/c-1/results?roundId=${ROUND_ID}`);
     },
-    field: (page) => main(page).getByLabel("Nhận xét Hội đồng cho Đội 1 (chỉ đội này thấy)"),
+    field: (page) =>
+      main(page).getByLabel("Nhận xét của Hội đồng chấm cho Đội 1 (chỉ đội này thấy)"),
   },
   {
     name: "tạo đề tài nghiên cứu",

@@ -65,7 +65,7 @@ export function AppealsView() {
         !signal?.aborted &&
         !(e instanceof DOMException && e.name === "AbortError")
       )
-        setLoadError(e instanceof Error ? e : new Error("Không tải được danh sách chế tài."));
+        setLoadError(e instanceof Error ? e : new Error("Không tải được danh sách quyết định."));
     }
   }, []);
   const loadBlocks = useCallback(async (p: number) => {
@@ -163,8 +163,8 @@ export function AppealsView() {
   }
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <h1 className="text-2xl font-bold">Chế tài và khiếu nại</h1>
-      <p className="text-sm text-muted">Xem quyết định chế tài và theo dõi khiếu nại của bạn.</p>
+      <h1 className="text-2xl font-bold">Xử lý vi phạm và khiếu nại</h1>
+      <p className="text-sm text-muted">Xem quyết định xử lý và theo dõi khiếu nại của bạn.</p>
       {suspended && (
         <p role="status" className="rounded-md border border-warning p-4">
           Tài khoản đang bị đình chỉ. Bạn vẫn có thể xem quyết định và gửi khiếu nại.
@@ -197,12 +197,12 @@ export function AppealsView() {
         }
       >
         <section className="rounded-lg border border-border bg-surface p-5 shadow-sm">
-          <h2 className="text-xl font-semibold">Quyết định chế tài và khiếu nại</h2>
+          <h2 className="text-xl font-semibold">Quyết định xử lý và khiếu nại</h2>
           {sanctionsLoaded && sanctions.length === 0 && !error && (
             <EmptyState
               className="mt-3 border-0 bg-transparent p-0 shadow-none"
-              title="Chưa có quyết định chế tài nào"
-              description="Các quyết định chế tài và trạng thái khiếu nại của bạn sẽ hiển thị tại đây."
+              title="Chưa có quyết định xử lý nào"
+              description="Quyết định xử lý và khiếu nại của bạn sẽ hiện ở đây."
             />
           )}
           {sanctions.map((item) => (

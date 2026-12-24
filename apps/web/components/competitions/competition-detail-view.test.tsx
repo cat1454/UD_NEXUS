@@ -150,7 +150,7 @@ describe("CompetitionDetailView (SC-02)", () => {
     expect(markup).toContain("Chưa có tệp thể lệ PDF.");
     expect(markup).not.toContain("/rules-file");
     expect(markup).toContain("Chưa có lịch vòng thi.");
-    expect(markup).toContain("Ban Tổ Chức");
+    expect(markup).toContain("Ban tổ chức");
     expect(markup).toContain("Chưa có phiên ghép đội sắp tới");
   });
 

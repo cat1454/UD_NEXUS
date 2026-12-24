@@ -111,8 +111,8 @@ export async function requireJoinableStudent(
   if (user.accountStatus === "SUSPENDED") throw new ApiError("ACCOUNT_SUSPENDED");
   if (user.systemRole !== STUDENT_SYSTEM_ROLE) {
     throw new ApiError("FORBIDDEN", {
-      message: "Chỉ tài khoản sinh viên được tham gia đội thi.",
-      hint: "Đăng nhập bằng tài khoản sinh viên để gia nhập đội.",
+      message: "Chỉ tài khoản sinh viên được vào đội thi.",
+      hint: "Đăng nhập bằng tài khoản sinh viên để vào đội.",
     });
   }
   return requireTeamIdentity(user);

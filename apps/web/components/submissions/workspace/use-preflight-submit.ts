@@ -121,7 +121,7 @@ export function usePreflightSubmit(
         if (mountedRef.current) {
           setPreflightLoading(false);
           setPreflightError({
-            message: "Cần lưu bản nháp hiện tại trước khi chạy kiểm tra tiền nộp.",
+            message: "Cần lưu bản nháp hiện tại trước khi kiểm tra.",
             hint: "Khắc phục lỗi lưu bản nháp ở vùng soạn thảo rồi chạy kiểm tra lại.",
           });
         }
@@ -154,7 +154,7 @@ export function usePreflightSubmit(
         });
       } else {
         setPreflightError({
-          message: "Không thể chạy danh sách kiểm tra tiền nộp.",
+          message: "Không kiểm tra được bài nộp lúc này.",
           hint: "Thử lại sau ít giây.",
         });
       }
@@ -193,7 +193,7 @@ export function usePreflightSubmit(
           if (mountedRef.current) {
             setSubmitError({
               message: `Nội dung hồ sơ đã thay đổi so với phiên bản #${confirmedVersion} mà bạn vừa xác nhận.`,
-              hint: "Lưu bản nháp mới nhất và chạy lại kiểm tra tiền nộp trước khi gửi nộp chính thức.",
+              hint: "Lưu bản nháp mới nhất và kiểm tra lại trước khi nộp chính thức.",
             });
           }
           return false;

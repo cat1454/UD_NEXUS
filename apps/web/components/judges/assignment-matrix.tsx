@@ -263,8 +263,8 @@ export function AssignmentMatrix({
             Ma trận phân công bài × Giám khảo
           </h2>
           <p className="text-sm text-muted">
-            Chọn giám khảo từ danh sách để bổ sung phân công (không dùng kéo thả). Các cặp đã phân
-            công được giữ nguyên; muốn thay giám khảo quá hạn hãy dùng nút Thay thế ngay trong ô.
+            Chọn giám khảo trong danh sách để thêm phân công. Muốn thay giám khảo quá hạn, bấm Thay
+            thế ngay trong ô.
           </p>
         </div>
 
@@ -319,8 +319,8 @@ export function AssignmentMatrix({
           <span>Kiểm tra phân công</span>
         </p>
         <p>
-          Chọn Tất cả trạng thái để xem cả bài chưa có giám khảo. Mỗi bài cần ít nhất hai giám khảo
-          hợp lệ. Hệ thống kiểm tra lại xung đột lợi ích và lịch sử cố vấn khi lưu.
+          Mỗi bài cần ít nhất hai giám khảo hợp lệ. Chọn Tất cả trạng thái để thấy cả bài chưa có
+          giám khảo.
         </p>
       </div>
 
@@ -335,8 +335,8 @@ export function AssignmentMatrix({
             {statusFilter !== ""
               ? "dữ liệu đã lọc trạng thái"
               : `trang ${meta.page}/${meta.totalPages}`}{" "}
-            nên số giám khảo mỗi bài có thể chưa đầy đủ. Chuyển sang Tất cả trạng thái và tăng số
-            dòng/trang để rà soát đủ cả vòng.
+            nên số giám khảo mỗi bài có thể chưa đủ. Chọn Tất cả trạng thái và tăng số dòng mỗi
+            trang để xem cả vòng.
           </p>
         </div>
       )}
@@ -612,7 +612,7 @@ export function AssignmentMatrix({
                                   {selectionLockedReason !== null
                                     ? selectionLockedReason
                                     : judge.hasDirectConflictNotes || judge.hasFacultyNotes
-                                      ? "Chọn (máy chủ kiểm tra xung đột)"
+                                      ? "Chọn (hệ thống kiểm tra xung đột)"
                                       : "Chưa phân công"}
                                 </span>
                               </label>

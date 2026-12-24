@@ -250,8 +250,10 @@ export function AdminAuditLogsView() {
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold text-text">Nhật ký kiểm toán</h1>
-        <p className="text-muted">Tra cứu hoạt động quản trị và kiểm tra tính toàn vẹn nhật ký.</p>
+        <h1 className="text-2xl font-semibold text-text">Nhật ký hệ thống</h1>
+        <p className="text-muted">
+          Tra cứu hoạt động quản trị và kiểm tra nhật ký có bị sửa không.
+        </p>
       </header>
 
       <Card title="Bộ lọc nhật ký" headingLevel={2}>
@@ -259,7 +261,7 @@ export function AdminAuditLogsView() {
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
             <TextField
               id={actorIdField}
-              label="ID người thực hiện (actorId)"
+              label="ID người thực hiện"
               value={actorId}
               onChange={(event) => setActorId(event.target.value)}
               placeholder="UUID"
@@ -298,18 +300,16 @@ export function AdminAuditLogsView() {
               loading={checkingIntegrity}
               onClick={() => void checkIntegrity()}
             >
-              Kiểm tra toàn vẹn chuỗi
+              Kiểm tra nhật ký có bị sửa
             </Button>
           </div>
-          <p className="text-sm text-muted">
-            Kiểm tra toàn vẹn sử dụng khoảng thời gian đã áp dụng bằng Lọc nhật ký.
-          </p>
+          <p className="text-sm text-muted">Chỉ kiểm tra khoảng thời gian bạn đã lọc.</p>
         </form>
       </Card>
 
       {integrityError && (
         <ErrorAlert
-          title="Không kiểm tra được chuỗi nhật ký"
+          title="Không kiểm tra được nhật ký"
           message={integrityError.message}
           hint={integrityError.hint}
           correlationId={integrityError.correlationId}
@@ -325,14 +325,14 @@ export function AdminAuditLogsView() {
           }
         >
           {integrity.valid
-            ? `Chuỗi hợp lệ: đã kiểm tra ${integrity.checkedCount} bản ghi.`
-            : `Phát hiện lỗi toàn vẹn tại bản ghi đầu tiên #${integrity.firstBrokenId ?? "không xác định"}; đã kiểm tra ${integrity.checkedCount} bản ghi.`}
+            ? `Nhật ký không bị sửa: đã kiểm tra ${integrity.checkedCount} bản ghi.`
+            : `Phát hiện bản ghi bị sửa, bắt đầu từ #${integrity.firstBrokenId ?? "không xác định"}; đã kiểm tra ${integrity.checkedCount} bản ghi.`}
         </div>
       )}
 
       {loadError ? (
         <ErrorAlert
-          title="Không tải được nhật ký kiểm toán"
+          title="Không tải được nhật ký hệ thống"
           message={loadError.message}
           hint={loadError.hint}
           correlationId={loadError.correlationId}
@@ -348,7 +348,7 @@ export function AdminAuditLogsView() {
         />
       ) : (
         <DataTable
-          caption="Nhật ký kiểm toán Đại học Đà Nẵng"
+          caption="Nhật ký hệ thống Đại học Đà Nẵng"
           columns={columns}
           rows={rows}
           rowKey={(row) => row.id}
@@ -357,7 +357,7 @@ export function AdminAuditLogsView() {
       {!loading && !loadError && meta !== null && (
         <PaginationControls
           meta={meta}
-          ariaLabel="Phân trang nhật ký kiểm toán"
+          ariaLabel="Phân trang nhật ký hệ thống"
           itemLabel="bản ghi"
           onPageChange={(nextPage) => replaceUrlParams({ page: pageParam(nextPage) })}
         />
@@ -366,7 +366,7 @@ export function AdminAuditLogsView() {
       <Dialog
         open={selected !== null}
         onClose={() => setSelected(null)}
-        title="Chi tiết bản ghi kiểm toán"
+        title="Chi tiết bản ghi nhật ký"
         description={
           selected ? `${selected.action} · ${formatDate(selected.createdAt)}` : undefined
         }
@@ -411,7 +411,7 @@ export function AdminAuditLogsView() {
             </section>
             <section aria-labelledby="audit-hash-heading">
               <h3 id="audit-hash-heading" className="mb-1 font-semibold">
-                Chuỗi băm
+                Mã kiểm tra
               </h3>
               <p className="break-all font-mono text-xs">
                 Bản ghi #{selected.id} · SHA-256 {selected.rowHash}

@@ -213,7 +213,7 @@ export const SUBMISSION_STATE_LABELS: Readonly<Record<SubmissionDeadlineState, s
   NOT_STARTED: "Chưa nộp",
   DRAFT: "Bản nháp",
   SUBMITTED: "Đã nộp",
-  LINK_FIX_REQUIRED: "Cần sửa liên kết",
+  LINK_FIX_REQUIRED: "Cần sửa đường dẫn",
 };
 
 /** Trang nộp bài của đội ở đúng vòng. */

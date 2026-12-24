@@ -94,7 +94,7 @@ export function ModerationReportDetail({
           <dd>{formatVnDateTime(report.createdAt)}</dd>
         </div>
         <div className="sm:col-span-2">
-          <dt className="text-sm text-muted">Lịch sử chế tài</dt>
+          <dt className="text-sm text-muted">Lịch sử xử lý vi phạm</dt>
           <dd>{sanctionHistoryText(report.priorSanctionsSummary)}</dd>
         </div>
         <div className="sm:col-span-2">
@@ -161,8 +161,8 @@ export function ModerationReportDetail({
           onStale={onStale}
         >
           <p className="text-sm text-muted">
-            Chế tài tăng dần theo số lần vi phạm: cảnh cáo, hạn chế ẩn danh 7 ngày, khóa tài khoản.
-            Bậc kế tiếp của người này là{" "}
+            Mức xử lý tăng dần theo số lần vi phạm: cảnh cáo, hạn chế ẩn danh 7 ngày, khóa tài
+            khoản. Bậc kế tiếp của người này là{" "}
             <strong className="text-text">{sanctionText(level).toLowerCase()}</strong>.
           </p>
         </ModerationDecisionDialog>

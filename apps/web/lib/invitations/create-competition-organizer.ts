@@ -42,7 +42,7 @@ async function assertNotOrganizer(
     select: { userId: true },
   });
   if (existing !== null)
-    throw new ApiError("CONFLICT", { hint: "Người này đã ở Ban Tổ Chức của cuộc thi." });
+    throw new ApiError("CONFLICT", { hint: "Người này đã ở Ban tổ chức của cuộc thi." });
 }
 
 /** Lời mời cũ còn chờ bị thay bằng lời mời mới, trừ khi vừa gửi trong 60 giây. */

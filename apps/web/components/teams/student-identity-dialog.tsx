@@ -386,7 +386,7 @@ export function StudentIdentityDialog({
       title="Xác minh sinh viên Đại học Đà Nẵng"
       description={
         contextReason ??
-        "Hoàn thiện thông tin sinh viên một lần duy nhất để tạo đội, gia nhập đội và kiểm tra điều kiện dự thi theo thể lệ."
+        "Hoàn thiện thông tin sinh viên một lần duy nhất để tạo đội, vào đội và kiểm tra điều kiện dự thi theo thể lệ."
       }
     >
       {!otpOnly && (
@@ -579,8 +579,8 @@ export function StudentIdentityDialog({
           className="flex flex-col gap-4 pt-1"
         >
           <p className="text-sm text-muted">
-            Dùng khi bạn chưa có email trường. Sau khi lưu, bạn có thể tạo hoặc gia nhập đội ngay;
-            BTC sẽ đối chiếu thông tin trong 1–2 ngày làm việc.
+            Dùng khi bạn chưa có email trường. Sau khi lưu, bạn có thể tạo hoặc vào đội ngay. Ban tổ
+            chức hoặc Quản trị viên sẽ kiểm tra thông tin trong 1–2 ngày làm việc.
           </p>
 
           {loadingUniversities ? (
@@ -648,7 +648,7 @@ export function StudentIdentityDialog({
             required
             maxLength={STUDENT_CODE_MAX_LENGTH}
             placeholder="Ví dụ: 102210001"
-            hint="Nhập đúng MSSV trên thẻ sinh viên để BTC đối chiếu nhanh."
+            hint="Nhập đúng MSSV trên thẻ sinh viên để được kiểm tra nhanh."
             value={studentCode}
             error={studentCodeFieldError}
             disabled={busy}

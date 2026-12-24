@@ -196,7 +196,7 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
                   className={`${ITEM} aria-[current]:text-primary`}
                 >
                   <SymbolIcon name="feed" />
-                  Chế tài và khiếu nại
+                  Xử lý vi phạm và khiếu nại
                 </Link>
               </li>
               <li>

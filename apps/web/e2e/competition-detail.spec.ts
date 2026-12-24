@@ -309,7 +309,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
         json: sampleCompetitionPayload(councilRequired ? { councilRequired } : {}),
       }),
     );
-    const note = page.getByText(/Trưởng BGK xác nhận trước khi BTC công bố/);
+    const note = page.getByText(/Trưởng Ban giám khảo xác nhận trước khi Ban tổ chức công bố/);
 
     await page.goto(`/competitions/${SLUG}`);
     await expect(note).toBeVisible();

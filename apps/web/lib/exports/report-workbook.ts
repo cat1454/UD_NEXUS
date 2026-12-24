@@ -47,7 +47,7 @@ export function createCompetitionReportWorkbook(data: CompetitionReportData) {
     ...data.criteria.map(safeExcelText),
     "Điểm trung bình",
     "Hạng tạm",
-    "Cần BTC xử lý hòa",
+    "Cần Ban tổ chức xếp thứ tự",
   ];
   details.addRow(headers);
   details.getRow(1).font = { bold: true };

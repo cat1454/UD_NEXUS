@@ -196,8 +196,8 @@ export function OpenCompetitionsMarquee() {
       )}
       {state?.kind === "ready" && items.length === 0 && (
         <p className="rounded-2xl border border-dashed border-border-control bg-surface px-5 py-4 text-muted">
-          Chưa có cuộc thi nào đang mở đăng ký. Cuộc thi mới sẽ hiện ở đây ngay khi ban tổ chức công
-          bố; bạn có thể đăng nhập và xác minh sinh viên trước để đăng ký nhanh hơn.
+          Chưa có cuộc thi nào đang mở đăng ký. Đăng nhập và xác minh sinh viên trước để đăng ký
+          nhanh khi có cuộc thi mới.
         </p>
       )}
       {items.length > 0 && (

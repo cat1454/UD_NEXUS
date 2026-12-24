@@ -315,7 +315,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
           )}
           {assignment.submission.links.length === 0 && assignment.submission.files.length === 0 && (
             <p className="rounded-lg border border-border bg-surface p-4 text-sm text-muted">
-              Bài nộp không có liên kết hoặc tệp đính kèm.
+              Bài nộp không có đường dẫn hoặc tệp đính kèm.
             </p>
           )}
         </section>
@@ -329,7 +329,9 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
               Phiếu chấm điểm
             </h2>
             {locked && (
-              <span className="text-sm font-medium text-muted">Chỉ đọc · BTC có thể mở khóa</span>
+              <span className="text-sm font-medium text-muted">
+                Chỉ đọc · Ban tổ chức có thể mở khóa
+              </span>
             )}
           </div>
 
@@ -345,7 +347,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
                 actionError.body.errorCode === "SCORE_LOCKED"
                   ? {
                       ...actionError.body,
-                      hint: "Điểm đã khóa và không thể sửa. Liên hệ BTC nếu cần mở khóa; thay đổi được ghi nhật ký.",
+                      hint: "Điểm đã khóa và không thể sửa. Liên hệ Ban tổ chức nếu cần mở khóa; thay đổi được ghi nhật ký.",
                     }
                   : actionError.body
               }
@@ -361,7 +363,8 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
               role="alert"
               className="mt-4 rounded-md border border-danger bg-danger-subtle p-3 text-sm text-danger"
             >
-              Rubric hiện không có từ 3 đến 5 tiêu chí hợp lệ. Không thể khóa bảng điểm.
+              Cuộc thi chưa có đủ 3 đến 5 tiêu chí hợp lệ nên chưa khóa điểm được. Hãy báo Ban tổ
+              chức.
             </p>
           ) : null}
 
@@ -557,7 +560,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
         onClose={() => setConfirmLock(false)}
         onConfirm={() => void confirmAndLock()}
         title="Khóa bảng điểm?"
-        description="Sau khi khóa, bạn không thể tự sửa điểm. BTC có thể mở khóa và thao tác đó được ghi nhật ký."
+        description="Sau khi khóa, bạn không thể tự sửa điểm. Ban tổ chức có thể mở khóa và thao tác đó được ghi nhật ký."
         confirmLabel="Khóa bảng điểm"
         irreversible
         loading={locking}

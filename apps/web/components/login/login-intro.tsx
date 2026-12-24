@@ -4,7 +4,7 @@ import { Icon, type IconName } from "@/components/ui";
 
 const FACTS: readonly { icon: IconName; label: string; value: string }[] = [
   { icon: "check", label: "Xác thực email Đại học Đà Nẵng", value: "Huy hiệu tự động" },
-  { icon: "chat", label: "Phiên ghép đội 20:00", value: "Ẩn danh 12 phút" },
+  { icon: "chat", label: "Phiên ghép đội 20:00", value: "Trò chuyện ẩn danh 8 phút" },
   { icon: "lock", label: "Quyền dữ liệu cá nhân", value: "Luật 91/2025/QH15" },
 ];
 
@@ -40,9 +40,8 @@ export function LoginIntro({ className }: { readonly className?: string }) {
       <p className="rounded-md border border-border bg-surface p-4 text-sm text-muted">
         <strong className="font-semibold text-text">Sinh viên dùng Microsoft 365</strong> (như ĐH
         Bách khoa <code className="font-mono">@sv1.dut.udn.vn</code>, ĐH Ngoại ngữ{" "}
-        <code className="font-mono">@sv.ufl.udn.vn</code>…) đăng nhập bằng Google rồi xác minh 1 lần
-        bằng mã OTP 6 số gửi về email trường để nhận huy hiệu ngay (hoặc khai báo Trường + MSSV nếu
-        chưa có email trường).
+        <code className="font-mono">@sv.ufl.udn.vn</code>…): đăng nhập bằng Google, rồi nhập mã OTP
+        gửi về email trường. Chưa có email trường thì khai báo Trường và MSSV.
       </p>
     </aside>
   );

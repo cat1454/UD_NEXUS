@@ -28,7 +28,7 @@ const DEFAULT_ERROR_HINT = "Kiểm tra lại thông tin hoặc tải lại trang
 
 export const CSRF_NETWORK_PROBLEM: ApiProblem = {
   code: "NETWORK_ERROR",
-  message: "Không thể kết nối tới máy chủ để lấy mã bảo mật CSRF.",
+  message: "Không kết nối được tới máy chủ.",
   hint: "Kiểm tra kết nối mạng rồi thử lại. Thao tác chưa được gửi tới máy chủ.",
 };
 
@@ -79,7 +79,7 @@ async function fetchSessionCsrfResult(): Promise<CsrfFetchResult> {
       status: response.status === 401 ? 401 : response.status,
       problem: {
         code: "UNAUTHENTICATED",
-        message: "Phiên đăng nhập đã hết hạn hoặc thiếu mã bảo mật CSRF.",
+        message: "Phiên đăng nhập đã hết hạn hoặc không hợp lệ.",
         hint: "Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.",
       },
     };
@@ -92,7 +92,7 @@ async function fetchSessionCsrfResult(): Promise<CsrfFetchResult> {
       status: 401,
       problem: {
         code: "UNAUTHENTICATED",
-        message: "Phiên đăng nhập đã hết hạn hoặc thiếu mã bảo mật CSRF.",
+        message: "Phiên đăng nhập đã hết hạn hoặc không hợp lệ.",
         hint: "Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.",
       },
     };

@@ -498,7 +498,7 @@ export function CompetitionPortal({
               }
               description={
                 isPast
-                  ? "Cuộc thi sẽ chuyển vào đây sau khi ban tổ chức công bố kết quả."
+                  ? "Cuộc thi sẽ chuyển vào đây sau khi Ban tổ chức công bố kết quả."
                   : isGuest
                     ? "Ban tổ chức các trường đang chuẩn bị. Đăng nhập và xác minh sinh viên trước để có thể đăng ký ngay khi cuộc thi đầu tiên mở."
                     : "Ban tổ chức các trường đang chuẩn bị. Cuộc thi sẽ hiện ở đây ngay khi được công bố."

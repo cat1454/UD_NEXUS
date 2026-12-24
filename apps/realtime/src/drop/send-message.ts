@@ -45,8 +45,8 @@ async function assertSenderAllowed(deps: SendMessageDeps, userId: string, at: Da
   if (block !== null) throw new ApiError(block);
   if (!sender.hasChatConsent) {
     throw new ApiError("CONSENT_REQUIRED", {
-      message: "Cần đồng ý lưu lịch sử thảo luận (CHAT_HISTORY) trước khi gửi tin.",
-      hint: "Mở màn hình chấp thuận và xác nhận mục đích CHAT_HISTORY.",
+      message: "Bạn cần đồng ý lưu lịch sử thảo luận trước khi gửi tin.",
+      hint: "Xác nhận đồng ý rồi thử lại.",
     });
   }
 }

@@ -239,7 +239,7 @@ export function ChildUnitsView({ unitId }: { readonly unitId: string }) {
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold text-text">Đơn vị trực thuộc</h1>
         <p className="text-muted">
-          Hồ sơ chờ quá 7 ngày thì Quản trị Đại học Đà Nẵng duyệt thay được.
+          Hồ sơ chờ quá 7 ngày thì Quản trị viên Đại học Đà Nẵng duyệt thay được.
         </p>
       </header>
       <div role="group" aria-label="Lọc đơn vị" className="flex flex-wrap gap-2">

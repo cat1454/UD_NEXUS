@@ -260,9 +260,9 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
               Cách hoạt động
             </summary>
             <p className="pt-1">
-              Bật bất kỳ lúc nào trong 72 giờ trò chuyện hoặc 24 giờ sau đó. Bạn tắt được khi bên
-              kia chưa bật. Khi cả hai cùng bật, hai bạn thấy họ tên, trường và email trường của
-              nhau; ai chưa có email trường thì chia sẻ email đăng nhập.
+              Bật được trong 72 giờ trò chuyện và 24 giờ sau đó. Khi cả hai cùng bật, hai bạn thấy
+              họ tên, trường và email trường của nhau (chưa có email trường thì dùng email đăng
+              nhập). Bên kia chưa bật thì bạn vẫn tắt được.
               {detail.choiceDeadlineAt &&
                 ` Hạn chót chọn: ${formatFeedDateTimeGmt7(detail.choiceDeadlineAt)}.`}
             </p>

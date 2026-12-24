@@ -98,7 +98,9 @@ function NextStep({ project, onChanged, onStale }: SectionProps) {
       <Panel
         id="research-next"
         title={
-          returned.stage === "ADVISOR" ? "GVHD đã trả về bản nháp" : "Đơn vị đã trả về bản nháp"
+          returned.stage === "ADVISOR"
+            ? "Giảng viên hướng dẫn đã trả về bản nháp"
+            : "Đơn vị đã trả về bản nháp"
         }
       >
         <p className="break-words whitespace-pre-line text-text">{returned.reason}</p>
@@ -106,7 +108,9 @@ function NextStep({ project, onChanged, onStale }: SectionProps) {
           {returned.actorName} · {formatVietnamDateTime(returned.createdAt)}
         </p>
         {action === "EDIT" && (
-          <p className="text-text">Sửa thuyết minh bên dưới rồi gửi lại cho GVHD.</p>
+          <p className="text-text">
+            Sửa thuyết minh bên dưới rồi gửi lại cho giảng viên hướng dẫn.
+          </p>
         )}
       </Panel>
     );
@@ -120,7 +124,7 @@ function NextStep({ project, onChanged, onStale }: SectionProps) {
             : project.report === null
               ? "Đề tài đang thực hiện, chủ nhiệm chưa nộp báo cáo tổng kết."
               : project.acceptance === null
-                ? "Báo cáo tổng kết đang chờ đơn vị chủ trì nghiệm thu."
+                ? "Báo cáo tổng kết đang chờ đơn vị chủ trì nghiệm thu, tức là đánh giá đạt hay không đạt."
                 : "Đơn vị chủ trì đã ghi kết luận nghiệm thu."}
         </p>
         <ReportLink

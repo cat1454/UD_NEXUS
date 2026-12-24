@@ -553,8 +553,8 @@ export function AdminEmailDomainsView() {
       <p className="ui-enter flex items-start gap-2 rounded-md bg-info-subtle px-4 py-3 text-sm text-text">
         <Icon name="info" className="mt-1 shrink-0 text-info" />
         <span>
-          Tắt một tên miền: email mới thuộc tên miền đó không còn được tự xác thực. Tài khoản đã xác
-          thực trước đó giữ nguyên và không ai bị đăng xuất. Bật lại bất cứ lúc nào.
+          Tắt tên miền thì email mới không còn tự xác thực. Tài khoản cũ không đổi, không ai bị đăng
+          xuất. Bật lại được bất cứ lúc nào.
         </span>
       </p>
 

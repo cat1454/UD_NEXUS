@@ -279,7 +279,7 @@ test("T-081 luồng lõi: đăng nhập → lập đội → nộp bài → khai
     const memberPage = await memberCtx.newPage();
     await memberPage.goto("/teams/join");
     await memberPage.getByLabel(/Mã mời 6 ký tự/i).fill(inviteCode);
-    await memberPage.getByRole("button", { name: "Gia nhập đội", exact: true }).click();
+    await memberPage.getByRole("button", { name: "Vào đội", exact: true }).click();
     await expect(memberPage).toHaveURL(new RegExp(`/teams/${createdTeamId}`));
 
     // Kiểm tra trạng thái đội đã đủ điều kiện liên trường (DUT + VKU)
@@ -343,7 +343,7 @@ test("T-081 luồng lõi: đăng nhập → lập đội → nộp bài → khai
     });
 
     await leaderPage.getByRole("tab", { name: /Kiểm tra & Nộp bài/ }).click();
-    await leaderPage.getByRole("button", { name: "Chạy kiểm tra tiền nộp" }).click();
+    await leaderPage.getByRole("button", { name: "Kiểm tra trước khi nộp" }).click();
     const submitBtn = leaderPage.getByRole("button", { name: "Nộp bài chính thức" });
     await expect(submitBtn).toBeEnabled();
     await submitBtn.click();
@@ -481,7 +481,7 @@ test("T-081 luồng lõi: đăng nhập → lập đội → nộp bài → khai
     await expect(publicSummaryInput).toBeVisible();
     await publicSummaryInput.fill(publicSummary);
     await main
-      .getByLabel(`Nhận xét Hội đồng cho ${teamName} (chỉ đội này thấy)`)
+      .getByLabel(`Nhận xét của Hội đồng chấm cho ${teamName} (chỉ đội này thấy)`)
       .fill(councilComment);
 
     await main.getByRole("button", { name: "Lưu Dự thảo" }).click();

@@ -200,7 +200,7 @@ export function getRoundNotAssignableReason(
   if (round.judgingDeadlineAt !== null) {
     const deadlineMs = Date.parse(round.judgingDeadlineAt);
     if (Number.isFinite(deadlineMs) && deadlineMs <= serverNowMs) {
-      return "Vòng thi đã quá hạn chấm, máy chủ không nhận phân công mới.";
+      return "Vòng thi đã quá hạn chấm nên không nhận phân công mới.";
     }
   }
   return null;
@@ -506,7 +506,7 @@ export function describeJudgingMutationError(
     return {
       title: "Cần xác nhận chấp thuận xử lý dữ liệu",
       message: "Tài khoản cần hoàn tất bước chấp thuận chính sách dữ liệu trước khi nhận lời mời.",
-      hint: "Chuyển tới trang đăng nhập để xác nhận chấp thuận rồi quay lại liên kết này.",
+      hint: "Chuyển tới trang đăng nhập để xác nhận chấp thuận rồi quay lại đường dẫn này.",
     };
   }
 
@@ -524,14 +524,14 @@ export function describeJudgingMutationError(
         title: "Không thể thay thế giám khảo",
         message:
           "Phân công không còn quá hạn, đã thay đổi trạng thái, hoặc giám khảo thay thế không đủ điều kiện.",
-        hint: "Tải lại ma trận phân công để kiểm tra trạng thái mới nhất từ máy chủ.",
+        hint: "Tải lại ma trận phân công để xem trạng thái mới nhất.",
       };
     }
     if (context === "unlock") {
       return {
         title: "Không thể mở khóa bảng điểm",
         message: "Bảng điểm hiện không còn ở trạng thái đã khóa hoặc giám khảo không đủ điều kiện.",
-        hint: "Tải lại ma trận phân công để kiểm tra trạng thái mới nhất từ máy chủ.",
+        hint: "Tải lại ma trận phân công để xem trạng thái mới nhất.",
       };
     }
     if (context === "invite") {

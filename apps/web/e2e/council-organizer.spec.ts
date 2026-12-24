@@ -168,7 +168,7 @@ async function mockCouncil(
 }
 
 const main = (page: Page) => page.getByRole("main");
-const panel = (page: Page) => page.getByRole("region", { name: "Xét duyệt Hội đồng" });
+const panel = (page: Page) => page.getByRole("region", { name: "Duyệt kết quả" });
 const button = (page: Page, name: string) => panel(page).getByRole("button", { name });
 
 /** Thao tác thành công làm trang tải lại; đợi tải xong để không khẳng định trên trang cũ. */
@@ -177,26 +177,26 @@ async function andReload(page: Page, act: () => Promise<void>) {
   await expect(panel(page)).toBeVisible();
 }
 
-test("BTC chỉ định Trưởng BGK, lập dự thảo có giải trình, trình duyệt rồi thu hồi", async ({
+test("BTC chỉ định Trưởng BGK, lập dự thảo có giải trình, gửi duyệt rồi thu hồi", async ({
   page,
 }, info) => {
   const api = await mockCouncil(page);
   await page.goto(PAGE_URL);
 
   // Chưa có Trưởng BGK và dự thảo thì chưa trình được.
-  await expect(button(page, "Trình duyệt")).toBeDisabled();
-  await panel(page).getByLabel("Trưởng BGK").selectOption(CHAIR);
-  await andReload(page, () => button(page, "Chỉ định Trưởng BGK").click());
+  await expect(button(page, "Gửi duyệt")).toBeDisabled();
+  await panel(page).getByLabel("Trưởng Ban giám khảo").selectOption(CHAIR);
+  await andReload(page, () => button(page, "Chỉ định Trưởng Ban giám khảo").click());
   expect(api.actions).toEqual([{ action: "ASSIGN", version: 0, chairId: CHAIR }]);
-  await expect(panel(page).getByLabel("Trưởng BGK")).toHaveValue(CHAIR);
-  await expect(button(page, "Trình duyệt")).toBeDisabled();
+  await expect(panel(page).getByLabel("Trưởng Ban giám khảo")).toHaveValue(CHAIR);
+  await expect(button(page, "Gửi duyệt")).toBeDisabled();
 
   // Chọn đội hạng 3 thay đội hạng 2: phải giải trình trước khi lưu.
   await main(page).getByLabel("Kết quả của Đội Xanh Lá").selectOption("ADVANCED");
   await main(page).getByLabel("Kết quả của Đội Sóng").selectOption("ELIMINATED");
   await main(page).getByLabel("Kết quả của Đội Mây").selectOption("ADVANCED");
   await expect(main(page).getByText("Các đội liên quan: Đội Sóng, Đội Mây")).toBeVisible();
-  await expect(panel(page).getByText("Lưu dự thảo trước khi trình duyệt.")).toBeVisible();
+  await expect(panel(page).getByText("Lưu dự thảo trước khi gửi duyệt.")).toBeVisible();
   await main(page).getByRole("button", { name: "Lưu Dự thảo" }).click();
   await expect(main(page).getByText("Nhập giải trình xét chọn.")).toBeVisible();
   expect(api.drafts).toEqual([]);
@@ -217,15 +217,17 @@ test("BTC chỉ định Trưởng BGK, lập dự thảo có giải trình, trì
   await expect(reason).toHaveValue(REASON);
   await expectNoWcagViolations(page, info);
 
-  await andReload(page, () => button(page, "Trình duyệt").click());
+  await andReload(page, () => button(page, "Gửi duyệt").click());
   expect(api.actions.at(-1)).toEqual({ action: "SUBMIT", version: 2 });
-  await expect(panel(page).getByText("Chờ Trưởng BGK duyệt", { exact: true })).toBeVisible();
+  await expect(
+    panel(page).getByText("Chờ Trưởng Ban giám khảo duyệt", { exact: true }),
+  ).toBeVisible();
   // Đang chờ duyệt: khóa sửa và chưa công bố được.
   await expect(main(page).getByLabel("Kết quả của Đội Mây")).toBeDisabled();
   await expect(reason).toBeDisabled();
   await expect(main(page).getByRole("button", { name: "Lưu Dự thảo" })).toHaveCount(0);
   await expect(
-    main(page).getByText("Cần Trưởng BGK xác nhận dự thảo hiện tại.").first(),
+    main(page).getByText("Cần Trưởng Ban giám khảo xác nhận dự thảo hiện tại.").first(),
   ).toBeVisible();
 
   // Thu hồi phải hỏi lại; Giữ nguyên thì không gửi gì.
@@ -239,14 +241,14 @@ test("BTC chỉ định Trưởng BGK, lập dự thảo có giải trình, trì
   expect(api.actions.at(-1)).toEqual({ action: "WITHDRAW", version: 3 });
   await expect(main(page).getByLabel("Kết quả của Đội Mây")).toBeEnabled();
   await expect(reason).toHaveValue(REASON);
-  await expect(button(page, "Trình duyệt")).toBeEnabled();
+  await expect(button(page, "Gửi duyệt")).toBeEnabled();
 
   await panel(page).getByText("Lịch sử xét duyệt").click();
   await expect(panel(page).getByRole("group").getByRole("listitem")).toContainText([
     "Thu hồi dự thảo",
-    "Trình duyệt",
+    "Gửi duyệt",
     "Lưu dự thảo",
-    "Chỉ định Trưởng BGK",
+    "Chỉ định Trưởng Ban giám khảo",
   ]);
   expect(api.csrf).toEqual([CSRF, CSRF, CSRF, CSRF]);
 });
@@ -262,7 +264,7 @@ test("dự thảo bị trả lại: thấy lý do, phải lưu lại mới trìn
   });
   await page.goto(PAGE_URL);
   await expect(panel(page).getByText(RETURN_REASON)).toBeVisible();
-  await expect(button(page, "Trình duyệt")).toHaveCount(0);
+  await expect(button(page, "Gửi duyệt")).toHaveCount(0);
 
   await main(page)
     .getByLabel(/Giải trình nội bộ khi chọn khác thứ hạng/)
@@ -273,7 +275,7 @@ test("dự thảo bị trả lại: thấy lý do, phải lưu lại mới trìn
     councilVersion: 4,
   });
   await expect(panel(page).getByText(RETURN_REASON)).toHaveCount(0);
-  await expect(button(page, "Trình duyệt")).toBeEnabled();
+  await expect(button(page, "Gửi duyệt")).toBeEnabled();
 });
 
 test("đổi Trưởng BGK sau khi đã duyệt: hỏi lại, lỗi 409 hiện hướng dẫn và giữ lựa chọn", async ({
@@ -302,17 +304,17 @@ test("đổi Trưởng BGK sau khi đã duyệt: hỏi lại, lỗi 409 hiện h
     });
   });
   await page.goto(PAGE_URL);
-  await panel(page).getByLabel("Trưởng BGK").selectOption(OTHER_JUDGE);
-  await button(page, "Chỉ định Trưởng BGK").click();
+  await panel(page).getByLabel("Trưởng Ban giám khảo").selectOption(OTHER_JUDGE);
+  await button(page, "Chỉ định Trưởng Ban giám khảo").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Bước duyệt hiện tại sẽ bị hủy.");
   expect(sent).toEqual([]);
-  await dialog.getByRole("button", { name: "Đổi Trưởng BGK" }).click();
+  await dialog.getByRole("button", { name: "Đổi Trưởng Ban giám khảo" }).click();
   const alert = panel(page).getByRole("alert");
   await expect(alert).toContainText(hint);
   await expect(alert).not.toContainText("c-338");
   expect(sent).toEqual([{ action: "ASSIGN", version: 6, chairId: OTHER_JUDGE }]);
-  await expect(panel(page).getByLabel("Trưởng BGK")).toHaveValue(OTHER_JUDGE);
+  await expect(panel(page).getByLabel("Trưởng Ban giám khảo")).toHaveValue(OTHER_JUDGE);
 });
 
 test("vòng cuối: trao giải Nhất, Nhì khác thứ hạng phải giải trình, đúng thứ hạng thì không", async ({

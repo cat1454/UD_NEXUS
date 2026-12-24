@@ -234,7 +234,7 @@ function reminderEvents(
   repair = false,
 ) {
   const body = repair
-    ? [message, "Đội đã nộp bài nhưng cần sửa liên kết. Hãy kiểm tra hạn sửa riêng trong bài nộp."]
+    ? [message, "Đội đã nộp bài nhưng cần sửa đường dẫn. Hãy kiểm tra hạn sửa riêng trong bài nộp."]
         .filter(Boolean)
         .join(" ")
     : [
@@ -251,7 +251,7 @@ function reminderEvents(
         type: "DEADLINE_REMINDER",
         eventGroup: "DEADLINE",
         recipientIds: recipientIds.slice(start, start + NOTIFY_MAX_RECIPIENTS),
-        title: repair ? "Nhắc sửa liên kết bài nộp" : "Nhắc hạn nộp bài",
+        title: repair ? "Nhắc sửa đường dẫn bài nộp" : "Nhắc hạn nộp bài",
         body,
         linkPath: "/competitions",
       }),

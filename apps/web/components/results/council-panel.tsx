@@ -36,7 +36,7 @@ const STATE_BADGE: Readonly<Record<CouncilData["state"], string>> = {
 
 const PENDING_LABELS: Readonly<Record<Exclude<CouncilAction, "APPROVE" | "RETURN">, string>> = {
   ASSIGN: "Đang chỉ định…",
-  SUBMIT: "Đang trình…",
+  SUBMIT: "Đang gửi duyệt…",
   WITHDRAW: "Đang thu hồi…",
 };
 
@@ -111,9 +111,7 @@ function OrganizerCouncil({
   }
 
   if (result === null) {
-    return (
-      <LoadingSkeleton variant="lines" count={3} label="Đang tải thông tin Hội đồng xét duyệt" />
-    );
+    return <LoadingSkeleton variant="lines" count={3} label="Đang tải thông tin duyệt kết quả" />;
   }
   if (result.kind !== "ok") {
     return (
@@ -121,7 +119,7 @@ function OrganizerCouncil({
         blocking={false}
         message={
           result.kind === "forbidden"
-            ? "Không xem được thông tin Hội đồng xét duyệt của vòng này."
+            ? "Không xem được thông tin duyệt kết quả của vòng này."
             : result.problem.message
         }
         hint={result.kind === "error" ? result.problem.hint : undefined}
@@ -144,11 +142,11 @@ function OrganizerCouncil({
 
   return (
     <section
-      aria-label="Xét duyệt Hội đồng"
+      aria-label="Duyệt kết quả"
       className="my-6 flex flex-col gap-4 rounded-md border border-border bg-surface p-5 shadow-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold text-text">Hội đồng xét duyệt</h2>
+        <h2 className="text-xl font-semibold text-text">Duyệt kết quả</h2>
         <StatusBadge status={STATE_BADGE[data.state]} label={STATE_LABELS[data.state]} />
       </div>
 
@@ -158,7 +156,7 @@ function OrganizerCouncil({
         <div className="flex items-start gap-2 rounded-md border border-warning-strong bg-warning-subtle p-3 text-sm">
           <Icon name="alert" className="mt-1 shrink-0 text-warning" />
           <div className="flex min-w-0 flex-col gap-1">
-            <p className="font-semibold text-warning">Trưởng BGK yêu cầu chỉnh sửa</p>
+            <p className="font-semibold text-warning">Trưởng Ban giám khảo yêu cầu chỉnh sửa</p>
             <p className="break-words whitespace-pre-line text-text">{data.returnReason}</p>
           </div>
         </div>
@@ -169,7 +167,7 @@ function OrganizerCouncil({
           className="flex items-start gap-2 rounded-md bg-danger-subtle p-3 text-sm text-danger"
         >
           <Icon name="alert" className="mt-1 shrink-0" />
-          Xác nhận không còn hiệu lực. Kiểm tra điểm và Trưởng BGK, sau đó trình lại.
+          Xác nhận không còn hiệu lực. Kiểm tra điểm và Trưởng Ban giám khảo, sau đó gửi duyệt lại.
         </p>
       )}
       {mismatch && (
@@ -192,7 +190,7 @@ function OrganizerCouncil({
       <fieldset disabled={frozen} className="flex flex-col gap-3">
         <div className="flex flex-col gap-2">
           <label htmlFor={chairFieldId} className="text-sm font-medium text-text">
-            Trưởng BGK
+            Trưởng Ban giám khảo
           </label>
           <select
             id={chairFieldId}
@@ -208,8 +206,8 @@ function OrganizerCouncil({
             ))}
           </select>
           <p className="text-sm text-muted">
-            Thay Trưởng BGK sẽ hủy xác nhận hiện tại. Hệ thống kiểm tra tư cách với từng đội khi chỉ
-            định.
+            Thay Trưởng Ban giám khảo sẽ hủy xác nhận hiện tại. Hệ thống kiểm tra tư cách với từng
+            đội khi chỉ định.
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -223,19 +221,19 @@ function OrganizerCouncil({
             }
             onClick={() => (reassignCancels ? setConfirming("ASSIGN") : void act("ASSIGN"))}
           >
-            {busy === "ASSIGN" ? PENDING_LABELS.ASSIGN : "Chỉ định Trưởng BGK"}
+            {busy === "ASSIGN" ? PENDING_LABELS.ASSIGN : "Chỉ định Trưởng Ban giám khảo"}
           </Button>
           {data.state === "DRAFT" && (
             <Button
               loading={busy === "SUBMIT"}
               disabledReason={
                 busy === null && (!data.chairId || !data.rows.length)
-                  ? "Cần Trưởng BGK và dự thảo đã lưu."
+                  ? "Cần Trưởng Ban giám khảo và dự thảo đã lưu."
                   : undefined
               }
               onClick={() => void act("SUBMIT")}
             >
-              {busy === "SUBMIT" ? PENDING_LABELS.SUBMIT : "Trình duyệt"}
+              {busy === "SUBMIT" ? PENDING_LABELS.SUBMIT : "Gửi duyệt"}
             </Button>
           )}
           {(pending || data.state === "APPROVED") && (
@@ -249,7 +247,7 @@ function OrganizerCouncil({
           )}
         </div>
       </fieldset>
-      {dirty && <p className="text-sm text-muted">Lưu dự thảo trước khi trình duyệt.</p>}
+      {dirty && <p className="text-sm text-muted">Lưu dự thảo trước khi gửi duyệt.</p>}
 
       <details className="rounded-md border border-border p-3">
         <summary className="flex min-h-touch cursor-pointer items-center font-medium text-text">
@@ -267,8 +265,8 @@ function OrganizerCouncil({
         title="Thu hồi dự thảo để chỉnh sửa?"
         description={
           data.state === "APPROVED"
-            ? "Xác nhận của Trưởng BGK sẽ bị hủy. Sửa xong, bạn cần trình lại để Trưởng BGK duyệt lần nữa."
-            : "Trưởng BGK sẽ không duyệt được bản này nữa. Sửa xong, bạn cần trình lại."
+            ? "Xác nhận của Trưởng Ban giám khảo sẽ bị hủy. Sửa xong, bạn cần gửi duyệt lại để Trưởng Ban giám khảo duyệt lần nữa."
+            : "Trưởng Ban giám khảo sẽ không duyệt được bản này nữa. Sửa xong, bạn cần gửi duyệt lại."
         }
         confirmLabel={busy === "WITHDRAW" ? PENDING_LABELS.WITHDRAW : "Thu hồi dự thảo"}
         cancelLabel="Giữ nguyên"
@@ -280,9 +278,9 @@ function OrganizerCouncil({
           if (busy === null) setConfirming(null);
         }}
         onConfirm={() => void act("ASSIGN")}
-        title="Đổi Trưởng BGK?"
-        description="Bước duyệt hiện tại sẽ bị hủy. Bạn cần trình lại dự thảo để Trưởng BGK mới duyệt."
-        confirmLabel={busy === "ASSIGN" ? PENDING_LABELS.ASSIGN : "Đổi Trưởng BGK"}
+        title="Đổi Trưởng Ban giám khảo?"
+        description="Bước duyệt hiện tại sẽ bị hủy. Bạn cần gửi duyệt lại dự thảo cho Trưởng Ban giám khảo mới."
+        confirmLabel={busy === "ASSIGN" ? PENDING_LABELS.ASSIGN : "Đổi Trưởng Ban giám khảo"}
         cancelLabel="Giữ nguyên"
         loading={busy === "ASSIGN"}
       />

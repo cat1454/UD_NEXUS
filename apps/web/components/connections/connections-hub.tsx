@@ -542,7 +542,7 @@ function BoxEmptyState({
         "Kênh hết 72 giờ sẽ nằm ở đây thêm 24 giờ để hai bạn quyết định có xem danh tính nhau không.",
     },
     REVEALED: {
-      title: "Chưa có kênh nào đã định danh",
+      title: "Chưa có kênh nào đã xem danh tính",
       description: "Khi cả hai cùng bật Xem danh tính, kênh sẽ chuyển vào đây.",
     },
   };

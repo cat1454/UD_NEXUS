@@ -95,7 +95,7 @@ export function disableDomainConsequence(domain: {
   readonly university: { readonly name: string };
 }): string {
   const who = accountTypeText(domain.accountType).toLowerCase();
-  return `Người dùng có email @${domain.domain} sẽ không được tự xác thực là ${who} ${domain.university.name} cho tới khi bạn bật lại. Tài khoản đã xác thực trước đó giữ nguyên, không ai bị đăng xuất.`;
+  return `Người dùng có email @${domain.domain} sẽ không được tự xác thực là ${who} ${domain.university.name} cho tới khi bạn bật lại. Tài khoản cũ không đổi, không ai bị đăng xuất.`;
 }
 
 /** Đếm tên miền đang bật / đã tắt cho chip lọc: chỉ cần tổng số nên hỏi trang 1 với 1 dòng. */

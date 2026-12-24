@@ -302,7 +302,7 @@ export function createResolveModerationReportHandler(
           title: "Báo cáo liên quan đến nội dung của bạn đã được xử lý",
           body:
             body.verdict === "VIOLATION"
-              ? "Đã có quyết định chế tài liên quan đến nội dung bạn đăng."
+              ? "Đã có quyết định xử lý vi phạm về nội dung bạn đăng."
               : "Báo cáo đã bị bác bỏ và nội dung được khôi phục nếu đang bị tự ẩn.",
           linkPath: "/notifications",
         }),

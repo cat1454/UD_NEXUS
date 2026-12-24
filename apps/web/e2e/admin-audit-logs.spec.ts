@@ -58,13 +58,13 @@ test("SC-39: lọc, phân trang, xem chi tiết, kiểm tra toàn vẹn và hi�
   );
 
   await page.goto("/admin/audit-logs");
-  await expect(page.getByRole("heading", { name: "Nhật ký kiểm toán", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nhật ký hệ thống", level: 1 })).toBeVisible();
   await expect(
     page
-      .getByRole("region", { name: "Nhật ký kiểm toán Đại học Đà Nẵng" })
+      .getByRole("region", { name: "Nhật ký hệ thống Đại học Đà Nẵng" })
       .getByText("IDENTITY_VIEWED"),
   ).toBeVisible();
-  await page.getByLabel("ID người thực hiện (actorId)").fill(ADMIN_ID);
+  await page.getByLabel("ID người thực hiện").fill(ADMIN_ID);
   await page.getByLabel("Mã hành động").fill("IDENTITY_VIEWED");
   await page.getByLabel("Từ thời điểm").fill("2026-12-19T00:00");
   await page.getByLabel("Đến thời điểm").fill("2026-12-21T00:00");
@@ -92,7 +92,7 @@ test("SC-39: lọc, phân trang, xem chi tiết, kiểm tra toàn vẹn và hi�
   await expect.poll(() => requests.at(-1)?.searchParams.get("action")).toBe("OTHER");
   expect(requests.at(-1)?.searchParams.get("page")).toBe("1");
   await page.getByRole("button", { name: "Xem trước/sau bản ghi 42" }).click();
-  const detail = page.getByRole("dialog", { name: "Chi tiết bản ghi kiểm toán" });
+  const detail = page.getByRole("dialog", { name: "Chi tiết bản ghi nhật ký" });
   await expect(detail.getByText("Đối chiếu báo cáo vi phạm")).toBeVisible();
   await expect(detail.getByText('{\n  "status": "OPEN"\n}')).toBeVisible();
   await expect(detail.getByText('{\n  "reviewed": true\n}')).toBeVisible();
@@ -100,8 +100,8 @@ test("SC-39: lọc, phân trang, xem chi tiết, kiểm tra toàn vẹn và hi�
   await page.screenshot({ path: info.outputPath("t-095-sc39-desktop-1280.png"), fullPage: true });
   await page.getByRole("button", { name: "Đóng" }).click();
 
-  await page.getByRole("button", { name: "Kiểm tra toàn vẹn chuỗi" }).click();
-  await expect(page.getByText(/Phát hiện lỗi toàn vẹn tại bản ghi đầu tiên #40/)).toBeVisible();
+  await page.getByRole("button", { name: "Kiểm tra nhật ký có bị sửa" }).click();
+  await expect(page.getByText(/Phát hiện bản ghi bị sửa, bắt đầu từ #40/)).toBeVisible();
   await expectNoWcagViolations(page, info);
 
   await page.setViewportSize({ width: 375, height: 812 });
@@ -161,10 +161,10 @@ for (const staleOutcome of ["success", "error"] as const) {
 
     const from = page.getByLabel("Từ thời điểm");
     const filter = page.getByRole("button", { name: "Lọc nhật ký" });
-    const check = page.getByRole("button", { name: "Kiểm tra toàn vẹn chuỗi" });
-    const oldResult = page.getByText(/Phát hiện lỗi toàn vẹn tại bản ghi đầu tiên #99/);
-    const currentResult = page.getByText("Chuỗi hợp lệ: đã kiểm tra 2 bản ghi.");
-    const errorAlert = page.getByText("Không kiểm tra được chuỗi nhật ký", { exact: true });
+    const check = page.getByRole("button", { name: "Kiểm tra nhật ký có bị sửa" });
+    const oldResult = page.getByText(/Phát hiện bản ghi bị sửa, bắt đầu từ #99/);
+    const currentResult = page.getByText("Nhật ký không bị sửa: đã kiểm tra 2 bản ghi.");
+    const errorAlert = page.getByText("Không kiểm tra được nhật ký", { exact: true });
 
     async function applyRange(value: string) {
       await from.fill(value);
@@ -291,7 +291,7 @@ for (const staleOutcome of ["success", "error"] as const) {
       await page.goto("/admin/audit-logs");
       await expect(
         page
-          .getByRole("region", { name: "Nhật ký kiểm toán Đại học Đà Nẵng" })
+          .getByRole("region", { name: "Nhật ký hệ thống Đại học Đà Nẵng" })
           .getByText("INITIAL", { exact: true }),
       ).toBeVisible();
       const action = page.getByLabel("Mã hành động");
@@ -308,7 +308,7 @@ for (const staleOutcome of ["success", "error"] as const) {
       );
       await expect(
         page
-          .getByRole("region", { name: "Nhật ký kiểm toán Đại học Đà Nẵng" })
+          .getByRole("region", { name: "Nhật ký hệ thống Đại học Đà Nẵng" })
           .getByText("NEW", { exact: true }),
       ).toBeVisible();
       const oldResponse = page.waitForResponse(
@@ -325,7 +325,7 @@ for (const staleOutcome of ["success", "error"] as const) {
       await expect(page.getByText("Lỗi cũ")).toBeHidden();
       await expect(
         page
-          .getByRole("region", { name: "Nhật ký kiểm toán Đại học Đà Nẵng" })
+          .getByRole("region", { name: "Nhật ký hệ thống Đại học Đà Nẵng" })
           .getByText("NEW", { exact: true }),
       ).toBeVisible();
 

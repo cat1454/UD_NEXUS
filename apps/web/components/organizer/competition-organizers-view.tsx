@@ -49,11 +49,12 @@ export function CompetitionOrganizersView({
         backLabel: title,
         heading: "Ban tổ chức cuộc thi",
         intro:
-          "Chủ trì có mọi quyền với cuộc thi này. Cộng tác viên soạn cấu hình, theo dõi đội và phân công chấm, nhưng không phát hành, lưu trữ hay công bố kết quả.",
+          "Chủ trì cuộc thi có mọi quyền với cuộc thi này. Cộng tác viên không phát hành, lưu trữ cuộc thi hay công bố kết quả được.",
         caption: `Ban tổ chức của ${title}`,
-        inviteLocked: "Chỉ Chủ trì mới mời được người vào Ban tổ chức của cuộc thi.",
+        inviteLocked:
+          "Chỉ Chủ trì cuộc thi hoặc Chủ trì đơn vị mời được người vào Ban tổ chức của cuộc thi.",
         roleConsequence: {
-          LEAD: "Chủ trì phát hành, lưu trữ cuộc thi, công bố kết quả và quản lý Ban tổ chức của cuộc thi.",
+          LEAD: "Chủ trì cuộc thi được phát hành, lưu trữ, công bố kết quả và quản lý Ban tổ chức của cuộc thi.",
           COLLABORATOR:
             "Cộng tác viên không còn phát hành, lưu trữ, công bố kết quả hay quản lý Ban tổ chức của cuộc thi.",
         },

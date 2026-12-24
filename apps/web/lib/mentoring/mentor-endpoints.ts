@@ -4,7 +4,7 @@ import { defineEndpoint } from "@/lib/api/endpoint";
 const nullableLocationSchema = z
   .string()
   .trim()
-  .max(255, "Địa điểm hoặc liên kết họp tối đa 255 ký tự.")
+  .max(255, "Địa điểm hoặc đường dẫn họp tối đa 255 ký tự.")
   .transform((val) => (val.length === 0 ? null : val))
   .nullable()
   .optional();

@@ -29,7 +29,7 @@ export function decidePublishRequest(state: PublishRequestState): PublishDecisio
   if (state.publishAt === null) return { kind: "PUBLISH_NOW" };
   if (Number.isNaN(state.publishAt.getTime()) || state.publishAt.getTime() <= state.now.getTime()) {
     throw new ApiError("VALIDATION_ERROR", {
-      hint: "publishAt phải là thời điểm ở tương lai.",
+      hint: "Chọn giờ công bố ở tương lai.",
       details: {
         fields: [{ location: "body", field: "publishAt", message: "Giờ hẹn phải ở tương lai." }],
       },

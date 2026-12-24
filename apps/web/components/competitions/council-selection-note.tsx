@@ -4,8 +4,9 @@ import { cx } from "@/components/ui/cx";
 export function CouncilSelectionNote({ className }: { readonly className?: string }) {
   return (
     <p className={cx("text-sm text-muted", className)}>
-      Ở mỗi vòng, Hội đồng xét chọn theo điểm và tiêu chí đã công bố. Hội đồng có thể chọn đội xếp
-      sau thay đội xếp trước nếu ghi rõ lý do. Trưởng BGK xác nhận trước khi BTC công bố.
+      Ở mỗi vòng, Hội đồng chấm xét theo điểm và tiêu chí đã công bố. Đội xếp sau vẫn có thể được
+      chọn nếu Hội đồng chấm ghi rõ lý do. Trưởng Ban giám khảo xác nhận trước khi Ban tổ chức công
+      bố.
     </p>
   );
 }

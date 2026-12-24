@@ -14,13 +14,14 @@ import { disablePush, enablePush, syncPush, type PushState } from "@/lib/push/cl
 export type PushApi = (method: "POST" | "DELETE", body: unknown) => Promise<void>;
 
 const STATE_TEXT: Record<PushState, string> = {
-  on: "Thiết bị này đang nhận Web Push.",
-  off: "Thiết bị này chưa nhận Web Push.",
+  on: "Thiết bị này đang nhận thông báo.",
+  off: "Thiết bị này chưa nhận thông báo.",
   denied:
     "Bạn đã chặn thông báo của trang này. Mở cài đặt trang trong trình duyệt, cho phép Thông báo rồi tải lại trang.",
   "install-required":
     "Trên iPhone và iPad (iOS 16.4 trở lên), hãy thêm ứng dụng vào Màn hình chính rồi mở từ biểu tượng để bật.",
-  unsupported: "Trình duyệt này không hỗ trợ Web Push. Bạn vẫn nhận thông báo qua email.",
+  unsupported:
+    "Trình duyệt này không hỗ trợ thông báo trên thiết bị. Bạn vẫn nhận thông báo qua email.",
 };
 
 interface Props {
@@ -76,10 +77,10 @@ export function PushDeviceCard({ publicKey, send, onEnabled }: Props) {
   const canToggle = state === "on" || state === "off";
   return (
     <section
-      aria-label="Web Push trên thiết bị này"
+      aria-label="Thông báo trên thiết bị này"
       className="min-w-0 rounded-xl border border-border bg-surface p-4 max-lg:order-first"
     >
-      <h2 className="font-semibold">Web Push trên thiết bị này</h2>
+      <h2 className="font-semibold">Thông báo trên thiết bị này</h2>
       <p aria-live="polite" className="mt-2 text-sm text-muted">
         {state === null ? "Đang kiểm tra thiết bị…" : STATE_TEXT[state]}
       </p>
@@ -90,7 +91,7 @@ export function PushDeviceCard({ publicKey, send, onEnabled }: Props) {
           loading={busy}
           onClick={() => void onToggle()}
         >
-          {state === "on" ? "Tắt Web Push" : "Bật Web Push"}
+          {state === "on" ? "Tắt thông báo" : "Bật thông báo"}
         </Button>
       )}
       <ActionError error={error} className="mt-3" />
@@ -108,7 +109,7 @@ function toMessage(cause: unknown): ActionErrorValue {
   // Lỗi của API có `hint` và câu tiếng Việt; lỗi của trình duyệt thì không, nên dùng câu chung.
   const isApiError = cause instanceof Error && cause.name === "NotificationRequestError";
   return {
-    message: isApiError ? cause.message : "Chưa cập nhật được Web Push trên thiết bị này.",
+    message: isApiError ? cause.message : "Chưa cập nhật được thông báo trên thiết bị này.",
     hint,
     errorCode:
       isApiError && "errorCode" in cause && typeof cause.errorCode === "string"

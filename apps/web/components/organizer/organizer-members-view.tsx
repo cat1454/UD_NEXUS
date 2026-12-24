@@ -207,7 +207,7 @@ export function OrganizerMembersView({
       });
       setInvitationNotice(
         inv.status === "PENDING"
-          ? `Đã gửi lại lời mời tới ${inv.email}. Liên kết cũ không dùng được nữa; lời mời mới có hiệu lực 7 ngày.`
+          ? `Đã gửi lại lời mời tới ${inv.email}. Đường dẫn cũ không dùng được nữa; lời mời mới có hiệu lực 7 ngày.`
           : `Đã mời lại ${inv.email}. Lời mời mới có hiệu lực 7 ngày.`,
       );
       await refresh();

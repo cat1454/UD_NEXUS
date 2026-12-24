@@ -452,7 +452,7 @@ export function createCreateOrganizerCompetitionHandler(
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ApiError("CONFLICT", {
-          hint: "Chọn slug khác hoặc kiểm tra cuộc thi đã được tạo.",
+          hint: "Đổi mục Đường dẫn ngắn, hoặc kiểm tra xem cuộc thi đã được tạo chưa.",
         });
       }
       throw error;
@@ -770,7 +770,7 @@ export function createUpdateOrganizerCompetitionHandler(
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ApiError("CONFLICT", {
-          hint: "Chọn slug khác hoặc kiểm tra cuộc thi đã được tạo.",
+          hint: "Đổi mục Đường dẫn ngắn, hoặc kiểm tra xem cuộc thi đã được tạo chưa.",
         });
       }
       throw error;

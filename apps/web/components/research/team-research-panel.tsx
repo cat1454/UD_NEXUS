@@ -101,7 +101,7 @@ function DraftForm({ team, onClose }: { readonly team: LinkedTeam; readonly onCl
       onConfirm={() => void create()}
       loading={pending}
       title="Phát triển thành đề tài"
-      description="Đề tài mới chỉ nhận tên và tóm tắt của đội. Bạn là chủ nhiệm và mời lại từng cộng sự. Bài nộp, điểm và nhận xét của đội vẫn chỉ người của đội xem được. Nếu đội đã có đề tài, đề tài đó sẽ được mở."
+      description="Đề tài mới lấy tên và tóm tắt của đội. Bạn là chủ nhiệm và cần mời lại cộng sự. Bài nộp, điểm và nhận xét không chuyển sang. Đội đã có đề tài thì đề tài đó được mở."
       confirmLabel="Tạo đề tài"
     >
       <div className="flex min-w-0 flex-col gap-3">

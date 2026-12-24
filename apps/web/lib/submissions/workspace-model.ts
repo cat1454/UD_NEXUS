@@ -293,7 +293,7 @@ export const FILE_SCAN_STATUS_LABELS: Record<SubmissionFileScanStatus, FileScanS
     },
     CLEAN: {
       label: "An toàn",
-      description: "Tệp đã vượt qua bước kiểm tra an toàn phía máy chủ và có thể tải xuống.",
+      description: "Tệp đã được kiểm tra an toàn và có thể tải xuống.",
       tone: "success",
       icon: "check",
     },
@@ -312,8 +312,7 @@ export function describeFileScanStatus(status: string): FileScanStatusPresentati
   }
   return {
     label: "Lỗi kiểm tra an toàn",
-    description:
-      "Không xác định được trạng thái quét an toàn từ máy chủ. Không thể tải xuống cho tới khi trạng thái được cập nhật lại.",
+    description: "Chưa biết kết quả quét an toàn. Chưa thể tải xuống cho tới khi có kết quả.",
     tone: "danger",
     icon: "alert",
   };

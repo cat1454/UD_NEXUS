@@ -102,7 +102,7 @@ describe("ErrorAlert với prop action", () => {
   it("hiển thị nút hành động chính cạnh nút Đồng bộ lại", () => {
     const markup = renderToStaticMarkup(
       <ErrorAlert
-        message="Cần đồng ý lưu lịch sử thảo luận (CHAT_HISTORY) trước khi gửi tin."
+        message="Bạn cần đồng ý lưu lịch sử thảo luận trước khi gửi tin."
         blocking={false}
         action={
           <Button variant="primary" size="sm">

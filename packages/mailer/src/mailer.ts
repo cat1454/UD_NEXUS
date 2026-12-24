@@ -110,12 +110,12 @@ export async function sendOrganizerMemberInvitation(
   mailer: Mailer,
   input: SendOrganizerMemberInvitationInput,
 ): Promise<void> {
-  const subject = "[UD_NEXUS] Lời mời tham gia Ban Tổ Chức";
+  const subject = "[UD_NEXUS] Lời mời tham gia Ban tổ chức";
   const text = [
     "Xin chào,",
     "",
-    `Bạn được mời tham gia Ban Tổ Chức của đơn vị ${input.unitName}.`,
-    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.",
+    `Bạn được mời tham gia Ban tổ chức của đơn vị ${input.unitName}.`,
+    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; đường dẫn có hiệu lực trong 7 ngày.",
     input.acceptUrl,
     "",
     "Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.",
@@ -123,8 +123,8 @@ export async function sendOrganizerMemberInvitation(
   const html = [
     '<div style="font-family:sans-serif;line-height:1.6;color:#111827">',
     "  <p>Xin chào,</p>",
-    `  <p>Bạn được mời tham gia Ban Tổ Chức của đơn vị <strong>${escapeHtml(input.unitName)}</strong>.</p>`,
-    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.</p>",
+    `  <p>Bạn được mời tham gia Ban tổ chức của đơn vị <strong>${escapeHtml(input.unitName)}</strong>.</p>`,
+    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; đường dẫn có hiệu lực trong 7 ngày.</p>",
     `  <p><a href="${escapeHtml(input.acceptUrl)}">Xem và chấp nhận lời mời</a></p>`,
     "  <p>Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.</p>",
     "</div>",
@@ -142,12 +142,12 @@ export async function sendJudgeInvitation(
   mailer: Mailer,
   input: SendJudgeInvitationInput,
 ): Promise<void> {
-  const subject = "[UD_NEXUS] Lời mời tham gia hội đồng chấm";
+  const subject = "[UD_NEXUS] Lời mời tham gia Hội đồng chấm";
   const text = [
     "Xin chào,",
     "",
     `Bạn được mời làm giám khảo cuộc thi ${input.competitionTitle}.`,
-    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.",
+    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; đường dẫn có hiệu lực trong 7 ngày.",
     input.acceptUrl,
     "",
     "Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.",
@@ -156,7 +156,7 @@ export async function sendJudgeInvitation(
     '<div style="font-family:sans-serif;line-height:1.6;color:#111827">',
     "  <p>Xin chào,</p>",
     `  <p>Bạn được mời làm giám khảo cuộc thi <strong>${escapeHtml(input.competitionTitle)}</strong>.</p>`,
-    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.</p>",
+    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; đường dẫn có hiệu lực trong 7 ngày.</p>",
     `  <p><a href="${escapeHtml(input.acceptUrl)}">Xem và chấp nhận lời mời</a></p>`,
     "  <p>Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.</p>",
     "</div>",
@@ -179,7 +179,7 @@ export async function sendMentorInvitation(
     "Xin chào,",
     "",
     `Bạn được mời làm cố vấn chuyên môn cuộc thi ${input.competitionTitle}.`,
-    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.",
+    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; đường dẫn có hiệu lực trong 7 ngày.",
     input.acceptUrl,
     "",
     "Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.",
@@ -188,7 +188,7 @@ export async function sendMentorInvitation(
     '<div style="font-family:sans-serif;line-height:1.6;color:#111827">',
     "  <p>Xin chào,</p>",
     `  <p>Bạn được mời làm cố vấn chuyên môn cuộc thi <strong>${escapeHtml(input.competitionTitle)}</strong>.</p>`,
-    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.</p>",
+    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; đường dẫn có hiệu lực trong 7 ngày.</p>",
     `  <p><a href="${escapeHtml(input.acceptUrl)}">Xem và chấp nhận lời mời</a></p>`,
     "  <p>Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.</p>",
     "</div>",
@@ -206,12 +206,12 @@ export async function sendCompetitionStaffInvitation(
   mailer: Mailer,
   input: SendCompetitionStaffInvitationInput,
 ): Promise<void> {
-  const subject = "[UD_NEXUS] Lời mời tham gia Ban Tổ Chức cuộc thi";
+  const subject = "[UD_NEXUS] Lời mời tham gia Ban tổ chức cuộc thi";
   const text = [
     "Xin chào,",
     "",
-    `Bạn được mời tham gia Ban Tổ Chức cuộc thi ${input.competitionTitle}.`,
-    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.",
+    `Bạn được mời tham gia Ban tổ chức cuộc thi ${input.competitionTitle}.`,
+    "Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; đường dẫn có hiệu lực trong 7 ngày.",
     input.acceptUrl,
     "",
     "Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.",
@@ -219,8 +219,8 @@ export async function sendCompetitionStaffInvitation(
   const html = [
     '<div style="font-family:sans-serif;line-height:1.6;color:#111827">',
     "  <p>Xin chào,</p>",
-    `  <p>Bạn được mời tham gia Ban Tổ Chức cuộc thi <strong>${escapeHtml(input.competitionTitle)}</strong>.</p>`,
-    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; liên kết có hiệu lực trong 7 ngày.</p>",
+    `  <p>Bạn được mời tham gia Ban tổ chức cuộc thi <strong>${escapeHtml(input.competitionTitle)}</strong>.</p>`,
+    "  <p>Đăng nhập bằng đúng địa chỉ email nhận thư để chấp nhận lời mời; đường dẫn có hiệu lực trong 7 ngày.</p>",
     `  <p><a href="${escapeHtml(input.acceptUrl)}">Xem và chấp nhận lời mời</a></p>`,
     "  <p>Nếu bạn không mong đợi lời mời này, hãy bỏ qua email.</p>",
     "</div>",
@@ -286,10 +286,10 @@ function sanitizeNotificationLinkUrl(raw: string | undefined): string | undefine
   try {
     parsed = new URL(raw);
   } catch {
-    throw new Error("Liên kết trong thư thông báo không hợp lệ.");
+    throw new Error("Đường dẫn trong thư thông báo không hợp lệ.");
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    throw new Error("Liên kết trong thư thông báo chỉ hỗ trợ giao thức http hoặc https.");
+    throw new Error("Đường dẫn trong thư thông báo chỉ hỗ trợ giao thức http hoặc https.");
   }
   return raw;
 }

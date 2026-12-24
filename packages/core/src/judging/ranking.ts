@@ -105,7 +105,7 @@ export function resolveRankedTies(
   const byGroup = new Map(decisions.map((decision) => [teamSetKey(decision.teamIds), decision]));
   const invalid = () =>
     new ApiError("VALIDATION_ERROR", {
-      hint: "QT9 chưa đặc tả cách tự phá hòa khi các tiêu chí vẫn bằng nhau. BTC cần gửi thứ tự đầy đủ và lý do cho từng nhóm còn hòa.",
+      hint: "Các đội vẫn bằng điểm sau khi so hết tiêu chí. Ban tổ chức cần xếp thứ tự đầy đủ và ghi lý do cho từng nhóm còn bằng điểm.",
     });
 
   if (decisions.length !== tiedGroups.length || byGroup.size !== decisions.length) throw invalid();

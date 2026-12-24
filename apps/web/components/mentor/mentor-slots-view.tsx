@@ -542,7 +542,7 @@ export function MentorSlotsView({
 
           <TextField
             id="slot-location"
-            label="Địa điểm / liên kết họp"
+            label="Địa điểm / đường dẫn họp"
             type="text"
             placeholder="Phòng B102 hoặc https://meet.google.com/..."
             value={location}
@@ -577,7 +577,7 @@ export function MentorSlotsView({
                 <tr>
                   <th className="px-4 py-3">Thời gian</th>
                   <th className="px-4 py-3">Vòng thi</th>
-                  <th className="px-4 py-3">Địa điểm / Liên kết</th>
+                  <th className="px-4 py-3">Địa điểm / Đường dẫn</th>
                   <th className="px-4 py-3">Trạng thái</th>
                   <th className="px-4 py-3 text-right">Thao tác</th>
                 </tr>
@@ -687,7 +687,7 @@ export function MentorSlotsView({
                         className="text-sm font-medium text-primary hover:underline"
                       >
                         {booking.feedback
-                          ? "Xem lại hồ sơ & biên bản góp ý"
+                          ? "Xem lại hồ sơ & ghi chú góp ý"
                           : "Xem bản nháp & ghi góp ý"}
                       </Link>
                     </div>
@@ -746,7 +746,7 @@ export function MentorSlotsView({
           />
           <TextField
             id="edit-location"
-            label="Địa điểm / liên kết họp"
+            label="Địa điểm / đường dẫn họp"
             type="text"
             value={editLocation}
             onChange={(e) => setEditLocation(e.target.value)}

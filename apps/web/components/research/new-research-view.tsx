@@ -45,8 +45,8 @@ export function NewResearchView() {
         </Link>
         <h1 className="text-2xl text-text">Tạo đề tài NCKH</h1>
         <p className="text-muted">
-          Bạn là chủ nhiệm. Sau khi tạo, bạn điền thuyết minh, chọn GVHD, đơn vị chủ trì và mời cộng
-          sự.
+          Bạn là chủ nhiệm. Sau khi tạo, bạn điền thuyết minh (bản mô tả đề tài), chọn giảng viên
+          hướng dẫn, đơn vị chủ trì và mời cộng sự.
         </p>
       </header>
       <form

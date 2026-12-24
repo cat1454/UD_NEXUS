@@ -552,7 +552,7 @@ test.describe.serial("T-108 moderation and appeals", () => {
       await route.fulfill({ status: 201, json: { appealId: "appeal-1", status: "PENDING" } });
     });
     await page.goto("/login");
-    await page.getByRole("main").getByRole("link", { name: "Chế tài và khiếu nại" }).click();
+    await page.getByRole("main").getByRole("link", { name: "Xử lý vi phạm và khiếu nại" }).click();
     await expect(page).toHaveURL(/\/me\/appeals$/);
     const main = page.getByRole("main");
     await expect(main).toContainText("Tài khoản đang bị đình chỉ");
@@ -659,10 +659,10 @@ test.describe.serial("T-108 moderation and appeals", () => {
       const menu = page
         .getByRole("button", { name: "Tài khoản" })
         .locator("..")
-        .getByRole("link", { name: "Chế tài và khiếu nại" });
+        .getByRole("link", { name: "Xử lý vi phạm và khiếu nại" });
       await expect(menu).toBeVisible();
       await expect(menu).toHaveAttribute("href", "/design-system/shell?path=%2Fme%2Fappeals");
-      await expect(menu).toHaveAccessibleName("Chế tài và khiếu nại");
+      await expect(menu).toHaveAccessibleName("Xử lý vi phạm và khiếu nại");
     }
   });
 });

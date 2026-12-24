@@ -373,7 +373,7 @@ export function JudgeConflictsWorkspace({
         description={
           confirm === "empty"
             ? "Bạn xác nhận không có xung đột lợi ích nào trong cuộc thi này và sẵn sàng nhận phân công chấm điểm."
-            : "Theo QT9, các phân công trùng đội sẽ bị gỡ tự động và thông báo BTC; khai báo theo khoa / đơn vị sẽ được chuyển BTC rà soát."
+            : "Bài của đội bạn khai báo sẽ được gỡ khỏi danh sách chấm và Ban tổ chức nhận thông báo. Nếu khai theo khoa hoặc đơn vị, Ban tổ chức sẽ rà soát lại."
         }
         confirmLabel={confirm === "empty" ? "Đồng ý xác nhận" : "Đồng ý lưu khai báo"}
         loading={saving}

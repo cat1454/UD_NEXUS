@@ -297,7 +297,7 @@ test("T-119 BTC tạo cuộc thi, phân công, chấm, công bố rồi xuất E
       ...CRITERIA_NAMES,
       "Điểm trung bình",
       "Hạng tạm",
-      "Cần BTC xử lý hòa",
+      "Cần Ban tổ chức xếp thứ tự",
     ]);
     expect(cells(2)).toEqual([winner, expect.any(String), "Có", 8.5, 8.5, 8.5, 8.5, 1, "Không"]);
     expect(cells(3)).toEqual([runnerUp, expect.any(String), "Có", 6.5, 6.5, 6.5, 6.5, 2, "Không"]);
@@ -312,17 +312,17 @@ test("T-119 BTC tạo cuộc thi, phân công, chấm, công bố rồi xuất E
       await main.getByLabel(`Kết quả của ${runnerUp}`).selectOption("ELIMINATED");
       for (const team of [winner, runnerUp]) {
         await main
-          .getByLabel(`Nhận xét Hội đồng cho ${team} (chỉ đội này thấy)`)
+          .getByLabel(`Nhận xét của Hội đồng chấm cho ${team} (chỉ đội này thấy)`)
           .fill("Hội đồng ghi nhận nỗ lực của đội.");
       }
       await andReload(btc, () => main.getByRole("button", { name: "Lưu Dự thảo" }).click());
 
       const council = councilPanel(btc);
-      await council.getByLabel("Trưởng BGK").selectOption(judges[0]!.id);
+      await council.getByLabel("Trưởng Ban giám khảo").selectOption(judges[0]!.id);
       await andReload(btc, () =>
-        council.getByRole("button", { name: "Chỉ định Trưởng BGK" }).click(),
+        council.getByRole("button", { name: "Chỉ định Trưởng Ban giám khảo" }).click(),
       );
-      await andReload(btc, () => council.getByRole("button", { name: "Trình duyệt" }).click());
+      await andReload(btc, () => council.getByRole("button", { name: "Gửi duyệt" }).click());
       const chair = judgePages[0]!;
       await chair.goto(`/judge/rounds/${round.id}/council`);
       await chair.getByRole("button", { name: "Xác nhận kết quả" }).click();

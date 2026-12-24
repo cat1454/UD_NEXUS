@@ -49,7 +49,7 @@ test("khách mở /teams/join không có token thấy hướng dẫn đăng nh�
   page,
 }, info) => {
   await page.goto("/teams/join");
-  await expect(page.getByRole("heading", { name: "Đăng nhập để gia nhập đội thi" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Đăng nhập để vào đội thi" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await expectNoWcagViolations(page, info);
 });

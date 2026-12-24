@@ -88,7 +88,7 @@ describe("UnitRegistrationView", () => {
     expect(render({ id: "p", name: "Đoàn trường Bách khoa" })).toContain(
       "Đang chờ Đoàn trường Bách khoa duyệt.",
     );
-    expect(render(null)).toContain("Đang chờ Quản trị Đại học Đà Nẵng duyệt.");
+    expect(render(null)).toContain("Đang chờ Quản trị viên Đại học Đà Nẵng duyệt.");
   });
 
   it("nút gửi là CTA đen duy nhất, khóa kèm lý do khi còn ô bắt buộc trống", () => {

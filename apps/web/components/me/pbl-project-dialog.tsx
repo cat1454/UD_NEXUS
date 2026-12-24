@@ -155,7 +155,7 @@ function PblProjectForm({
 
     const trimmedLink = linkUrl.trim();
     if (trimmedLink !== "" && !isValidHttpUrl(trimmedLink)) {
-      setLinkError("Liên kết phải bắt đầu bằng http:// hoặc https://.");
+      setLinkError("Đường dẫn phải bắt đầu bằng http:// hoặc https://.");
       valid = false;
     } else {
       setLinkError(undefined);
@@ -305,13 +305,13 @@ function PblProjectForm({
       </div>
 
       <TextField
-        label="Liên kết sản phẩm / mã nguồn"
+        label="Đường dẫn sản phẩm / mã nguồn"
         type="url"
         maxLength={2000}
         value={linkUrl}
         onChange={(event) => setLinkUrl(event.target.value)}
         error={linkError}
-        hint="Chỉ nhận liên kết bắt đầu bằng http:// hoặc https://."
+        hint="Chỉ nhận đường dẫn bắt đầu bằng http:// hoặc https://."
         placeholder="https://github.com/..."
       />
 

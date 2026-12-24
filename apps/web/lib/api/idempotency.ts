@@ -95,13 +95,13 @@ export async function runIdempotent(
       if (stored !== null) {
         if (stored.fingerprint !== fingerprint) {
           throw new ApiError("CONFLICT", {
-            message: "Idempotency-Key này đã dùng cho một yêu cầu khác.",
-            hint: "Dùng khóa mới cho yêu cầu có nội dung khác.",
+            message: "Yêu cầu này đã được gửi với nội dung khác.",
+            hint: "Tải lại trang rồi thực hiện lại.",
           });
         }
         if (stored.state === "DONE") return replay(stored);
         throw new ApiError("CONFLICT", {
-          message: "Yêu cầu cùng Idempotency-Key đang được xử lý.",
+          message: "Yêu cầu này đang được xử lý.",
           hint: "Đợi vài giây rồi tải lại trạng thái.",
         });
       }

@@ -450,8 +450,8 @@ export function TeamWorkspaceView({
               {bannerNotice === "created"
                 ? "Đội thi đã được tạo thành công. Hãy sao chép mã mời hoặc đường dẫn mời ở mục Mã mời vào đội để gửi cho đồng đội."
                 : requiresInterSchool
-                  ? "Bạn đã gia nhập đội thi thành công. Điều kiện quy mô và liên trường đã được cập nhật."
-                  : "Bạn đã gia nhập đội thi thành công. Quy mô đội đã được cập nhật."}
+                  ? "Bạn đã vào đội. Điều kiện quy mô và liên trường đã được cập nhật."
+                  : "Bạn đã vào đội. Quy mô đội đã được cập nhật."}
             </p>
           </div>
           <button
@@ -748,10 +748,8 @@ export function TeamWorkspaceView({
 
                 {!inviteExpired && !canCopyLink && invite.hasInviteLink && (
                   <p className="text-sm text-muted">
-                    Vì lý do bảo mật, đường dẫn mời chỉ hiển thị một lần ngay sau khi tạo hoặc tạo
-                    lại mã. Bạn luôn có thể gửi mã{" "}
-                    <strong className="font-mono text-text">{invite.code}</strong> ở trên cho đồng
-                    đội.
+                    Đường dẫn mời chỉ hiện một lần, ngay sau khi tạo mã. Bạn vẫn gửi được mã{" "}
+                    <strong className="font-mono text-text">{invite.code}</strong> cho đồng đội.
                   </p>
                 )}
               </div>
@@ -863,7 +861,7 @@ export function TeamWorkspaceView({
         title="Tạo mã mời mới?"
         description={
           invite !== null
-            ? `Mã ${invite.code} và đường dẫn mời cũ sẽ ngừng dùng được ngay lập tức. Ai chưa gia nhập đội sẽ cần mã hoặc đường dẫn mới.`
+            ? `Mã ${invite.code} và đường dẫn mời cũ sẽ ngừng dùng được ngay lập tức. Ai chưa vào đội sẽ cần mã hoặc đường dẫn mới.`
             : "Mã mời và đường dẫn mời cũ sẽ ngừng dùng được ngay lập tức."
         }
         confirmLabel="Tạo mã mới"

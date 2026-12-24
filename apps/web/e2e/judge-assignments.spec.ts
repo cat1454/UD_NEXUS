@@ -270,7 +270,7 @@ test("SC-32 lọc cuộc thi/vòng/trạng thái, cảnh báo QT8, trống và m
     await expect(listRegion.getByText("Đội Kinh Tế Xanh")).toBeVisible();
     await expect(listRegion.getByText("Đội Sư Phạm Số")).toBeVisible();
     await expect(listRegion.getByText("Đội Ngoại Ngữ Xanh")).toBeVisible();
-    await expect(listRegion.getByText("Cần kiểm tra liên kết")).toBeVisible();
+    await expect(listRegion.getByText("Cần kiểm tra đường dẫn")).toBeVisible();
 
     await expectNoWcagViolations(page, info);
 

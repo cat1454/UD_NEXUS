@@ -112,7 +112,7 @@ test("T-164: chủ nhiệm, GVHD và đơn vị chủ trì đi hết vòng đờ
 
     await expect(main(lead).getByRole("heading", { level: 1, name: title })).toBeVisible();
     const projectId = new URL(lead.url()).pathname.split("/").at(-1)!;
-    await expect(button(lead, "Gửi cho GVHD")).toBeDisabled();
+    await expect(button(lead, "Gửi cho giảng viên hướng dẫn")).toBeDisabled();
     await main(lead).getByRole("searchbox", { name: "Tìm sinh viên để mời" }).fill(runId);
     await button(lead, `Mời ${users.member.fullName}`).click();
     await expect(main(lead).getByText(`Đã mời ${users.member.fullName}.`)).toBeVisible();
@@ -142,9 +142,9 @@ test("T-164: chủ nhiệm, GVHD và đơn vị chủ trì đi hết vòng đờ
     await button(lead, `Chọn ${unit.name}`).click();
     await expectAccessible(lead, info);
     await attach(lead, "soan-thuyet-minh.png");
-    await button(lead, "Gửi cho GVHD").click();
+    await button(lead, "Gửi cho giảng viên hướng dẫn").click();
     await dialogButton(lead, "Gửi thuyết minh").click();
-    await expect(main(lead).getByText("Chờ GVHD xác nhận")).toBeVisible();
+    await expect(main(lead).getByText("Chờ giảng viên xác nhận")).toBeVisible();
 
     const officer = await open("officer");
     expect((await officer.goto(`/research/${projectId}`))?.status()).toBe(404);
@@ -159,13 +159,13 @@ test("T-164: chủ nhiệm, GVHD và đơn vị chủ trì đi hết vòng đờ
     await expect(main(advisor).getByText("Đã trả đề tài về bản nháp kèm lý do.")).toBeVisible();
 
     await lead.reload();
-    await expect(main(lead).getByRole("region", { name: "GVHD đã trả về bản nháp" })).toContainText(
-      RETURN_REASON,
-    );
+    await expect(
+      main(lead).getByRole("region", { name: "Giảng viên hướng dẫn đã trả về bản nháp" }),
+    ).toContainText(RETURN_REASON);
     await main(lead)
       .getByRole("textbox", { name: "Phương pháp" })
       .fill("Hiệu chuẩn hồi quy, sai số dưới 5%");
-    await button(lead, "Gửi cho GVHD").click();
+    await button(lead, "Gửi cho giảng viên hướng dẫn").click();
     await dialogButton(lead, "Gửi thuyết minh").click();
     await expect(main(lead).getByText("Đang chờ xét duyệt")).toBeVisible();
 

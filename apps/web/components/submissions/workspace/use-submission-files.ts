@@ -145,13 +145,13 @@ export function useSubmissionFiles(
         if (!refreshed) {
           setFileRefreshError({
             message: `Tệp "${file.name}" đã được tải lên nhưng chưa làm mới được danh sách.`,
-            hint: "Bấm Thử lại để đồng bộ danh sách tệp mới nhất từ máy chủ.",
+            hint: "Bấm Thử lại để tải danh sách tệp mới nhất.",
           });
         }
         setFileUploadSuccessMessage(
           refreshed
-            ? `Đã tải tệp "${file.name}" lên máy chủ. Tệp đang chờ kiểm tra an toàn trước khi cho phép tải xuống hoặc nộp bài.`
-            : `Đã tải tệp "${file.name}" lên máy chủ, nhưng chưa làm mới được danh sách. Bấm Thử lại hoặc "Cập nhật trạng thái tệp" để xem tệp mới.`,
+            ? `Đã tải tệp "${file.name}" lên. Tệp đang chờ kiểm tra an toàn trước khi cho phép tải xuống hoặc nộp bài.`
+            : `Đã tải tệp "${file.name}" lên, nhưng chưa làm mới được danh sách. Bấm Thử lại hoặc "Cập nhật trạng thái tệp" để xem tệp mới.`,
         );
       } catch (error) {
         if (!mountedRef.current) return;
@@ -274,11 +274,11 @@ export function useSubmissionFiles(
 
         if (!refreshed) {
           setFileRefreshError({
-            message: `Tệp "${file.originalName}" đã được xóa trên máy chủ nhưng chưa đồng bộ lại được danh sách.`,
-            hint: "Danh sách hiện tại đã gỡ tệp vừa xóa. Bấm Thử lại để đồng bộ đầy đủ với máy chủ.",
+            message: `Tệp "${file.originalName}" đã được xóa nhưng chưa tải lại được danh sách.`,
+            hint: "Bấm Thử lại để tải danh sách mới nhất.",
           });
           setFileActionSuccessMessage(
-            `Đã xóa tệp "${file.originalName}" khỏi hồ sơ, đang chờ đồng bộ lại danh sách từ máy chủ.`,
+            `Đã xóa tệp "${file.originalName}" khỏi hồ sơ, đang tải lại danh sách.`,
           );
           return true;
         }

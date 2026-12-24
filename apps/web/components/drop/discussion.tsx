@@ -632,7 +632,7 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
                       ? undefined
                       : "Đang kết nối. Bạn cứ soạn trước, gửi được ngay khi có mạng."
                   }
-                  hint="Enter để gửi, Shift+Enter xuống dòng. Không gửi số điện thoại, email hay liên kết cá nhân."
+                  hint="Enter để gửi, Shift+Enter xuống dòng. Không gửi số điện thoại, email hay đường dẫn cá nhân."
                 />
               )}
             </section>

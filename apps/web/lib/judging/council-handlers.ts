@@ -189,7 +189,7 @@ export function createCouncilWriter(deps: Deps): ApiHandler<typeof changeCouncil
           r.chairId === r.draftAuthorId ||
           !(await eligible(r.chairId))
         )
-          throw conflict("Cần Trưởng BGK hợp lệ và dự thảo độc lập.");
+          throw conflict("Cần Trưởng Ban giám khảo hợp lệ và dự thảo độc lập.");
         if (action === "RETURN") {
           data.councilState = "RETURNED";
           data.returnReason = body.reason;
@@ -223,13 +223,14 @@ export function createCouncilWriter(deps: Deps): ApiHandler<typeof changeCouncil
                 type: "COUNCIL_SUBMIT",
                 eventGroup: "ROLE_EVENTS",
                 recipientIds: [r.chairId],
-                title: "Dự thảo chờ Trưởng BGK xét duyệt",
+                title: "Dự thảo chờ Trưởng Ban giám khảo duyệt",
                 body: r.name,
                 linkPath: "/judge/rounds/" + id + "/council",
               }),
             );
           } else {
-            if (digest !== r.approvedDigest) throw conflict("Nội dung đã đổi. BTC cần trình lại.");
+            if (digest !== r.approvedDigest)
+              throw conflict("Nội dung đã đổi. Ban tổ chức cần gửi duyệt lại.");
             data.councilState = "APPROVED";
             data.approvedAt = now;
             data.approvedDigest = digest;

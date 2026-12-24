@@ -23,7 +23,7 @@ export const STATUS_DEFINITIONS = {
   LINK_FIX_REQUIRED: { tone: "warning", label: "Cần sửa đường dẫn" },
   PENDING: { tone: "warning", label: "Đang chờ" },
   NEEDS_INFO: { tone: "warning", label: "Cần bổ sung" },
-  AWAITING_ADVISOR: { tone: "warning", label: "Chờ GVHD xác nhận" },
+  AWAITING_ADVISOR: { tone: "warning", label: "Chờ giảng viên xác nhận" },
   AWAITING_UNIT: { tone: "warning", label: "Chờ đơn vị duyệt" },
   AWAITING_ACCEPTANCE: { tone: "warning", label: "Chờ nghiệm thu" },
   STAGED: { tone: "warning", label: "Chờ công bố" },

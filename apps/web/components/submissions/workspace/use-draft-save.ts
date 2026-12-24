@@ -205,7 +205,7 @@ export function useDraftSave(
       if (Object.keys(serialized.linkErrors).length > 0) {
         setSaveUiState({
           phase: "error",
-          message: "Có đường dẫn chưa đúng định dạng https:// nên chưa thể lưu lên máy chủ.",
+          message: "Có đường dẫn chưa đúng định dạng https:// nên chưa thể lưu.",
           hint: "Sửa lại các ô đường dẫn được đánh dấu lỗi rồi lưu lại.",
         });
         return false;

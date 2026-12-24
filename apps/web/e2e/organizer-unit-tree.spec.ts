@@ -96,7 +96,7 @@ test("CLB chọn Đoàn trường khi đăng ký rồi Chủ trì Đoàn trườ
     await club.page.getByLabel(/^Tên đơn vị/).fill(clubName);
     await club.page.getByLabel(/^Người phụ trách/).fill("Nguyễn Văn An");
     await club.page.getByLabel(/^Email liên hệ/).fill("clb@example.edu.vn");
-    await club.page.getByLabel(/^Liên kết minh chứng/).fill("https://example.edu.vn/minh-chung");
+    await club.page.getByLabel(/^Đường dẫn minh chứng/).fill("https://example.edu.vn/minh-chung");
     await expectAccessible(club.page, info);
     await club.page.getByRole("button", { name: "Gửi đăng ký đơn vị" }).click();
     await expect(club.page.getByText(`Đang chờ ${unionName} duyệt.`)).toBeVisible();

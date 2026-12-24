@@ -94,7 +94,7 @@ export function AutosaveStatusPill({
           className="inline-flex items-center gap-1.5 text-sm text-warning"
         >
           <Icon name="alert" className="size-4 text-warning-strong" />
-          <span>Mất kết nối — đang giữ bản nháp cục bộ</span>
+          <span>Mất kết nối — bản nháp còn trên trình duyệt này</span>
         </span>
       );
     case "conflict":
@@ -106,7 +106,7 @@ export function AutosaveStatusPill({
           className="inline-flex items-center gap-1.5 text-sm font-medium text-warning"
         >
           <Icon name="alert" className="size-4 text-warning-strong" />
-          <span>Xung đột phiên bản (#{state.currentVersion})</span>
+          <span>Có bản mới hơn (#{state.currentVersion})</span>
         </span>
       );
     case "version_limit_reached":
@@ -118,7 +118,7 @@ export function AutosaveStatusPill({
           className="inline-flex items-center gap-1.5 text-sm font-medium text-warning"
         >
           <Icon name="alert" className="size-4 text-warning-strong" />
-          <span>Đã đạt giới hạn phiên bản — giữ bản cục bộ</span>
+          <span>Đạt giới hạn phiên bản — bản nháp còn trên trình duyệt này</span>
         </span>
       );
     case "payload_too_large":
@@ -131,7 +131,7 @@ export function AutosaveStatusPill({
           className="inline-flex items-center gap-1.5 text-sm text-danger"
         >
           <Icon name="alert" className="size-4" />
-          <span>Chưa thể lưu — bản nháp cục bộ vẫn an toàn</span>
+          <span>Chưa lưu được — bản nháp còn trên trình duyệt này</span>
         </span>
       );
   }

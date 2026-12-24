@@ -158,8 +158,8 @@ export function Registration({
             Phiên ghép đội
           </h1>
           <p className="text-sm text-muted sm:text-base">
-            Gặp sinh viên trường khác trong 8 phút, không ai biết tên ai cho tới khi cả hai muốn.
-            Viết sẵn nhận định trước giờ mở phiên, rồi quay lại trong 2 phút đầu để xác nhận.
+            Trò chuyện ẩn danh 8 phút với sinh viên trường khác. Viết sẵn nhận định về đề bài trước
+            giờ mở phiên, rồi quay lại trong 2 phút đầu để xác nhận.
           </p>
         </div>
         <nav aria-label="Kết nối của tôi" className="flex flex-wrap gap-2 text-sm">

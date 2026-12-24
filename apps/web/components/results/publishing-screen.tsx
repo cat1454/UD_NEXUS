@@ -516,7 +516,7 @@ function PublishingBoard({
   const teamCount = countTeams(data);
   const publishBlockedReason =
     council && !council.valid
-      ? "Cần Trưởng BGK xác nhận dự thảo hiện tại."
+      ? "Cần Trưởng Ban giám khảo xác nhận dự thảo hiện tại."
       : isLocked
         ? null
         : savedBody === null
@@ -591,8 +591,8 @@ function PublishingBoard({
       )}
       {isStale && !isLocked && (
         <p className="mt-2 font-medium text-warning-strong" role="status">
-          Điểm của vòng chưa chốt: bảng điểm đã mở khóa hoặc đã thay đổi sau lần lưu Dự thảo gần
-          nhất. Khóa lại các bảng điểm, kiểm tra thứ hạng rồi lưu lại Dự thảo.
+          Có bảng điểm vừa mở khóa hoặc vừa sửa. Hãy khóa lại, kiểm tra thứ hạng, rồi lưu lại Dự
+          thảo.
         </p>
       )}
 
@@ -610,8 +610,8 @@ function PublishingBoard({
           </a>
         </div>
         <p className="mt-1 text-muted">
-          Điểm trung bình các bảng điểm đã khóa, thứ tự phá hòa theo ưu tiên tiêu chí do hệ thống
-          tính.
+          Hệ thống tính điểm trung bình các bảng điểm đã khóa. Khi bằng điểm, tiêu chí ưu tiên hơn
+          được so trước.
         </p>
         <div className="mt-3">
           {council && !isLocked && !frozen && (
@@ -717,7 +717,7 @@ function PublishingBoard({
 
       <section aria-labelledby="preview-heading" className="mt-8">
         <h2 id="preview-heading" className="text-xl">
-          Xem trước hai lớp
+          Xem trước kết quả
         </h2>
         <p className="mt-1 text-muted">
           Xem trước phản ánh Dự thảo đã lưu gần nhất, không phải các thay đổi chưa lưu.
@@ -730,7 +730,7 @@ function PublishingBoard({
             disabledReason={savedBody === null ? "Lưu Dự thảo để xem trước." : undefined}
             onClick={() => void loadPreview()}
           >
-            Xem trước Lớp 1 và Lớp 2
+            Xem trước bảng công khai và thông báo
           </Button>
         </div>
         {preview.kind === "ready" && <PreviewPanels preview={preview.data} />}
@@ -749,7 +749,8 @@ function PublishingBoard({
 
       {!isLocked && !canPublish && (
         <p className="mt-8 text-muted">
-          Bạn là Cộng tác viên. Chỉ Chủ trì được công bố hoặc hẹn giờ công bố kết quả.
+          Bạn là Cộng tác viên. Chỉ Chủ trì cuộc thi hoặc Chủ trì đơn vị được công bố hoặc hẹn giờ
+          công bố kết quả.
         </p>
       )}
 
@@ -859,7 +860,7 @@ function PublishingBoard({
         onClose={() => setIsDialogOpen(false)}
         onConfirm={() => void publish()}
         title="Công bố kết quả?"
-        description={`Bảng công khai (Lớp 1), thông báo riêng cho ${teamCount} đội (Lớp 2), huy hiệu hồ sơ và nhật ký được thực hiện cùng lúc${confirmWhen}. Thao tác này không thể hoàn tác.`}
+        description={`Bảng công khai, thông báo riêng cho ${teamCount} đội và huy hiệu hồ sơ được công bố cùng lúc${confirmWhen}. Thao tác này không thể hoàn tác.`}
         confirmLabel={
           mode === "now" ? `Công bố cho ${teamCount} đội` : `Hẹn giờ công bố cho ${teamCount} đội`
         }

@@ -7,7 +7,7 @@ export const DROP_CHOICE_VALUES: readonly DropChoiceValue[] = ["REVEAL", "SAVE_C
 export function revealLabel(side: string): string {
   if (side === "TEAM") return "Mời vào đội";
   if (side === "CANDIDATE") return "Vào đội";
-  return "Lộ diện và lập đội";
+  return "Xem danh tính và lập đội";
 }
 
 export function choiceOptionDescription(choice: DropChoiceValue, side: string): string {
@@ -31,7 +31,7 @@ export function choiceOptionDescription(choice: DropChoiceValue, side: string): 
  * của hai người quyết định theo thứ tự Kết thúc < Lưu kết nối < Lộ diện; chưa chọn tính là Kết thúc.
  */
 export const DROP_CHOICE_RULE =
-  "Không ai thấy bạn chọn gì. Nếu hai bạn chọn khác nhau, cả hai nhận lựa chọn ít ràng buộc hơn.";
+  "Không ai thấy bạn chọn gì. Hai bạn chọn khác nhau thì lấy mức nhẹ hơn, theo thứ tự: Kết thúc, Lưu kết nối, Lập đội.";
 
 export function choiceLabel(choice: DropChoiceValue, side: string): string {
   if (choice === "REVEAL") return revealLabel(side);
@@ -49,7 +49,7 @@ export const OUTCOME_TITLES: Record<DropRoomOutcomePayload["outcome"], string> =
 export function outcomeSummary(outcome: DropRoomOutcomePayload["outcome"]): string {
   switch (outcome) {
     case "TEAM_FORMED":
-      return "Hai bạn đều đồng ý lộ diện và lập đội. Chỉ họ tên và trường được chia sẻ; email và MSSV luôn được bảo vệ.";
+      return "Hai bạn đều đồng ý xem danh tính và lập đội. Chỉ họ tên và trường được chia sẻ; email và MSSV luôn được bảo vệ.";
     case "CANDIDATE_JOINED":
       return "Hai bên đã đồng ý ghép đội. Thành viên mới đã được thêm vào Không gian đội.";
     case "CONNECTION_SAVED":

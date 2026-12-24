@@ -126,7 +126,7 @@ const workspaces: Record<
       { href: "/admin/email-domains", label: "Tên miền email", short: "Tên miền", icon: "grid" },
       { href: "/admin/moderation", label: "Kiểm duyệt", short: "Báo cáo", icon: "chat" },
       { href: "/admin/roles", label: "Quyền hệ thống", short: "Quyền", icon: "profile" },
-      { href: "/admin/audit-logs", label: "Nhật ký kiểm toán", short: "Nhật ký", icon: "feed" },
+      { href: "/admin/audit-logs", label: "Nhật ký hệ thống", short: "Nhật ký", icon: "feed" },
       { href: "/admin/stats", label: "Thống kê", icon: "chart" },
     ],
   },

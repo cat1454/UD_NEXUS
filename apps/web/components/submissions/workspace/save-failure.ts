@@ -37,7 +37,7 @@ export function resolveSaveFailure(
       uiState: {
         phase: "error",
         message: "Không thể lưu bản nháp lúc này.",
-        hint: "Bản nháp đã được giữ cục bộ trên trình duyệt. Thử lại sau ít giây.",
+        hint: "Bản nháp vẫn còn trên trình duyệt này. Thử lại sau ít giây.",
       },
     };
   }
@@ -51,7 +51,7 @@ export function resolveSaveFailure(
       uiState: {
         phase: "error",
         message,
-        hint: "Đăng nhập lại để đồng bộ; nội dung của bạn vẫn được giữ cục bộ trên trình duyệt.",
+        hint: "Đăng nhập lại để lưu tiếp. Nội dung của bạn vẫn còn trên trình duyệt này.",
       },
     };
   }
@@ -90,7 +90,7 @@ export function resolveSaveFailure(
     const notice =
       lock === null
         ? null
-        : `Không thể lưu vì trường "${getFieldDisplayLabel(lock.fieldKey)}" đang được ${lock.lockedBy} chỉnh sửa. Chờ khóa hết hạn (tối đa 60 giây) rồi thử lại.`;
+        : `Không thể lưu vì mục "${getFieldDisplayLabel(lock.fieldKey)}" đang được ${lock.lockedBy} sửa. Chờ tối đa 60 giây rồi thử lại.`;
     return { kind: "field_locked", lock, notice, uiState };
   }
   if (errorCode === "DEADLINE_PASSED") return { kind: "deadline_passed", uiState };

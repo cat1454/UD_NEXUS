@@ -14,16 +14,15 @@ export function describeBlockedRestore(phase: SaveUiState["phase"]): RestoreFeed
   if (phase === "conflict") {
     return {
       tone: "warning",
-      message:
-        "Chưa thể khôi phục phiên bản vì bạn có chỉnh sửa mới hơn bản khôi phục trên máy chủ.",
-      hint: "Bản khôi phục trên máy chủ chỉ lưu nội dung trước khi phát sinh xung đột. Nội dung bạn vừa sửa vẫn được giữ nguyên trên trình duyệt (kể cả khi tải lại trang).",
+      message: "Chưa thể khôi phục phiên bản vì bạn vừa sửa thêm nội dung.",
+      hint: "Phần vừa sửa chưa có trong bản khôi phục, nhưng vẫn còn trên trình duyệt này, kể cả khi tải lại trang.",
     };
   }
   if (phase === "version_limit_reached") {
     return {
       tone: "warning",
-      message: "Chưa thể khôi phục phiên bản khi thay đổi hiện tại chưa lưu được lên máy chủ.",
-      hint: "Hồ sơ đã đạt giới hạn phiên bản nên không thể lưu mốc dự phòng trước khi khôi phục. Nội dung bạn vừa sửa vẫn được giữ nguyên trên trình duyệt (kể cả khi tải lại trang).",
+      message: "Chưa thể khôi phục phiên bản khi thay đổi hiện tại chưa được lưu.",
+      hint: "Hồ sơ đã đạt giới hạn số phiên bản. Nội dung bạn vừa sửa vẫn còn trên trình duyệt này, kể cả khi tải lại trang.",
     };
   }
   return {

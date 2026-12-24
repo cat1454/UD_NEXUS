@@ -53,7 +53,10 @@ const GROUPS: Record<string, string> = {
   RESULTS: "Công bố kết quả",
   ROLE_EVENTS: "Sự kiện theo vai trò",
 };
-const CHANNEL_LABELS: Record<ToggleChannel, string> = { EMAIL: "Email", WEB_PUSH: "Web Push" };
+const CHANNEL_LABELS: Record<ToggleChannel, string> = {
+  EMAIL: "Email",
+  WEB_PUSH: "Thông báo trên thiết bị",
+};
 const GROUP_DESCRIPTIONS: Record<string, string> = {
   DROP_REMINDER: "Nhắc về phiên ghép đội sắp diễn ra.",
   REVEAL_ACCEPTED: "Báo khi yêu cầu kết nối được chấp thuận.",
@@ -327,7 +330,7 @@ export function NotificationsView({
     if (!response.ok) {
       const apiError = parseApiError(
         await parseJson(response),
-        "Không thể cập nhật Web Push.",
+        "Không thể cập nhật thông báo trên thiết bị.",
         response.status,
       );
       if (apiError.errorCode === "ACCOUNT_SUSPENDED") setApiSuspended(true);
@@ -430,8 +433,8 @@ export function NotificationsView({
         <section role="status" className="rounded-xl border border-danger bg-surface p-6">
           <h1 className="text-xl font-bold">Tài khoản đang bị khóa</h1>
           <p className="mt-2 text-muted">
-            Tính năng xem và cài đặt thông báo tạm thời bị vô hiệu hóa. Nếu cho rằng quyết định này
-            chưa đúng, vui lòng gửi khiếu nại để được xem xét.
+            Bạn tạm thời không xem và cài đặt thông báo được. Nếu thấy quyết định này chưa đúng, hãy
+            gửi khiếu nại.
           </p>
         </section>
       </div>
@@ -747,13 +750,13 @@ export function NotificationsView({
                 <p className="mt-2 text-sm text-muted">
                   Trong ứng dụng luôn bật. Email có thể bật hoặc tắt theo nhu cầu.{" "}
                   {pushPublicKey
-                    ? "Khi đã nhận qua Web Push, bạn không nhận thêm email cho cùng thông báo; email được dùng khi không gửi được Web Push."
-                    : "Hệ thống chưa bật Web Push."}
+                    ? "Đã nhận trên thiết bị thì bạn không nhận thêm email. Email chỉ dùng khi không gửi được tới thiết bị."
+                    : "Hệ thống chưa bật thông báo trên thiết bị."}
                 </p>
-                <h2 className="mt-4 font-semibold">Cài Web Push trên iOS</h2>
+                <h2 className="mt-4 font-semibold">Nhận thông báo trên iPhone, iPad</h2>
                 <p className="mt-2 text-sm text-muted">
                   Mở trang này bằng Safari, chạm nút Chia sẻ rồi chọn “Thêm vào Màn hình chính” để
-                  sẵn sàng nhận Web Push trên iOS.
+                  nhận thông báo.
                 </p>
                 <h2 className="mt-4 font-semibold">Cài ứng dụng trên Android</h2>
                 <p className="mt-2 text-sm text-muted">

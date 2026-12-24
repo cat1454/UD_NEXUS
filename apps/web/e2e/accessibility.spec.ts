@@ -111,7 +111,7 @@ test.describe("T-128 WCAG 2.2 AA — các luồng công khai", () => {
 
     await auditRoute(page, testInfo, "/login", { heading: /Đăng nhập/i });
     await auditRoute(page, testInfo, "/privacy", { heading: "Chính sách dữ liệu cá nhân" });
-    await auditRoute(page, testInfo, "/teams/join", { heading: "Đăng nhập để gia nhập đội thi" });
+    await auditRoute(page, testInfo, "/teams/join", { heading: "Đăng nhập để vào đội thi" });
   });
 
   test("danh sách cuộc thi (khách)", async ({ page }, testInfo) => {
@@ -553,8 +553,8 @@ test.describe("T-128 WCAG 2.2 AA — luồng BTC, Giám khảo và Admin", () =>
         readyText: /Không còn báo cáo cần xử lý|Nội dung bị báo cáo/,
       });
       await auditRoute(page, testInfo, "/admin/audit-logs", {
-        heading: "Nhật ký kiểm toán",
-        readyText: /Chưa có nhật ký phù hợp|Nhật ký kiểm toán Đại học Đà Nẵng/,
+        heading: "Nhật ký hệ thống",
+        readyText: /Chưa có nhật ký phù hợp|Nhật ký hệ thống Đại học Đà Nẵng/,
       });
     } finally {
       try {

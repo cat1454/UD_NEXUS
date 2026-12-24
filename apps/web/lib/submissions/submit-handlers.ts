@@ -331,8 +331,8 @@ async function savePreflight(
     });
     if (updated.count === 0) {
       throw new ApiError("CONFLICT", {
-        message: "Liên kết đã có kết quả kiểm tra mới hơn.",
-        hint: "Chạy lại danh sách kiểm tra tiền nộp.",
+        message: "Đường dẫn đã có kết quả kiểm tra mới hơn.",
+        hint: "Kiểm tra lại trước khi nộp.",
       });
     }
     links.push({ id, checkStatus, failureReason, hint: linkHint(checkStatus, failureReason) });
@@ -357,8 +357,8 @@ function linkHint(
   reason: SubmissionLinkVerificationResult["failureReason"],
 ) {
   if (status === "PUBLIC_OK") return null;
-  if (status === "PRIVATE") return "Bật quyền xem công khai cho liên kết rồi kiểm tra lại.";
+  if (status === "PRIVATE") return "Bật quyền xem công khai cho đường dẫn rồi kiểm tra lại.";
   if (status === "BLOCKED_DOMAIN") return "Dùng đường dẫn HTTPS từ tên miền được cho phép.";
   if (reason === "HTTP_NOT_FOUND") return "Kiểm tra lại URL hoặc khôi phục tài liệu đã bị xóa.";
-  return "Thử kiểm tra lại sau. Nếu vẫn gặp lỗi, mở liên kết để kiểm tra URL.";
+  return "Thử kiểm tra lại sau. Nếu vẫn gặp lỗi, mở đường dẫn để kiểm tra URL.";
 }

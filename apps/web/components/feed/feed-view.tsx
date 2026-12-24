@@ -326,7 +326,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
           {guest ? (
             <p className="text-sm text-muted">Đăng nhập để thấy đội và cuộc thi của bạn.</p>
           ) : teams.length === 0 ? (
-            <p className="text-sm text-muted">Bạn chưa tham gia đội nào.</p>
+            <p className="text-sm text-muted">Bạn chưa vào đội nào.</p>
           ) : (
             <ul className="flex flex-col gap-3">
               {teams.slice(0, 4).map((team) => (
@@ -747,7 +747,7 @@ function Composer({
             </span>
           </div>
           <p className="text-sm text-muted">
-            Bài đăng dưới một bí danh mới. Không ghi số điện thoại, email, liên kết hay tên trường.
+            Bài đăng dưới một bí danh mới. Không ghi số điện thoại, email, đường dẫn hay tên trường.
           </p>
           {error && <ErrorAlert message={error} />}
           <div className="flex items-start justify-end gap-2">

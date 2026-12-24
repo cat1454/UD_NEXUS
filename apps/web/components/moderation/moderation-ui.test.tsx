@@ -68,8 +68,8 @@ describe("moderation UI markup and view helpers", () => {
 
   it("AppealsView renders its initial heading without requiring a mounted App Router", () => {
     const markup = html(<AppealsView />);
-    expect(markup).toContain("Chế tài và khiếu nại");
-    expect(markup).toContain("Quyết định chế tài và khiếu nại");
+    expect(markup).toContain("Xử lý vi phạm và khiếu nại");
+    expect(markup).toContain("Quyết định xử lý và khiếu nại");
     expect(markup).not.toContain("blocked_user_id");
   });
 

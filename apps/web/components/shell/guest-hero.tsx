@@ -46,8 +46,8 @@ export function GuestHero() {
           <RotatingHeadline size="lg" />
         </div>
         <p className="mt-4 max-w-lg text-base text-pretty text-muted sm:text-lg">
-          Nền tảng hỗ trợ tổ chức cuộc thi, lập đội cùng trường hoặc kết nối sinh viên trường khác
-          qua phiên trò chuyện ẩn danh 12 phút — không bắt buộc liên trường.
+          Tìm cuộc thi, lập đội cùng trường, hoặc gặp sinh viên trường khác qua phiên ghép đội ẩn
+          danh.
         </p>
         {/* Khoảng trống trên nút đủ cho Mèo Nâu đậu (xem mascot-position.ts). */}
         <div className={`${styles.actions} flex flex-col gap-3 sm:flex-row sm:flex-wrap`}>

@@ -103,7 +103,7 @@ describe("studentVerificationDecisionBodySchema & studentVerificationReasonSchem
     });
     expect(nulInReject.success).toBe(false);
     if (!nulInReject.success) {
-      expect(nulInReject.error.issues[0]?.message).toBe("Lý do không được chứa ký tự NUL.");
+      expect(nulInReject.error.issues[0]?.message).toBe("Lý do chứa ký tự không hợp lệ.");
     }
 
     expect(

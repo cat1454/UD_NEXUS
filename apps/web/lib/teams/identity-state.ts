@@ -34,11 +34,11 @@ export function applyIdentityOutcome<T extends IdentityFields>(
 }
 
 export const REJECTED_IDENTITY_COPY = {
-  title: "Quản trị viên đã từ chối xác minh hồ sơ sinh viên của bạn",
+  title: "Hồ sơ sinh viên của bạn bị từ chối xác minh",
   description:
-    "Bạn chưa thể tạo hoặc gia nhập đội. Xác minh bằng email trường để dùng ngay, hoặc sửa trường và MSSV rồi chờ Quản trị viên xác minh lại.",
+    "Bạn chưa thể tạo hoặc vào đội. Xác minh bằng email trường để dùng ngay, hoặc sửa trường và MSSV rồi chờ Ban tổ chức hoặc Quản trị viên xác minh lại.",
   saved:
-    "Đã lưu Trường thành viên và MSSV. Bạn tạo hoặc gia nhập đội được sau khi Quản trị viên xác minh lại.",
+    "Đã lưu Trường thành viên và MSSV. Bạn tạo hoặc vào đội được sau khi Ban tổ chức hoặc Quản trị viên xác minh lại.",
 } as const;
 
 /** Lỗi 403 do hồ sơ bị từ chối, khác với chưa khai báo: mở lại hộp khai báo không giải quyết được ngay. */

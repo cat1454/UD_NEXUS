@@ -19,7 +19,7 @@ export const ERROR_CATALOG = {
   },
   CONTENT_FILTERED: {
     status: 400,
-    message: "Nội dung chứa số điện thoại, liên kết cá nhân hoặc ngôn từ không phù hợp.",
+    message: "Nội dung chứa số điện thoại, đường dẫn cá nhân hoặc ngôn từ không phù hợp.",
     hint: "Xóa phần bị đánh dấu rồi gửi lại.",
   },
   EMAIL_NOT_VERIFIED_BY_PROVIDER: {
@@ -70,7 +70,7 @@ export const ERROR_CATALOG = {
   VALIDATION_ERROR: {
     status: 400,
     message: "Dữ liệu gửi lên không hợp lệ.",
-    hint: "Xem danh sách trường lỗi trong details và sửa lại.",
+    hint: "Kiểm tra lại thông tin đã nhập rồi thử lại.",
   },
   UNAUTHENTICATED: {
     status: 401,
@@ -85,7 +85,7 @@ export const ERROR_CATALOG = {
   ANON_RESTRICTED: {
     status: 403,
     message: "Tài khoản đang bị hạn chế tính năng ẩn danh 7 ngày.",
-    hint: "Xem thời điểm hết hạn trong thông báo chế tài.",
+    hint: "Xem thời điểm hết hạn trong thông báo xử lý vi phạm.",
   },
   CONSENT_REQUIRED: {
     status: 403,
@@ -100,7 +100,7 @@ export const ERROR_CATALOG = {
   FORBIDDEN: {
     status: 403,
     message: "Bạn không có quyền thực hiện thao tác này.",
-    hint: "Kiểm tra lại vai trò của bạn hoặc liên hệ BTC/Quản trị viên nếu cần cấp quyền.",
+    hint: "Kiểm tra lại vai trò của bạn. Nếu cần cấp quyền, liên hệ Ban tổ chức hoặc Quản trị viên.",
   },
   NOT_TEAM_LEADER: {
     status: 403,
@@ -125,7 +125,7 @@ export const ERROR_CATALOG = {
   RESULTS_NOT_PUBLISHED: {
     status: 404,
     message: "Kết quả chưa được công bố.",
-    hint: "Chờ BTC công bố kết quả; nếu đã hẹn giờ, xem thời điểm công bố trong details.",
+    hint: "Chờ Ban tổ chức công bố kết quả.",
   },
   ALIAS_BLOCKED: {
     status: 409,
@@ -135,11 +135,11 @@ export const ERROR_CATALOG = {
   ALREADY_IN_TEAM: {
     status: 409,
     message: "Bạn đã thuộc một đội của cuộc thi này.",
-    hint: "Rời đội cũ trước khi gia nhập đội khác.",
+    hint: "Rời đội cũ trước khi vào đội khác.",
   },
   APPEAL_ALREADY_SUBMITTED: {
     status: 409,
-    message: "Mỗi quyết định chế tài chỉ được khiếu nại một lần.",
+    message: "Mỗi quyết định xử lý chỉ được khiếu nại một lần.",
     hint: "Theo dõi kết quả khiếu nại trong trung tâm thông báo.",
   },
   CHOICE_WINDOW_CLOSED: {
@@ -150,7 +150,7 @@ export const ERROR_CATALOG = {
   COI_CONFLICT: {
     status: 409,
     message: "Giám khảo có xung đột lợi ích hoặc từng cố vấn đội này nên không được chấm.",
-    hint: "BTC phân công giám khảo khác.",
+    hint: "Ban tổ chức phân công giám khảo khác.",
   },
   CONFLICT: {
     status: 409,
@@ -181,7 +181,7 @@ export const ERROR_CATALOG = {
   DEADLINE_PASSED: {
     status: 409,
     message: "Đã quá hạn chót theo giờ máy chủ.",
-    hint: "Liên hệ BTC nếu cần xem xét gia hạn.",
+    hint: "Liên hệ Ban tổ chức nếu cần xem xét gia hạn.",
   },
   DOMAIN_EXISTS: {
     status: 409,
@@ -200,13 +200,13 @@ export const ERROR_CATALOG = {
   },
   INTER_SCHOOL_REQUIRED: {
     status: 409,
-    message: "Đội chưa đáp ứng điều kiện quy mô hoặc liên trường (QT3).",
+    message: "Đội chưa đáp ứng điều kiện quy mô hoặc liên trường.",
     hint: "Mời thêm thành viên từ trường khác.",
   },
   INVITATION_INVALID: {
     status: 409,
     message: "Lời mời không còn hiệu lực (đã dùng, hết hạn hoặc bị thu hồi).",
-    hint: "Đề nghị BTC gửi lời mời mới.",
+    hint: "Đề nghị Ban tổ chức gửi lời mời mới.",
   },
   INVITE_CODE_EXPIRED: {
     status: 409,
@@ -221,7 +221,7 @@ export const ERROR_CATALOG = {
   LINK_FIX_WINDOW_CLOSED: {
     status: 409,
     message: "Đã hết 24 giờ được phép sửa đường dẫn.",
-    hint: "Liên hệ BTC nếu đường dẫn vẫn chưa truy cập được.",
+    hint: "Liên hệ Ban tổ chức nếu đường dẫn vẫn chưa truy cập được.",
   },
   LINK_NOT_PUBLIC: {
     status: 409,
@@ -231,7 +231,7 @@ export const ERROR_CATALOG = {
   MENTOR_QUOTA_EXCEEDED: {
     status: 409,
     message: "Đội đã dùng hết số buổi cố vấn của vòng này.",
-    hint: "Chờ vòng tiếp theo hoặc liên hệ BTC.",
+    hint: "Chờ vòng tiếp theo hoặc liên hệ Ban tổ chức.",
   },
   MIN_JUDGES_REQUIRED: {
     status: 409,
@@ -240,8 +240,8 @@ export const ERROR_CATALOG = {
   },
   PREFLIGHT_FAILED: {
     status: 409,
-    message: "Bài nộp chưa qua danh sách kiểm tra tiền nộp.",
-    hint: "Xem từng mục chưa đạt trong details.",
+    message: "Bài nộp chưa đạt kiểm tra trước khi nộp.",
+    hint: "Sửa các mục chưa đạt rồi kiểm tra lại.",
   },
   REPORT_DUPLICATE: {
     status: 409,
@@ -250,7 +250,7 @@ export const ERROR_CATALOG = {
   },
   RESOURCE_IN_USE: {
     status: 409,
-    message: "Không thể xóa vì còn đội thi, bài dự thi hoặc điểm liên kết (QT12).",
+    message: "Không thể xóa vì còn đội thi, bài dự thi hoặc điểm liên kết.",
     hint: "Lưu trữ thay vì xóa.",
   },
   RESULTS_ALREADY_PUBLISHED: {
@@ -266,12 +266,12 @@ export const ERROR_CATALOG = {
   SCHOOL_EMAIL_TAKEN: {
     status: 409,
     message: "Email trường này đã được dùng để xác minh cho một tài khoản khác.",
-    hint: "Đăng nhập bằng tài khoản Google đã liên kết trước đó hoặc liên hệ BTC.",
+    hint: "Đăng nhập bằng tài khoản Google đã liên kết trước đó hoặc liên hệ Ban tổ chức.",
   },
   SCORE_LOCKED: {
     status: 409,
     message: "Bảng điểm đã khóa.",
-    hint: "Đề nghị BTC mở khóa kèm lý do.",
+    hint: "Đề nghị Ban tổ chức mở khóa kèm lý do.",
   },
   SCORES_NOT_FINALIZED: {
     status: 409,
@@ -301,7 +301,7 @@ export const ERROR_CATALOG = {
   VERSION_LIMIT_REACHED: {
     status: 409,
     message: "Hồ sơ đã đạt giới hạn phiên bản.",
-    hint: "Giữ bản cục bộ để tránh mất nội dung.",
+    hint: "Sao chép nội dung ra nơi khác để không bị mất.",
   },
   VERSION_CONFLICT: {
     status: 409,
@@ -312,11 +312,11 @@ export const ERROR_CATALOG = {
     status: 422,
     message:
       "Nhận định chưa qua Cổng lọc (quá ngắn, trùng lặp, chép đề bài hoặc chứa thông tin định danh).",
-    hint: "Sửa theo lý do trong details trước khi phiên bắt đầu.",
+    hint: "Sửa lại theo lý do được nêu trước khi phiên bắt đầu.",
   },
   FIELD_LOCKED: {
     status: 423,
-    message: "Trường này đang được thành viên khác chỉnh sửa.",
+    message: "Mục này đang được thành viên khác chỉnh sửa.",
     hint: "Chờ khóa tự giải phóng (tối đa 60 giây).",
   },
   RATE_LIMITED: {
@@ -327,11 +327,11 @@ export const ERROR_CATALOG = {
   INTERNAL_ERROR: {
     status: 500,
     message: "Lỗi hệ thống.",
-    hint: "Thử lại; nếu lặp lại hãy gửi mã tham chiếu cho BTC.",
+    hint: "Thử lại; nếu lặp lại hãy gửi mã tham chiếu cho Ban tổ chức.",
   },
   SERVICE_NOT_READY: {
     status: 503,
-    message: "Dịch vụ chưa sẵn sàng (CSDL, Redis hoặc hàng đợi không khả dụng).",
+    message: "Hệ thống đang tạm gián đoạn.",
     hint: "Thử lại sau ít phút.",
   },
 } as const satisfies Record<string, ErrorCatalogEntry>;

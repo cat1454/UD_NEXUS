@@ -198,7 +198,7 @@ export function createJudgeAssignmentsHandler(
               if (eligibility.status === "COI_CONFLICT") throw new ApiError("COI_CONFLICT");
               if (eligibility.status === "FACULTY_REVIEW_PENDING") {
                 throw new ApiError("CONFLICT", {
-                  message: "Giám khảo đang chờ BTC rà soát COI theo khoa.",
+                  message: "Giám khảo đang chờ Ban tổ chức rà soát xung đột lợi ích theo khoa.",
                   hint: "Rà soát đầy đủ thành viên đội rồi thử lại.",
                   details: {
                     reason: "FACULTY_REVIEW_PENDING",
@@ -245,7 +245,7 @@ export function createJudgeAssignmentsHandler(
               reason:
                 body.mode === "AUTO"
                   ? "Phân công tự động cân bằng tải."
-                  : "BTC phân công thủ công.",
+                  : "Ban tổ chức phân công thủ công.",
               afterData: {
                 competitionId: competition.id,
                 roundId: round.id,
@@ -358,7 +358,7 @@ export function createReplaceJudgeAssignmentHandler(
         if (nextEligibility.status === "COI_CONFLICT") throw new ApiError("COI_CONFLICT");
         if (nextEligibility.status === "FACULTY_REVIEW_PENDING") {
           throw new ApiError("CONFLICT", {
-            message: "Giám khảo đang chờ BTC rà soát COI theo khoa.",
+            message: "Giám khảo đang chờ Ban tổ chức rà soát xung đột lợi ích theo khoa.",
             hint: "Rà soát đầy đủ thành viên đội rồi thử lại.",
             details: { reason: "FACULTY_REVIEW_PENDING" },
           });
@@ -554,7 +554,7 @@ export function createUnlockJudgeScoreHandler(
             eventGroup: "ROLE_EVENTS",
             recipientIds: [score.assignment.judgeId],
             title: "Bảng điểm đã được mở khóa",
-            body: "BTC đã mở khóa bảng điểm của bạn để tiếp tục cập nhật.",
+            body: "Ban tổ chức đã mở khóa bảng điểm của bạn để tiếp tục cập nhật.",
             linkPath: `/judge/assignments/${score.assignment.id}`,
           }),
         );

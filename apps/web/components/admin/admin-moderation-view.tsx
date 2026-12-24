@@ -100,8 +100,8 @@ export function AdminModerationView({ initialTab = "reports" }: AdminModerationV
       <header className="ui-enter flex flex-col gap-2">
         <h1 className="text-2xl font-semibold text-text">Kiểm duyệt</h1>
         <p className="text-muted">
-          Xử lý nội dung bị báo cáo và khiếu nại chế tài. Người đăng chỉ hiện bằng bí danh; mỗi lần
-          xem danh tính thật đều cần lý do và được ghi nhật ký.
+          Xử lý nội dung bị báo cáo và khiếu nại. Người đăng chỉ hiện bằng bí danh; mỗi lần xem danh
+          tính thật đều cần lý do và được ghi nhật ký.
         </p>
       </header>
 
