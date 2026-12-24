@@ -28,6 +28,16 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
+/**
+ * Lý do khóa nút chiếm riêng một dòng phía trên các nút ở chân hộp thoại. Nhờ vậy khi lý do mất đi (vừa
+ * nhập xong ô bắt buộc), các nút không dịch ngang nên không bấm nhầm sang Hủy.
+ */
+const REASON_FIRST = cx(
+  "[&>[data-button-with-reason]]:contents",
+  "[&_[data-button-reason]]:order-first [&_[data-button-reason]]:basis-full",
+  "[&_[data-button-reason]]:text-end",
+);
+
 const GENERIC_CONFIRM_LABELS: ReadonlySet<string> = new Set([
   "ok",
   "okay",
@@ -92,6 +102,32 @@ export interface DialogProps {
   readonly className?: string;
 }
 
+/**
+ * Giữ chiều cao lớn nhất của chân hộp thoại trong lúc mở: dòng lý do mất đi thì hộp thoại không co lại,
+ * các nút không nhích dọc. Đổi bề ngang (xoay máy, phóng to) thì đo lại từ đầu.
+ */
+function useStableFooterHeight(open: boolean) {
+  const footerRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const footer = footerRef.current;
+    if (!open || footer === null || typeof ResizeObserver === "undefined") return undefined;
+    let width = 0;
+    const observer = new ResizeObserver(() => {
+      if (footer.offsetWidth !== width) {
+        width = footer.offsetWidth;
+        footer.style.minHeight = "";
+      }
+      footer.style.minHeight = `${footer.offsetHeight}px`;
+    });
+    observer.observe(footer);
+    return () => {
+      observer.disconnect();
+      footer.style.minHeight = "";
+    };
+  }, [open]);
+  return footerRef;
+}
+
 export function Dialog({
   open,
   onClose,
@@ -114,6 +150,8 @@ export function Dialog({
     onCloseRef.current = onClose;
     closeDisabledRef.current = closeDisabled;
   }, [onClose, closeDisabled]);
+
+  const footerRef = useStableFooterHeight(open);
 
   const showDescription = hasContent(description);
   const showHeaderIcon = hasContent(headerIcon);
@@ -241,7 +279,15 @@ export function Dialog({
         )}
         {hasContent(children) && <div className="flex flex-col gap-3">{children}</div>}
         {hasContent(footer) && (
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-1">{footer}</div>
+          <div
+            ref={footerRef}
+            className={cx(
+              "flex flex-wrap content-end items-center justify-end gap-3 pt-1",
+              REASON_FIRST,
+            )}
+          >
+            {footer}
+          </div>
         )}
       </div>
     </dialog>

@@ -87,11 +87,14 @@ export function PhaseTimerBar({
   return (
     <span
       aria-hidden="true"
-      className={cx("block h-1 w-full overflow-hidden rounded-full bg-surface-sunken", className)}
+      className={cx(
+        "ui-bar-track block h-1 w-full overflow-hidden rounded-full bg-surface-sunken",
+        className,
+      )}
     >
       <span
         className={cx(
-          "block h-full rounded-full transition-[width] duration-1000 ease-linear motion-reduce:transition-none",
+          "ui-bar-fill block h-full rounded-full transition-[width] duration-1000 ease-linear motion-reduce:transition-none",
           BAR_TONE[tone],
         )}
         style={{ width: `${percent}%` }}

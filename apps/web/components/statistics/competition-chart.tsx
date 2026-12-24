@@ -37,7 +37,7 @@ export function CompetitionChart({
             <span className="text-sm break-words text-text">{bar.label}</span>
             <span className="flex items-center gap-2 border-l border-border-control">
               <span
-                className="block h-5 rounded-r-sm bg-primary"
+                className="ui-bar-fill block h-5 rounded-r-sm bg-primary"
                 style={{ width: `calc((100% - 8.5rem) * ${bar.share})` }}
               />
               <span className="text-sm whitespace-nowrap text-text tabular-nums">{bar.text}</span>
