@@ -30,6 +30,7 @@ import type {
 
 const COMPETITION_SCOPE_SELECT = {
   id: true,
+  title: true,
   status: true,
   organizerUnitId: true,
   organizerUnit: {
@@ -366,7 +367,7 @@ export function createVerifyOrganizerStudentHandler(
         }
       }
 
-      await deps.recordAudit(tx, {
+      const audit = await deps.recordAudit(tx, {
         actorId: principal.userId,
         actorRole,
         action: evaluation.auditAction,
@@ -377,6 +378,14 @@ export function createVerifyOrganizerStudentHandler(
         beforeData: evaluation.beforeData,
         afterData: evaluation.afterData,
         createdAt: now,
+      });
+      await deps.notifyStudent(tx, {
+        userId: membership.user.id,
+        auditId: audit.id,
+        decision: body.decision,
+        reason: evaluation.normalizedReason,
+        competitionTitle: competition.title,
+        correlationId,
       });
 
       return {
