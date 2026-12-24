@@ -24,6 +24,7 @@ Next.js chỉ quản lý các khối nằm giữa dấu `BEGIN`/`END` ở trên;
 - `lib/` không import `components/`, và các tính năng trong `lib/` không phụ thuộc vòng vào nhau (`lib/feature-dependencies.test.ts` kiểm tra). Hàm khóa bản ghi dùng chung giữa các tính năng đặt ở `lib/locks/`.
 - Quy tắc nghiệp vụ không phụ thuộc Next.js hay Prisma thì đặt ở `packages/core`, không viết trong route hay `lib/`.
 - Lấy Prisma Client qua `getPrisma()` trong `lib/db.ts`; không tạo client mới.
+- Staging và production chạy nhiều tiến trình Web (`WEB_PROCESSES`, ADR-54): bộ đếm, khóa và trạng thái dùng chung giữa các request đặt ở Redis hoặc PostgreSQL, không giữ trong biến của module.
 - Mã lỗi API lấy từ danh mục lỗi trong `packages/core/src/api/`; không tự đặt mã mới trong app.
 - Kiểm tra: `pnpm --filter @ud-nexus/web test`. Phần đăng nhập, phiên và chấp thuận cần Postgres: `test:integration`.
 - `public/sw.js` (T-130) chỉ xử lý Web Push. Không thêm trình xử lý `fetch` hay Cache Storage: trang có dữ liệu đăng nhập không được lưu trên thiết bị. Mọi chỗ đăng xuất gọi `disablePushBeforeLogout` trong `lib/push/client.ts`.

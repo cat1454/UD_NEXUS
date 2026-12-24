@@ -423,6 +423,14 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Phương án không chọn:** hạ giới hạn ClamAV xuống 2 GiB (RAM dùng thật không giảm); nộp tất cả qua Drive (đội thay được nội dung sau hạn, hệ thống không nhận được kết quả quét của Google).
 - Báo cáo nghiên cứu khoa học trước nay không qua ClamAV và vẫn nhận PDF, PPTX, PNG, JPEG; không đổi trong T-532.
 
+### ADR-54 · Web chạy nhiều tiến trình sau một cổng (24/12/2026)
+
+- **Bối cảnh:** Đo trên staging với 1.000 tài khoản thử, mỗi người mở một trang khoảng 10 giây một lần. Web dừng ở khoảng 45 trang/giây: 400 người vẫn nhanh (p95 0,46 giây), 1.000 người thì p95 7,5 giây và 2,7% lỗi 504. CPU cả máy mới dùng khoảng 30%, vì Next chỉ có một tiến trình.
+- **Quyết định:** `WEB_PROCESSES` cho phép chạy 1–16 tiến trình trong cùng container, cùng nghe cổng 3000. Mặc định là 1; staging và production dùng 3 vì máy có 4 nhân. Tiến trình chính ([cluster.mjs](../../apps/web/cluster.mjs)) chia kết nối, mở lại tiến trình chết và dừng cả container nếu tiến trình chết ngay lúc khởi động.
+- **Đã cân nhắc:** Nhiều container `web` sau nginx thì không cần mã, nhưng production publish một cổng cố định cho proxy của ĐHĐN nên phải thêm lớp chia tải. Dùng chung bộ giám sát của Realtime thì phải biên dịch thêm một gói vào image Web, trong khi phần trùng chỉ vài chục dòng.
+- **Kết quả đo ở máy phát triển (Web được dùng 8 luồng CPU):** 1, 2, 3, 4 tiến trình đạt 36, 76, 114, 142 trang/giây. Với 3 tiến trình, 1.000 người có p95 0,23 giây và không lỗi; RAM cao nhất khoảng 1 GB. Staging có ít nhân hơn nên phải đo lại sau khi triển khai.
+- **Hệ quả:** Trạng thái dùng chung giữa các request phải nằm ở PostgreSQL hoặc Redis, không giữ trong bộ nhớ của Web. Ba tiến trình dùng tối đa 30 kết nối PostgreSQL; cộng Realtime và Worker vẫn dưới mức 100. Khi Web hết nghẽn, chỗ nghẽn tiếp theo là CPU của cả máy.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

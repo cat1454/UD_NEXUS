@@ -69,9 +69,11 @@ services:
       args:
         NEXT_PUBLIC_REALTIME_URL: "" # Nginx chuyển tiếp /socket.io/ cùng origin.
     ports: !reset []
-    mem_limit: 768m
+    mem_limit: ${WEB_MEM_LIMIT:-1536m}
     environment:
       <<: *staging-mail
+      # Ba tiến trình trên máy 4 nhân, chừa phần còn lại cho PostgreSQL và Realtime (ADR-54).
+      WEB_PROCESSES: ${WEB_PROCESSES:-3}
       WEB_ORIGIN: *web-origin
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Thiếu GOOGLE_CLIENT_ID (client OAuth "UD_NEXUS staging")}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Thiếu GOOGLE_CLIENT_SECRET (client OAuth "UD_NEXUS staging")}
