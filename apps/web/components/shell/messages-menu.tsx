@@ -102,7 +102,7 @@ export function MessagesMenu({
       </Link>
       <div
         ref={rootRef}
-        className="relative hidden md:block"
+        className="relative hidden shrink-0 md:block"
         onKeyDown={handleKeyDown}
         // Tab ra khỏi nút và danh sách thì đóng, để danh sách không còn che nội dung focus đi tới.
         onBlur={(event) => {

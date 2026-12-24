@@ -87,7 +87,8 @@ async function loadInvitation(token: string): Promise<LoadResult> {
       previewError = {
         ...describeJudgingMutationError(error, "accept"),
         correlationId: error.correlationId,
-        invalid: error.errorCode === "INVITATION_INVALID",
+        // Đường dẫn bị cắt hoặc sửa ký tự không qua được kiểm tra dạng mã: người nhận cũng cần lời mời mới.
+        invalid: error.errorCode === "INVITATION_INVALID" || error.errorCode === "VALIDATION_ERROR",
       };
     } else {
       previewError = {
@@ -314,8 +315,9 @@ export function InvitationUnavailable({
         title="Lời mời này không còn hiệu lực"
         description={
           <>
-            Lời mời có thể đã hết hạn, đã được dùng hoặc đã bị thu hồi. Hãy nhờ Ban tổ chức gửi lại
-            lời mời mới tới đúng email của bạn.
+            Lời mời có thể đã hết hạn, đã được dùng, đã bị thu hồi hoặc đường dẫn bị thiếu ký tự.
+            Hãy mở lại đường dẫn trong email, hoặc nhờ Ban tổ chức gửi lời mời mới tới đúng email
+            của bạn.
           </>
         }
         backHref="/"
@@ -540,17 +542,20 @@ function AccountRow({
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-sunken font-semibold text-text"
-        >
-          {accountInitial(fullName, email)}
-        </span>
-        <p className="flex min-w-0 flex-1 flex-col text-sm">
-          <span className="text-muted">Đang đăng nhập bằng</span>
-          <span className="font-semibold text-text">{fullName}</span>
-          <span className="break-all text-text">{email}</span>
-        </p>
+        {/* Giữ ít nhất 14rem cho tên và email; màn hẹp hơn thì nút xuống hàng dưới. */}
+        <div className="flex min-w-0 grow basis-56 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-sunken font-semibold text-text"
+          >
+            {accountInitial(fullName, email)}
+          </span>
+          <p className="flex min-w-0 flex-1 flex-col text-sm">
+            <span className="text-muted">Đang đăng nhập bằng</span>
+            <span className="font-semibold text-text">{fullName}</span>
+            <span className="break-all text-text">{email}</span>
+          </p>
+        </div>
         <Button
           variant="secondary"
           size="sm"

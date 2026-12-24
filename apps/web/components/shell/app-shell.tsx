@@ -217,7 +217,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         {/* Giữ một chiều cao khi cuộn: thanh trên co lại thì trình duyệt bù vị trí cuộn về dưới ngưỡng, thanh
             lại giãn ra và cả trang rung liên tục. */}
         <div
-          className={`mx-auto flex ${landing ? "min-h-14" : "min-h-16"} ${maxWidth} flex-wrap items-center justify-between gap-2 px-4 py-1.5 ${centerGrid ? "lg:grid lg:grid-cols-[1fr_auto_1fr]" : ""}`}
+          className={`mx-auto flex ${landing ? "min-h-14" : "min-h-16"} ${maxWidth} flex-wrap items-center justify-between gap-2 px-4 py-1.5 ${centerGrid ? "md:flex-nowrap lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" : ""}`}
         >
           <Link
             href={href(brandHomePath(viewer))}
@@ -244,13 +244,16 @@ export function AppShell({ viewer, children, previewPath }: Props) {
             <nav
               aria-label="Điều hướng chính"
               aria-busy={isLocked || undefined}
-              className={`hidden min-w-0 flex-1 items-center justify-center gap-2 ${oneRowFrom === "md" ? "md:flex lg:justify-self-center" : "xl:flex"}`}
+              className={`hidden flex-1 items-center justify-center gap-2 ${oneRowFrom === "md" ? "md:flex lg:justify-self-center" : "min-w-0 xl:flex"}`}
             >
               {current.items.map((item) => itemLink(item))}
             </nav>
           )}
-          {/* Dưới md, menu mở nằm trong luồng và đẩy nội dung xuống, không đè lên tab bên dưới. */}
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 justify-self-end max-md:has-[details[open]]:basis-full">
+          {/* Dưới md, menu mở nằm trong luồng và đẩy nội dung xuống, không đè lên tab bên dưới. Khi mục chính
+              nằm cùng hàng, thiếu chỗ thì tên tài khoản co lại chứ thanh trên không xuống hàng. */}
+          <div
+            className={`flex min-w-0 flex-wrap items-center justify-end gap-1.5 justify-self-end max-md:has-[details[open]]:basis-full ${centerGrid ? "max-w-full md:flex-nowrap" : ""}`}
+          >
             {!viewer && (
               <>
                 <div className="md:hidden">
@@ -325,7 +328,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
                 prefetch={false}
                 aria-label={`${bell.label}${badgeCount ? `, ${badgeCount} chưa đọc` : ""}`}
                 aria-current={matches(path, bell.href) ? "page" : undefined}
-                className={`relative inline-flex min-h-touch min-w-touch items-center justify-center rounded-full hover:bg-primary-subtle hover:text-primary ${matches(path, bell.href) ? "bg-primary-subtle text-primary" : "bg-surface-sunken"}`}
+                className={`relative inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-full hover:bg-primary-subtle hover:text-primary ${matches(path, bell.href) ? "bg-primary-subtle text-primary" : "bg-surface-sunken"}`}
               >
                 <SymbolIcon name="bell" />
                 {badgeCount > 0 && (
@@ -340,7 +343,10 @@ export function AppShell({ viewer, children, previewPath }: Props) {
             )}
             {viewer && (
               <>
-                <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-border md:block" />
+                <span
+                  aria-hidden="true"
+                  className="mx-1 hidden h-6 w-px shrink-0 bg-border md:block"
+                />
                 <AccountMenu
                   viewer={viewer}
                   href={href}
