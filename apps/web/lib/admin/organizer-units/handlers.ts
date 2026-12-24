@@ -1,4 +1,4 @@
-import { pageMeta, toSkipTake, unitUniversity } from "@ud-nexus/core";
+import { pageMeta, toSkipTake } from "@ud-nexus/core";
 import { appendAuditLog, toAuditCorrelationId, type Prisma } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
@@ -12,42 +12,15 @@ import type {
   reviewAdminOrganizerUnitEndpoint,
 } from "./endpoints";
 import { reviewOrganizerUnit } from "./review";
-
-const SELECT = {
-  id: true,
-  universityId: true,
-  name: true,
-  unitType: true,
-  contactName: true,
-  contactEmail: true,
-  evidenceUrl: true,
-  status: true,
-  reviewNote: true,
-  reviewedAt: true,
-  createdAt: true,
-  submittedAt: true,
-  university: { select: { id: true, code: true, name: true } },
-  parent: { select: { id: true, name: true } },
-} as const satisfies Prisma.OrganizerUnitSelect;
-type AdminUnitRow = Prisma.OrganizerUnitGetPayload<{ select: typeof SELECT }>;
-
-function serialize({ parent, university, ...row }: AdminUnitRow) {
-  return {
-    ...row,
-    university: unitUniversity(university),
-    parentUnit: parent,
-    createdAt: row.createdAt.toISOString(),
-    submittedAt: row.submittedAt.toISOString(),
-    reviewedAt: row.reviewedAt?.toISOString() ?? null,
-  };
-}
+import { ADMIN_UNIT_SELECT, readAdminUnit, serializeAdminUnit } from "./view";
 
 export function createListAdminOrganizerUnitsHandler(
   deps: Pick<AdminOrganizerUnitDeps, "prisma" | "now">,
 ): ApiHandler<typeof listAdminOrganizerUnitsEndpoint> {
   return async ({ query, request }) => {
     const prisma = deps.prisma();
-    await requireAdminSession(prisma, request, deps.now());
+    const now = deps.now();
+    await requireAdminSession(prisma, request, now);
     const where: Prisma.OrganizerUnitWhereInput = {
       ...(query.status === undefined ? {} : { status: query.status }),
       ...(query.universityId === undefined ? {} : { universityId: query.universityId }),
@@ -56,7 +29,7 @@ export function createListAdminOrganizerUnitsHandler(
     const [rows, total] = await prisma.$transaction([
       prisma.organizerUnit.findMany({
         where,
-        select: SELECT,
+        select: ADMIN_UNIT_SELECT,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip,
         take,
@@ -64,7 +37,7 @@ export function createListAdminOrganizerUnitsHandler(
       prisma.organizerUnit.count({ where }),
     ]);
     return Response.json({
-      data: rows.map(serialize),
+      data: rows.map((row) => serializeAdminUnit(row, now)),
       meta: pageMeta(query, total),
     });
   };
@@ -90,13 +63,10 @@ export function createReviewAdminOrganizerUnitHandler(
         },
         now,
       );
-      return tx.organizerUnit.findUniqueOrThrow({
-        where: { id: params.unitId },
-        select: SELECT,
-      });
+      return readAdminUnit(tx, params.unitId, now);
     });
 
-    return Response.json(serialize(updated));
+    return Response.json(updated);
   };
 }
 
@@ -120,8 +90,8 @@ export function createAttachParentUnitHandler(
         afterData: { parentUnitId: body.parentUnitId },
         createdAt: now,
       });
-      return tx.organizerUnit.findUniqueOrThrow({ where: { id: params.unitId }, select: SELECT });
+      return readAdminUnit(tx, params.unitId, now);
     });
-    return Response.json(serialize(unit));
+    return Response.json(unit);
   };
 }

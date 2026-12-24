@@ -85,9 +85,13 @@ const ROW = {
   reviewedAt: null,
   createdAt: NOW,
   submittedAt: NOW,
+  suspendedAt: null,
+  suspendedReason: null,
   parent: null,
+  members: [],
+  invitations: [],
 };
-const { parent: _parent, ...ROW_FIELDS } = ROW;
+const { parent: _parent, members: _members, invitations: _invitations, ...ROW_FIELDS } = ROW;
 
 function fixture(
   options: {
@@ -209,6 +213,8 @@ describe("GET /api/v1/admin/organizer-units (API-118)", () => {
       data: [
         {
           ...ROW_FIELDS,
+          hasLead: false,
+          leadInvitation: null,
           parentUnit: null,
           createdAt: NOW.toISOString(),
           submittedAt: NOW.toISOString(),

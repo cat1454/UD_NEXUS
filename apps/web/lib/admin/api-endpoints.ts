@@ -13,7 +13,10 @@ import { adminN11StatsEndpoint, exportAdminN11StatsEndpoint } from "./n11-statis
 import {
   listAdminOrganizerUnitsEndpoint,
   attachParentUnitEndpoint,
+  grantOrganizerUnitEndpoint,
+  inviteUnitLeadEndpoint,
   reviewAdminOrganizerUnitEndpoint,
+  suspendOrganizerUnitEndpoint,
 } from "./organizer-units/endpoints";
 import { listSystemRolesEndpoint, updateSystemRoleEndpoint } from "./system-roles/endpoints";
 import { listAdminUsersVerificationEndpoint, verifyAdminUserEndpoint } from "./users/endpoints";
@@ -27,6 +30,9 @@ export const adminApiEndpoints: readonly Endpoint[] = [
   adminN11StatsEndpoint,
   exportAdminN11StatsEndpoint,
   listAdminOrganizerUnitsEndpoint,
+  grantOrganizerUnitEndpoint,
+  inviteUnitLeadEndpoint,
+  suspendOrganizerUnitEndpoint,
   attachParentUnitEndpoint,
   reviewAdminOrganizerUnitEndpoint,
   listAdminUsersVerificationEndpoint,

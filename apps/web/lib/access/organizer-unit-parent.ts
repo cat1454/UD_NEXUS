@@ -12,6 +12,7 @@ interface ParentRow {
   readonly unitType: string;
   readonly universityId: string | null;
   readonly status: string;
+  readonly suspendedAt: Date | null;
 }
 
 /** Khóa cấp trên để trạng thái duyệt không đổi trong lúc ghi, rồi kiểm nhánh, trường và trạng thái. */
@@ -21,7 +22,8 @@ export async function assertSelectableParent(
   parentUnitId: string,
 ): Promise<void> {
   const [parent] = await tx.$queryRaw<ParentRow[]>`
-    SELECT unit_type AS "unitType", university_id AS "universityId", status
+    SELECT unit_type AS "unitType", university_id AS "universityId", status,
+      suspended_at AS "suspendedAt"
     FROM organizer_units WHERE id = ${parentUnitId}::uuid FOR SHARE`;
   if (parent === undefined)
     throw new ApiError("NOT_FOUND", {
@@ -29,6 +31,11 @@ export async function assertSelectableParent(
       hint: "Chọn đơn vị quản lý trong danh sách.",
     });
   assertParentUnit(unit, parent);
+  if (parent.suspendedAt !== null)
+    throw new ApiError("CONFLICT", {
+      message: "Đơn vị quản lý đang bị tạm dừng.",
+      hint: "Chọn đơn vị quản lý khác hoặc chờ đơn vị này được mở lại.",
+    });
 }
 
 /** `unitId` nằm bên dưới `ancestorId`, ở bất kỳ cấp nào. */
@@ -87,6 +94,7 @@ export async function findParentUnitCandidates(
   return prisma.organizerUnit.findMany({
     where: {
       status: "APPROVED",
+      suspendedAt: null,
       unitType: parentType,
       OR: canUseUdnLevel ? [{ universityId }, { universityId: null }] : [{ universityId }],
     },

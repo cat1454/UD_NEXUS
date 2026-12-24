@@ -23,6 +23,8 @@ export const organizerUnitItemSchema = z
     status: z.enum(["PENDING", "NEEDS_INFO", "APPROVED", "REJECTED"]),
     reviewNote: z.string().nullable(),
     reviewedAt: z.iso.datetime().nullable(),
+    suspendedAt: z.iso.datetime().nullable().meta({ description: "`null`: đang hoạt động." }),
+    suspendedReason: z.string().nullable(),
     createdAt: z.iso.datetime(),
     role: z.enum(["LEAD", "COLLABORATOR"]),
   })

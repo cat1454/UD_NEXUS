@@ -35,6 +35,15 @@ export const updateOrganizerUnitSchema = organizerUnitFieldsSchema
   .partial()
   .refine((value) => Object.keys(value).length > 0, "Cần cung cấp ít nhất một trường hồ sơ.");
 
+/** Đơn vị bị Quản trị ĐHĐN tạm dừng: không tạo, phát hành cuộc thi, mời thành viên hay duyệt cấp dưới. */
+export function assertUnitNotSuspended(suspendedAt: Date | null): void {
+  if (suspendedAt !== null)
+    throw new ApiError("FORBIDDEN", {
+      message: "Đơn vị đang bị tạm dừng.",
+      hint: "Liên hệ Quản trị viên Đại học Đà Nẵng để được mở lại.",
+    });
+}
+
 export function assertOrganizerResubmission(status: string, evidenceUrl: string | null): void {
   if (status !== "NEEDS_INFO") {
     throw new ApiError("CONFLICT", {

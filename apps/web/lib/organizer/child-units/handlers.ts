@@ -1,5 +1,5 @@
 // Đơn vị cấp trên xem hàng chờ và duyệt hồ sơ đơn vị trực thuộc (A01, N14, ADR-44, T-432).
-import { ApiError, pageMeta, toSkipTake } from "@ud-nexus/core";
+import { ApiError, assertUnitNotSuspended, pageMeta, toSkipTake } from "@ud-nexus/core";
 import type { Prisma } from "@ud-nexus/db";
 
 import { isDescendantUnit } from "@/lib/access/organizer-unit-parent";
@@ -44,21 +44,22 @@ async function authenticate(deps: AdminOrganizerUnitDeps, request: Request, now:
   return { prisma, user: session.user };
 }
 
-/** Khóa vai trò để việc thu hồi Chủ trì không chạy xen giữa lượt duyệt. */
+/** Khóa vai trò và đơn vị để việc thu hồi Chủ trì hoặc tạm dừng không chạy xen giữa lượt duyệt. */
 async function assertUnitLead(
   tx: Prisma.TransactionClient,
   unitId: string,
   userId: string,
-): Promise<void> {
-  const [member] = await tx.$queryRaw<{ role: string; status: string }[]>`
-    SELECT m.role, u.status FROM organizer_members m
+): Promise<{ readonly suspendedAt: Date | null }> {
+  const [member] = await tx.$queryRaw<{ role: string; status: string; suspendedAt: Date | null }[]>`
+    SELECT m.role, u.status, u.suspended_at AS "suspendedAt" FROM organizer_members m
     JOIN organizer_units u ON u.id = m.organizer_unit_id
     WHERE m.organizer_unit_id = ${unitId}::uuid AND m.user_id = ${userId}::uuid
       AND m.revoked_at IS NULL
-    FOR SHARE OF m`;
+    FOR SHARE OF m, u`;
   if (member === undefined) throw new ApiError("NOT_FOUND");
   if (member.role !== "LEAD") throw new ApiError("FORBIDDEN");
   if (member.status !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
+  return member;
 }
 
 export function createListChildUnitsHandler(
@@ -94,7 +95,7 @@ export function createReviewChildUnitHandler(
     const { prisma, user } = await authenticate(deps, request, now);
     const { unitId, childUnitId } = params;
     const row = await prisma.$transaction(async (tx) => {
-      await assertUnitLead(tx, unitId, user.id);
+      assertUnitNotSuspended((await assertUnitLead(tx, unitId, user.id)).suspendedAt);
       const child = await tx.organizerUnit.findUnique({
         where: { id: childUnitId },
         select: { parentId: true },

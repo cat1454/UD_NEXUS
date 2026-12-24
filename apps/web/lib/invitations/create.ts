@@ -1,12 +1,15 @@
-import { ApiError, NO_SCOPED_GRANTS } from "@ud-nexus/core";
+import { ApiError, NO_SCOPED_GRANTS, assertUnitNotSuspended } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 import { getPrisma } from "@/lib/db";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import { requireConsent } from "@/lib/auth/consents";
 import { isUniqueViolation } from "@/lib/prisma-errors";
-import { createHash, randomBytes } from "node:crypto";
-import { createUuidV7 } from "./credentials";
+import {
+  assertResendAllowed,
+  closePendingInvitation,
+  issueOrganizerInvitation,
+} from "@/lib/unit-invitations/issue";
 import { assertCanInviteOrganizerMember } from "./create-contract";
 import type { createOrganizerInvitationEndpoint } from "./create-contract";
 
@@ -44,7 +47,7 @@ export function createOrganizerInvitationHandler(
         `;
         const unit = await tx.organizerUnit.findUnique({
           where: { id: params.unitId },
-          select: { status: true },
+          select: { status: true, suspendedAt: true },
         });
         const actorMembership = await tx.organizerMember.findUnique({
           where: {
@@ -72,6 +75,7 @@ export function createOrganizerInvitationHandler(
           params.unitId,
           unit?.status ?? null,
         );
+        assertUnitNotSuspended(unit?.suspendedAt ?? null);
 
         const membership = await tx.organizerMember.findFirst({
           where: {
@@ -97,48 +101,16 @@ export function createOrganizerInvitationHandler(
           },
           select: { id: true, expiresAt: true, createdAt: true },
         });
-        if (
-          pending !== null &&
-          pending.expiresAt > lockedNow &&
-          lockedNow.getTime() - pending.createdAt.getTime() < 60_000
-        )
-          throw new ApiError("CONFLICT");
         if (pending !== null) {
-          await tx.invitation.updateMany({
-            where: { id: pending.id, status: "PENDING" },
-            data:
-              pending.expiresAt <= lockedNow
-                ? { status: "EXPIRED" }
-                : { status: "REVOKED", revokedAt: lockedNow, revokedById: session.user.id },
-          });
+          assertResendAllowed(pending, lockedNow);
+          await closePendingInvitation(tx, pending, session.user.id, lockedNow);
         }
-
-        const invitationId = createUuidV7(lockedNow);
-        const placeholderHash = createHash("sha256").update(randomBytes(32)).digest("hex");
-        const expiresAt = new Date(lockedNow.getTime() + 7 * 24 * 60 * 60 * 1000);
-        await tx.invitation.create({
-          data: {
-            id: invitationId,
-            kind: "ORGANIZER_MEMBER",
-            organizerUnitId: params.unitId,
-            competitionId: null,
-            email: body.email,
-            memberRole: body.role,
-            tokenHash: placeholderHash,
-            status: "PENDING",
-            expiresAt,
-            invitedById: session.user.id,
-            createdAt: lockedNow,
-          },
-        });
-        await tx.outboxEvent.create({
-          data: {
-            aggregateType: "INVITATION",
-            aggregateId: invitationId,
-            eventType: "SEND_ORGANIZER_INVITATION",
-            payload: { invitationId },
-            idempotencyKey: `send-organizer-invitation:${invitationId}`,
-          },
+        const { id: invitationId, expiresAt } = await issueOrganizerInvitation(tx, {
+          unitId: params.unitId,
+          email: body.email,
+          role: body.role,
+          invitedById: session.user.id,
+          now: lockedNow,
         });
         return {
           invitationId,

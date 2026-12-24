@@ -38,6 +38,8 @@ const select = {
   status: true,
   reviewNote: true,
   reviewedAt: true,
+  suspendedAt: true,
+  suspendedReason: true,
   createdAt: true,
 } as const satisfies Prisma.OrganizerUnitSelect;
 type Unit = Prisma.OrganizerUnitGetPayload<{ select: typeof select }>;
@@ -49,6 +51,7 @@ const serialize = ({ parentId, parent, ...unit }: Unit, role: string) => ({
   role,
   createdAt: unit.createdAt.toISOString(),
   reviewedAt: unit.reviewedAt?.toISOString() ?? null,
+  suspendedAt: unit.suspendedAt?.toISOString() ?? null,
 });
 
 async function authenticate(deps: OrganizerUnitDeps, request: Request) {

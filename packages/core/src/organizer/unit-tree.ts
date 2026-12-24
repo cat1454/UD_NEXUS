@@ -39,6 +39,13 @@ export function unitUniversity(university: UnitUniversity | null): UnitUniversit
   return university ?? UDN_SCOPE;
 }
 
+/** Quản trị ĐHĐN cấp trực tiếp, `APPROVED` ngay (ADR-55). */
+export const GRANTABLE_UNIT_TYPES = [
+  "YOUTH_UNION",
+  "STUDENT_ASSOCIATION",
+  "EQUIVALENT_UNIT",
+] as const;
+
 export function isManagingUnitType(unitType: string): boolean {
   return MANAGING_UNIT_TYPES.some((type) => type === unitType);
 }

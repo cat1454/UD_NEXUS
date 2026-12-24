@@ -22,10 +22,12 @@ export {
 export {
   createOrganizerUnitSchema,
   assertOrganizerResubmission,
+  assertUnitNotSuspended,
   organizerEvidenceUrlSchema,
   updateOrganizerUnitSchema,
 } from "./unit";
 export {
+  GRANTABLE_UNIT_TYPES,
   MANAGING_UNIT_TYPES,
   ORGANIZER_UNIT_TYPES,
   assertParentUnit,
