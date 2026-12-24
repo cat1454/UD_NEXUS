@@ -57,6 +57,18 @@ test("Khách chỉ nhận trích đoạn, không có toàn văn trong phản h�
   ).toBeVisible();
 });
 
+test("Khách bấm vào Phiên ghép đội thì tới trang đăng nhập, không gặp trang 404", async ({
+  page,
+}) => {
+  await page.goto("/feed");
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /^(Đăng ký|Xem Phiên ghép đội)$/ })
+    .click();
+  await expect(page).toHaveURL(/\/login\?returnTo=%2Fdrop$/);
+  await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Không tìm thấy nội dung");
+});
+
 test("Báo cáo góp ý của người khác tạo báo cáo FEED_COMMENT", async ({
   page,
   studentId,
