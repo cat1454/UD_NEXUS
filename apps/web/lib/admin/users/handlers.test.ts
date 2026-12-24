@@ -105,7 +105,8 @@ function fixture(
     .fn()
     .mockResolvedValue(options.subject === undefined ? USER : options.subject);
   const userUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
-  const recordAudit = vi.fn().mockResolvedValue(undefined);
+  const recordAudit = vi.fn().mockResolvedValue({ id: 7n });
+  const notifyStudent = vi.fn().mockResolvedValue(undefined);
   const tx = {
     $executeRaw: vi.fn().mockResolvedValue(1),
     user: { findFirst: userFindFirst, updateMany: userUpdateMany },
@@ -130,8 +131,17 @@ function fixture(
     prisma: () => prisma,
     now: () => NOW,
     recordAudit,
+    notifyStudent,
   };
-  return { deps, userFindMany, userCount, userFindFirst, userUpdateMany, recordAudit };
+  return {
+    deps,
+    userFindMany,
+    userCount,
+    userFindFirst,
+    userUpdateMany,
+    recordAudit,
+    notifyStudent,
+  };
 }
 
 async function readError(response: Response) {
@@ -254,7 +264,7 @@ describe("API-120 Admin verification", () => {
   });
 
   it("verifies only UNVERIFIED STUDENT data and writes a minimal audit atomically", async () => {
-    const { deps, userUpdateMany, recordAudit } = fixture();
+    const { deps, userUpdateMany, recordAudit, notifyStudent } = fixture();
     const patch = apiRoute(verifyAdminUserEndpoint, createVerifyAdminUserHandler(deps));
     const response = await patch(
       new Request(PATCH_URL, {
@@ -298,10 +308,14 @@ describe("API-120 Admin verification", () => {
       }),
     );
     expect(JSON.stringify(recordAudit.mock.calls[0])).not.toMatch(/102240001|an@gmail\.com/);
+    expect(notifyStudent).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ userId: USER_ID, auditId: 7n, decision: "VERIFY" }),
+    );
   });
 
   it("rejects with an audit reason without updating identity, and blocks repeat decisions", async () => {
-    const { deps, userUpdateMany, recordAudit } = fixture();
+    const { deps, userUpdateMany, recordAudit, notifyStudent } = fixture();
     const patch = apiRoute(verifyAdminUserEndpoint, createVerifyAdminUserHandler(deps));
     const rejected = await patch(
       new Request(PATCH_URL, {
@@ -323,6 +337,15 @@ describe("API-120 Admin verification", () => {
       expect.anything(),
       expect.objectContaining({
         action: "STUDENT_VERIFICATION_REJECTED",
+        reason: "MSSV không khớp",
+      }),
+    );
+    expect(notifyStudent).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: USER_ID,
+        auditId: 7n,
+        decision: "REJECT",
         reason: "MSSV không khớp",
       }),
     );

@@ -1,4 +1,4 @@
-import { CONSENT_POLICY_VERSION } from "@ud-nexus/core";
+import { CONSENT_POLICY_VERSION, NOTIFY_EVENT_TYPE, notifyPayloadSchema } from "@ud-nexus/core";
 import { verifyAuditLogIntegrity } from "@ud-nexus/db";
 import {
   createIsolatedTestDatabase,
@@ -98,6 +98,13 @@ async function student(
   return { university, user };
 }
 
+async function notificationsFor(userId: string) {
+  const events = await db.prisma.outboxEvent.findMany({
+    where: { aggregateType: "USER", aggregateId: userId, eventType: NOTIFY_EVENT_TYPE },
+  });
+  return events.map((event) => notifyPayloadSchema.parse(event.payload));
+}
+
 function verifyRequest(userId: string, body: unknown, headers: HeadersInit = adminHeaders) {
   return [
     new Request(`${ORIGIN}/api/v1/admin/users/${userId}/verification`, {
@@ -167,9 +174,20 @@ describe("PostgreSQL integration — API-120 Admin verification", () => {
       ),
     ).not.toMatch(/102240001|@udn\.test/);
     expect(await verifyAuditLogIntegrity(db.prisma)).toMatchObject({ valid: true });
+    const notifications = await notificationsFor(user.id);
+    expect(notifications).toEqual([
+      expect.objectContaining({
+        type: "STUDENT_VERIFIED",
+        eventGroup: "ROLE_EVENTS",
+        recipientIds: [user.id],
+        linkPath: "/teams",
+      }),
+    ]);
+    // Ghi chú đối chiếu khi xác minh là nội bộ, không gửi cho sinh viên.
+    expect(JSON.stringify(notifications)).not.toMatch(/Đã đối chiếu|102240001/);
   });
 
-  it("rejects without changing the identity and keeps the reason in the audit only", async () => {
+  it("rejects without changing the identity and sends the reason to the student once", async () => {
     const { user } = await student({ accountStatus: "SUSPENDED" });
     const response = await routes().verify(
       ...verifyRequest(user.id, {
@@ -198,6 +216,18 @@ describe("PostgreSQL integration — API-120 Admin verification", () => {
         typeof value === "bigint" ? value.toString() : value,
       ),
     ).not.toMatch(/102240001|@udn\.test/);
+    const notifications = await notificationsFor(user.id);
+    expect(notifications).toEqual([
+      expect.objectContaining({
+        type: "STUDENT_VERIFICATION_REJECTED",
+        eventGroup: "ROLE_EVENTS",
+        recipientIds: [user.id],
+        linkPath: "/teams",
+      }),
+    ]);
+    expect(notifications[0]?.body).toContain("Lý do: MSSV không khớp hồ sơ trường");
+    expect(notifications[0]?.body).toContain("email trường");
+    expect(JSON.stringify(notifications)).not.toMatch(/102240001|@udn\.test/);
   });
 
   it.each(["VERIFY", "REJECT"])(
@@ -211,7 +241,7 @@ describe("PostgreSQL integration — API-120 Admin verification", () => {
       const secondHeaders = await headersFor(secondAdmin);
       let second: Promise<Response> | undefined;
       const first = await routes({
-        async recordAudit(tx, entry) {
+        recordAudit(tx, entry) {
           // The first admin already holds the identity lock. Start the opposing decision before commit.
           second = routes().verify(
             ...verifyRequest(
@@ -223,7 +253,7 @@ describe("PostgreSQL integration — API-120 Admin verification", () => {
               secondHeaders,
             ),
           );
-          await recordAdminUserVerificationAudit(tx, entry);
+          return recordAdminUserVerificationAudit(tx, entry);
         },
       }).verify(...verifyRequest(user.id, { decision, reason: "Đối chiếu lần đầu" }));
       expect(first.status).toBe(200);
@@ -242,6 +272,9 @@ describe("PostgreSQL integration — API-120 Admin verification", () => {
       expect(await db.prisma.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({
         verificationStatus: decision === "VERIFY" ? "MANUALLY_VERIFIED" : "UNVERIFIED",
       });
+      expect((await notificationsFor(user.id)).map(({ type }) => type)).toEqual([
+        decision === "VERIFY" ? "STUDENT_VERIFIED" : "STUDENT_VERIFICATION_REJECTED",
+      ]);
     },
   );
 
@@ -279,6 +312,7 @@ describe("PostgreSQL integration — API-120 Admin verification", () => {
       await db.prisma.user.update({ where: { id: user.id }, data });
       expect((await decide("VERIFY")).status).toBe(200);
       expect(await db.prisma.auditLog.count({ where: { targetId: user.id } })).toBe(2);
+      expect(await notificationsFor(user.id)).toHaveLength(2);
     },
   );
 
@@ -296,5 +330,26 @@ describe("PostgreSQL integration — API-120 Admin verification", () => {
       verifiedAt: null,
     });
     expect(await db.prisma.auditLog.count({ where: { targetId: user.id } })).toBe(0);
+    expect(await notificationsFor(user.id)).toEqual([]);
   });
+
+  it.each(["VERIFY", "REJECT"])(
+    "rolls back %s and its audit when the notification fails",
+    async (decision) => {
+      const { user } = await student();
+      const failing = routes({
+        notifyStudent: () => Promise.reject(new Error("outbox failure")),
+      }).verify;
+      const response = await failing(
+        ...verifyRequest(user.id, { decision, reason: "Đã đối chiếu" }),
+      );
+      expect(response.status).toBe(500);
+      expect(await db.prisma.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({
+        verificationStatus: "UNVERIFIED",
+        adminRejectedVersion: null,
+      });
+      expect(await db.prisma.auditLog.count({ where: { targetId: user.id } })).toBe(0);
+      expect(await notificationsFor(user.id)).toEqual([]);
+    },
+  );
 });

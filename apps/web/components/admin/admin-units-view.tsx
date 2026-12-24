@@ -161,7 +161,7 @@ const USER_DECISION_META: Readonly<
   REJECT: {
     title: "Từ chối xác minh sinh viên này?",
     consequence:
-      "Tài khoản giữ trạng thái chưa xác minh và chỉ được xét lại khi sinh viên đổi trường hoặc MSSV.",
+      "Tài khoản giữ trạng thái chưa xác minh và chỉ được xét lại khi sinh viên đổi trường hoặc MSSV. Sinh viên nhận thông báo kèm lý do bạn ghi.",
     confirmLabel: "Từ chối sinh viên",
     pendingLabel: "Đang từ chối…",
     variant: "danger",
@@ -785,8 +785,8 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
         <h1 className="text-2xl font-semibold text-text">Thẩm định</h1>
         <p className="text-muted">
           Duyệt hồ sơ đơn vị tổ chức và tài khoản sinh viên dùng email cá nhân. Mỗi quyết định cần
-          ghi lý do; người nhận được thông báo kèm lý do đó. Dòng vừa xử lý giữ nguyên chỗ để bạn
-          thấy kết quả, lần tải sau mới sắp lại theo bộ lọc.
+          ghi lý do. Người gửi hồ sơ nhận thông báo kết quả và xem được lý do khi bị từ chối. Dòng
+          vừa xử lý giữ nguyên chỗ để bạn thấy kết quả, lần tải sau mới sắp lại theo bộ lọc.
         </p>
       </header>
 

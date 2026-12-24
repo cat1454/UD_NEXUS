@@ -201,11 +201,11 @@ export function CompetitionCard({ competition, serverTime, serverOffsetMs }: Com
                   aria-valuemax={100}
                   aria-valuenow={progress.roundedPercent}
                   data-warning={progress.isWarning ? "true" : "false"}
-                  className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-sunken"
+                  className="ui-bar-track mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-sunken"
                 >
                   <div
                     className={cx(
-                      "h-full rounded-full transition-[width] duration-200",
+                      "ui-bar-fill h-full rounded-full transition-[width] duration-200",
                       snapshot.tone === "critical"
                         ? "bg-danger"
                         : progress.isWarning

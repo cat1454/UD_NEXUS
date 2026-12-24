@@ -455,14 +455,14 @@ export function NotificationsView({
           variant="secondary"
           role="tab"
           aria-selected={tab === "list"}
-          className="min-h-touch rounded-md border px-2.5 text-sm sm:px-4 aria-selected:border-primary aria-selected:bg-primary-subtle aria-selected:font-semibold aria-selected:text-primary aria-selected:hover:border-primary aria-selected:hover:bg-primary-subtle aria-selected:hover:text-primary"
+          className="min-h-touch rounded-md border text-sm max-sm:px-2.5 sm:px-4 aria-selected:border-primary aria-selected:bg-primary-subtle aria-selected:font-semibold aria-selected:text-primary aria-selected:hover:border-primary aria-selected:hover:bg-primary-subtle aria-selected:hover:text-primary"
           onClick={() => setTab("list")}
         >
           Thông báo
           {unread > 0 && (
             <span
               aria-hidden="true"
-              className="ml-2 rounded-full bg-danger px-2 py-0.5 text-xs text-white"
+              className="shrink-0 rounded-full bg-danger px-2 py-0.5 text-xs whitespace-nowrap text-white"
             >
               {unread > 99 ? "99+" : unread}
             </span>
@@ -472,7 +472,7 @@ export function NotificationsView({
           variant="secondary"
           role="tab"
           aria-selected={tab === "settings"}
-          className="min-h-touch rounded-md border px-2.5 text-sm sm:px-4 aria-selected:border-primary aria-selected:bg-primary-subtle aria-selected:font-semibold aria-selected:text-primary aria-selected:hover:border-primary aria-selected:hover:bg-primary-subtle aria-selected:hover:text-primary"
+          className="min-h-touch rounded-md border text-sm max-sm:px-2.5 sm:px-4 aria-selected:border-primary aria-selected:bg-primary-subtle aria-selected:font-semibold aria-selected:text-primary aria-selected:hover:border-primary aria-selected:hover:bg-primary-subtle aria-selected:hover:text-primary"
           onClick={() => setTab("settings")}
         >
           Cài đặt kênh nhận

@@ -579,7 +579,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
         )}
         <section className="rounded-xl border border-border bg-surface p-6 shadow-sm">
           {step === 0 && (
-            <div className="grid gap-5 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               {competitionListError && (
                 <p role="status" className="md:col-span-2 text-sm text-warning">
                   {competitionListError}
@@ -661,7 +661,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
           )}
           {step === 1 && (
             <div className="space-y-6">
-              <div className="grid gap-5 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
                 <div>{field("Sĩ số đội tối thiểu", "teamSizeMin", "number")}</div>
                 <div>{field("Sĩ số đội tối đa", "teamSizeMax", "number")}</div>
                 <div>
@@ -802,7 +802,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
               {values.rounds.map((round, index) => (
                 <fieldset
                   key={index}
-                  className="grid gap-4 rounded-lg border border-border p-4 md:grid-cols-2"
+                  className="grid grid-cols-1 gap-4 rounded-lg border border-border p-4 md:grid-cols-2"
                 >
                   <legend className="px-2 font-semibold">Vòng {index + 1}</legend>
                   <label className={labelClass}>

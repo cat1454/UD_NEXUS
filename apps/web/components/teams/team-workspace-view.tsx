@@ -339,7 +339,7 @@ export function TeamWorkspaceView({
     return (
       <div className="flex flex-col gap-6">
         <LoadingSkeleton variant="lines" count={2} label="Đang tải không gian đội thi" />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <LoadingSkeleton variant="table" count={3} label="Đang tải danh sách thành viên" />
           <LoadingSkeleton variant="card" count={1} label="Đang tải thông tin mã mời" />
         </div>
@@ -535,7 +535,7 @@ export function TeamWorkspaceView({
       </header>
 
       {/* Bố cục chính 2 cột trên desktop, 1 cột trên mobile 375px */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         {/* Cột trái: Điều kiện QT3 + Danh sách thành viên + Vòng thi hiện tại */}
         <div className="flex min-w-0 flex-col gap-6">
           {/* Trạng thái điều kiện liên trường QT3 */}
