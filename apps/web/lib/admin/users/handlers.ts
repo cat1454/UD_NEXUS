@@ -168,7 +168,7 @@ export function createVerifyAdminUserHandler(
 
       const nextStatus = verified ? "MANUALLY_VERIFIED" : "UNVERIFIED";
       const reason = body.reason;
-      await deps.recordAudit(tx, {
+      const audit = await deps.recordAudit(tx, {
         actorId: session.user.id,
         action: verified ? "STUDENT_VERIFIED" : "STUDENT_VERIFICATION_REJECTED",
         targetId: user.id,
@@ -181,6 +181,13 @@ export function createVerifyAdminUserHandler(
           verifiedById: verified ? session.user.id : user.verifiedById,
         },
         createdAt: now,
+      });
+      await deps.notifyStudent(tx, {
+        userId: user.id,
+        auditId: audit.id,
+        decision: body.decision,
+        reason,
+        correlationId,
       });
 
       return {
