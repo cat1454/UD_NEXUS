@@ -8,6 +8,11 @@ import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, deriveCsrfToken, hashToken } from "@/lib/auth/session";
 
 import {
+  notifyStudentVerification,
+  type StudentVerificationNotice,
+} from "@/lib/notifications/student-verification";
+
+import {
   defaultOrganizerStudentVerificationDeps,
   recordStudentVerificationAudit,
   type OrganizerStudentVerificationDeps,
@@ -140,6 +145,7 @@ interface FakeMembershipRecord {
 
 interface FakeCompetitionRecord {
   id: string;
+  title: string;
   status: "DRAFT" | "PUBLISHED" | "JUDGING" | "RESULTS_STAGED" | "RESULTS_PUBLISHED" | "ARCHIVED";
   organizerUnitId: string;
   organizerUnit: {
@@ -178,12 +184,14 @@ function makeDefaultData() {
   const competitions: FakeCompetitionRecord[] = [
     {
       id: COMP_A_ID,
+      title: "Cuộc thi A",
       status: "PUBLISHED",
       organizerUnitId: UNIT_A_ID,
       organizerUnit: { status: "APPROVED" },
     },
     {
       id: COMP_B_ID,
+      title: "Cuộc thi B",
       status: "PUBLISHED",
       organizerUnitId: UNIT_B_ID,
       organizerUnit: { status: "APPROVED" },
@@ -412,6 +420,7 @@ function makeFakeDeps(options?: {
   simulateConcurrentUpdateRace?: boolean;
 }) {
   const audits: StudentVerificationAuditEntry[] = [];
+  const notices: StudentVerificationNotice[] = [];
   const rawQueries: string[] = [];
   let updateManyCalls = 0;
   const data = makeDefaultData();
@@ -666,12 +675,18 @@ function makeFakeDeps(options?: {
     now: () => NOW,
     recordAudit: (_tx, entry) => {
       audits.push(entry);
+      return Promise.resolve({ id: BigInt(audits.length) });
+    },
+    notifyStudent: (_tx, notice) => {
+      notices.push(notice);
+      return Promise.resolve();
     },
   };
 
   return {
     deps,
     audits,
+    notices,
     rawQueries,
     getUpdateManyCalls: () => updateManyCalls,
     users: data.users,
@@ -714,6 +729,7 @@ describe("OpenAPI registration & default deps cho API-105 và API-106", () => {
     expect(defaultOrganizerStudentVerificationDeps.recordAudit).toBe(
       recordStudentVerificationAudit,
     );
+    expect(defaultOrganizerStudentVerificationDeps.notifyStudent).toBe(notifyStudentVerification);
   });
 });
 
@@ -923,7 +939,7 @@ describe("API-105 GET /api/v1/organizer/competitions/{competitionId}/unverified-
 
 describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/{userId}/verification", () => {
   it("VERIFY lấy lockUserIdentityForUpdate + FOR SHARE, chuyển sang MANUALLY_VERIFIED, giữ vai trò STUDENT và ghi audit không chứa PII dư thừa", async () => {
-    const { deps, audits, rawQueries, getUpdateManyCalls, users } = makeFakeDeps();
+    const { deps, audits, notices, rawQueries, getUpdateManyCalls, users } = makeFakeDeps();
     const handler = apiRoute(
       verifyOrganizerStudentEndpoint,
       createVerifyOrganizerStudentHandler(deps),
@@ -998,10 +1014,18 @@ describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/
     });
     expect(JSON.stringify(audits[0]!.beforeData)).not.toContain("minh.nguyen@gmail.com");
     expect(JSON.stringify(audits[0]!.afterData)).not.toContain("102240001");
+    expect(notices).toEqual([
+      expect.objectContaining({
+        userId: STUDENT_1_ID,
+        auditId: 1n,
+        decision: "VERIFY",
+        competitionTitle: "Cuộc thi A",
+      }),
+    ]);
   });
 
   it("REJECT bắt buộc có reason, chặn ký tự NUL (400), không chạy UPDATE users thừa và vẫn ghi audit STUDENT_VERIFICATION_REJECTED", async () => {
-    const { deps, audits, getUpdateManyCalls, users } = makeFakeDeps({
+    const { deps, audits, notices, getUpdateManyCalls, users } = makeFakeDeps({
       session: makeFakeSession({ userId: COLLAB_A_ID, systemRole: "STAFF" }),
     });
     const handler = apiRoute(
@@ -1035,6 +1059,7 @@ describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/
     expect(nulReasonRes.status).toBe(400);
     expect(((await nulReasonRes.json()) as ErrorBody).errorCode).toBe("VALIDATION_ERROR");
     expect(audits).toHaveLength(0);
+    expect(notices).toHaveLength(0);
 
     const validRejectRes = await handler(
       makeAuthedRequest(
@@ -1064,6 +1089,15 @@ describe("API-106 PATCH /api/v1/organizer/competitions/{competitionId}/students/
       reason: "MSSV sai định dạng khóa 2024 VKU",
       createdAt: NOW,
     });
+    expect(notices).toEqual([
+      expect.objectContaining({
+        userId: STUDENT_2_ID,
+        auditId: 1n,
+        decision: "REJECT",
+        reason: "MSSV sai định dạng khóa 2024 VKU",
+        competitionTitle: "Cuộc thi A",
+      }),
+    ]);
   });
 
   it("chặn thành viên BTC là sinh viên tự duyệt xác minh cho chính mình với 403 FORBIDDEN (ADR-24)", async () => {

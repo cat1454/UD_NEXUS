@@ -187,6 +187,7 @@ export function createVerifyAdminUserHandler(
         auditId: audit.id,
         decision: body.decision,
         reason,
+        competitionTitle: null,
         correlationId,
       });
 

@@ -34,7 +34,6 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
   const router = useRouter();
   const [identity, setIdentity] = useState<StudentIdentityState>(initialIdentity);
   const [identityDialogOpen, setIdentityDialogOpen] = useState(false);
-  const [identityDialogOtpOnly, setIdentityDialogOtpOnly] = useState(false);
   const [identityDialogReason, setIdentityDialogReason] = useState<string | undefined>(undefined);
   const [identitySuccessMessage, setIdentitySuccessMessage] = useState<string | null>(null);
 
@@ -47,8 +46,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
   const verificationBadge = describeVerificationBadge(identity.verificationStatus);
   const mySchool = identity.university ? schoolVisual(identity.university.code) : null;
 
-  function openIdentityModal(options: { readonly otpOnly?: boolean; readonly reason?: string }) {
-    setIdentityDialogOtpOnly(options.otpOnly ?? false);
+  function openIdentityModal(options: { readonly reason?: string }) {
     setIdentityDialogReason(options.reason);
     setIdentityDialogOpen(true);
   }
@@ -179,7 +177,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
       {/* Gợi ý nâng cấp lên DOMAIN_VERIFIED (không chặn luồng) khi đã khai báo dự phòng */}
       {identity.hasValidIdentity && identity.verificationStatus === "UNVERIFIED" && (
         <section
-          aria-label="Xác minh nhanh bằng email trường"
+          aria-label="Xác minh hoặc sửa hồ sơ sinh viên"
           className="flex flex-col gap-3 rounded-lg border border-border bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-start gap-3">
@@ -196,14 +194,13 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
             size="sm"
             onClick={() =>
               openIdentityModal({
-                otpOnly: true,
                 reason:
-                  "Xác minh bằng mã OTP 6 số gửi tới email trường Đại học Đà Nẵng để nhận huy hiệu Đã xác thực trường ngay mà không cần chờ đối chiếu.",
+                  "Xác minh bằng email trường để nhận huy hiệu ngay, hoặc sửa trường và MSSV nếu bạn khai nhầm.",
               })
             }
             className="shrink-0"
           >
-            Xác minh email trường
+            Xác minh hoặc sửa MSSV
           </Button>
         </section>
       )}
@@ -437,7 +434,6 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
         onClose={() => setIdentityDialogOpen(false)}
         contextReason={identityDialogReason}
         initialHasStudentCodeConsent={identity.hasStudentCodeConsent}
-        otpOnly={identityDialogOtpOnly}
         onCompleted={handleIdentityCompleted}
       />
     </div>

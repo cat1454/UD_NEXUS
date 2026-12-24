@@ -2048,7 +2048,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/students/{userId}/verification",
       "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao)",
       "input": "Path: competitionId, userId / Body: decision (VERIFY|REJECT), reason",
-      "responses": "200 verificationStatus = MANUALLY_VERIFIED hoặc giữ UNVERIFIED kèm lý do; ghi audit_logs / 404 NOT_FOUND (không thuộc cuộc thi)"
+      "responses": "200 verificationStatus = MANUALLY_VERIFIED hoặc giữ UNVERIFIED kèm lý do; ghi audit_logs và báo cho sinh viên trong cùng giao dịch / 404 NOT_FOUND (không thuộc cuộc thi)"
     },
     {
       "id": "API-107",

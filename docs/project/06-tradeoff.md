@@ -399,7 +399,14 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Bối cảnh:** Trang Thẩm định ghi là người nhận có thông báo kèm lý do, nhưng API-120 chỉ ghi nhật ký. Sinh viên bị từ chối không được báo, lại không xem được lý do ở màn nào, trong khi bị chặn tạo và vào đội (ADR-48).
 - **Quyết định:** API-120 báo kết quả cho sinh viên trong cùng giao dịch. Khi từ chối, thông báo kèm nguyên văn lý do và cách xử lý. Khi xác minh, ghi chú đối chiếu chỉ nằm trong nhật ký. Hộp thoại từ chối nói rõ là lý do sẽ gửi cho sinh viên.
 - **Đã cân nhắc:** Không chép lý do như thông báo NCKH ở ADR-48. Ở NCKH người nhận mở hồ sơ là thấy lý do, còn ở đây không có màn nào để xem.
-- **Hệ quả:** Thông báo thuộc nhóm `ROLE_EVENTS` nên sinh viên chỉ nhận trong ứng dụng, không có email. Quản trị viên không ghi thông tin của người khác vào ô lý do. API-106 của Ban tổ chức vẫn chưa báo cho sinh viên.
+- **Hệ quả:** Thông báo thuộc nhóm `ROLE_EVENTS` nên sinh viên chỉ nhận trong ứng dụng, không có email. Quản trị viên không ghi thông tin của người khác vào ô lý do. API-106 của Ban tổ chức xem ADR-52.
+
+### ADR-52 · Báo cho sinh viên khi Ban tổ chức xét xác minh (24/12/2026)
+
+- **Bối cảnh:** ADR-51 mới áp dụng cho API-120. Khi Ban tổ chức xét ở API-106, quyết định và lý do chỉ nằm trong nhật ký. Người đã khai MSSV cũng không sửa được trên giao diện, dù API-08 cho phép.
+- **Quyết định:** API-106 báo kết quả trong cùng giao dịch, kèm tên cuộc thi; khi từ chối thì gửi nguyên văn lý do. Trang Đội cho người chưa xác minh sửa trường và MSSV, không chỉ nhập mã OTP.
+- **Đã cân nhắc:** Không dùng lại câu của API-120, vì Ban tổ chức từ chối không chặn tạo và vào đội (ADR-48). Không gộp nhiều lần từ chối thành một thông báo, vì lý do mỗi lần có thể khác.
+- **Hệ quả:** Thông báo chỉ hiện trong ứng dụng như ADR-51. Thành viên Ban tổ chức không ghi thông tin của người khác vào ô lý do.
 
 ## Sổ rủi ro
 

@@ -51,6 +51,10 @@ export {
   type TeamMemberJoinedInput,
 } from "./team";
 export {
+  buildStudentVerificationDecidedEvent,
+  type StudentVerificationDecidedInput,
+} from "./student-verification";
+export {
   buildResearchInvitationExpiredEvent,
   type ResearchInvitationExpiredInput,
 } from "./research";

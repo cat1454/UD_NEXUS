@@ -205,7 +205,7 @@ export function CompetitionTeamsVerificationView({
       await fetchUnverifiedStudents(currentPage);
     } else {
       setStatusNotice(
-        `Đã từ chối xác minh sinh viên ${targetName} và ghi nhận lý do đối chiếu vào nhật ký.`,
+        `Đã từ chối xác minh sinh viên ${targetName}. Sinh viên nhận thông báo kèm lý do.`,
       );
     }
   }
@@ -437,7 +437,7 @@ export function CompetitionTeamsVerificationView({
         }
         description={
           isRejectDialog
-            ? "Sinh viên vẫn giữ trạng thái chưa xác minh. Lý do từ chối bắt buộc được lưu vào nhật ký đối chiếu."
+            ? "Sinh viên vẫn giữ trạng thái chưa xác minh và nhận thông báo kèm lý do bạn ghi."
             : "Tài khoản sinh viên sẽ được cấp trạng thái xác minh thủ công để tham gia đầy đủ cuộc thi."
         }
       >
