@@ -1,5 +1,5 @@
 // Hồ sơ đơn vị trả cho Quản trị ĐHĐN (API-118 và các API ghi trong nhóm này).
-import { unitUniversity } from "@ud-nexus/core";
+import { pendingUnitAutoApproveAt, unitUniversity } from "@ud-nexus/core";
 import type { Prisma } from "@ud-nexus/db";
 
 export const ADMIN_UNIT_SELECT = {
@@ -18,7 +18,7 @@ export const ADMIN_UNIT_SELECT = {
   suspendedAt: true,
   suspendedReason: true,
   university: { select: { id: true, code: true, name: true } },
-  parent: { select: { id: true, name: true } },
+  parent: { select: { id: true, name: true, suspendedAt: true } },
   members: { where: { role: "LEAD", revokedAt: null }, select: { userId: true }, take: 1 },
   invitations: {
     where: { kind: "ORGANIZER_MEMBER", memberRole: "LEAD" },
@@ -46,7 +46,8 @@ export function serializeAdminUnit(row: AdminUnitRow, now: Date) {
   return {
     ...unit,
     university: unitUniversity(university),
-    parentUnit: parent,
+    parentUnit: parent === null ? null : { id: parent.id, name: parent.name },
+    autoApproveAt: pendingUnitAutoApproveAt(row)?.toISOString() ?? null,
     hasLead: members.length > 0,
     leadInvitation: leadInvitationOf(row, now),
     createdAt: unit.createdAt.toISOString(),

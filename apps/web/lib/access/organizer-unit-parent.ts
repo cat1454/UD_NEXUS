@@ -59,6 +59,7 @@ export async function attachParentUnit(
   tx: Prisma.TransactionClient,
   unitId: string,
   parentUnitId: string,
+  now: Date,
 ): Promise<void> {
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('organizer_unit_tree'))`;
   await tx.$queryRaw`SELECT id FROM organizer_units WHERE id = ${unitId}::uuid FOR UPDATE`;
@@ -80,7 +81,14 @@ export async function attachParentUnit(
       message: "Không thể chọn đơn vị cấp dưới làm đơn vị quản lý.",
       hint: "Chọn một đơn vị không nằm bên dưới đơn vị này.",
     });
-  await tx.organizerUnit.update({ where: { id: unitId }, data: { parentId: parentUnitId } });
+  await tx.organizerUnit.update({
+    where: { id: unitId },
+    data: {
+      parentId: parentUnitId,
+      // Cấp trên mới chưa từng thấy hồ sơ này, nên hạn duyệt tính từ lúc gắn.
+      ...(unit.status === "PENDING" ? { submittedAt: now } : {}),
+    },
+  });
 }
 
 /** Danh sách theo đúng quy tắc của `assertParentUnit`. */

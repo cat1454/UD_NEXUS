@@ -18,7 +18,7 @@ import {
 } from "./endpoints";
 import { createGrantOrganizerUnitHandler, createInviteUnitLeadHandler } from "./grant";
 import { createListAdminOrganizerUnitsHandler } from "./handlers";
-import { callRoute, createActor, type TestActor } from "./units-fixture";
+import { callRoute, createActor, createTestUnit, type TestActor } from "./units-fixture";
 
 const NOW = new Date("2026-12-24T08:00:00.000Z");
 const DAY_MS = 86_400_000;
@@ -60,6 +60,43 @@ const resend = (unitId: string, leadEmail = LEAD_EMAIL, actor = admin) =>
   callRoute(inviteLead, { actor, params: { unitId }, body: { leadName: "Người mới", leadEmail } });
 const pendingInvitation = () =>
   db.prisma.invitation.findFirstOrThrow({ where: { status: "PENDING" } });
+
+describe("API-118 danh sách đơn vị", () => {
+  it("lọc theo trạng thái và trường, phân trang, kèm hạn tự duyệt", async () => {
+    const factories = createTestFactories(db.prisma);
+    const [first, second] = [await factories.university(), await factories.university()];
+    const parent = await createTestUnit(db.prisma, {
+      unitType: "STUDENT_ASSOCIATION",
+      universityId: first.id,
+    });
+    const club = (universityId: string, parentId: string | null) =>
+      createTestUnit(db.prisma, {
+        unitType: "CLUB",
+        universityId,
+        parentId,
+        status: "PENDING",
+        submittedAt: NOW,
+      });
+    const waiting = await club(first.id, parent.id);
+    await club(second.id, null);
+    const read = async (query: string) =>
+      (await callRoute(list, { actor: admin, method: "GET", query })).body;
+
+    expect(await read(`?status=PENDING&universityId=${first.id}&page=1&size=1`)).toMatchObject({
+      data: [
+        {
+          id: waiting.id,
+          parentUnit: { id: parent.id, name: parent.name },
+          autoApproveAt: new Date(NOW.getTime() + 15 * DAY_MS).toISOString(),
+        },
+      ],
+      meta: { page: 1, size: 1, total: 1, totalPages: 1 },
+    });
+    expect(await read(`?status=PENDING&universityId=${second.id}`)).toMatchObject({
+      data: [{ parentUnit: null, autoApproveAt: null }],
+    });
+  });
+});
 
 describe("API-205 cấp đơn vị", () => {
   it("đơn vị APPROVED ngay, kèm lời mời, sự kiện gửi thư và nhật ký", async () => {

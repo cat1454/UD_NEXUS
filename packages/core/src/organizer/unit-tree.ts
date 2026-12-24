@@ -13,6 +13,8 @@ export const ORGANIZER_UNIT_TYPES = [
 ] as const;
 export type OrganizerUnitType = (typeof ORGANIZER_UNIT_TYPES)[number];
 
+export const PARENT_UNIT_REQUIRED = "Chọn đơn vị quản lý trực tiếp.";
+
 /** Hai nhánh quản lý ngang cấp. Chỉ hai loại này làm cấp trên và có đơn vị cấp ĐHĐN. */
 export const MANAGING_UNIT_TYPES = ["YOUTH_UNION", "STUDENT_ASSOCIATION"] as const;
 
@@ -45,6 +47,20 @@ export const GRANTABLE_UNIT_TYPES = [
   "STUDENT_ASSOCIATION",
   "EQUIVALENT_UNIT",
 ] as const;
+
+/** Loại tự đăng ký được. Khoa, Trường chỉ còn ở dữ liệu cũ; đơn vị mới do Quản trị cấp (ADR-55). */
+export const SELF_REGISTERED_UNIT_TYPES = [
+  "CLUB",
+  "STUDENT_ASSOC_BRANCH",
+  "YOUTH_UNION_BRANCH",
+  "STUDENT_ASSOCIATION",
+  "YOUTH_UNION",
+] as const;
+export type SelfRegisteredUnitType = (typeof SELF_REGISTERED_UNIT_TYPES)[number];
+
+export function isSelfRegisteredUnitType(unitType: string): unitType is SelfRegisteredUnitType {
+  return SELF_REGISTERED_UNIT_TYPES.some((type) => type === unitType);
+}
 
 export function isManagingUnitType(unitType: string): boolean {
   return MANAGING_UNIT_TYPES.some((type) => type === unitType);
@@ -79,6 +95,16 @@ export function assertUnitScope(unit: UnitScope): void {
     invalidField("universityId", "Chọn trường. Loại đơn vị này phải thuộc một trường.");
 }
 
+/** Đơn vị tự đăng ký phải có cấp trên trực tiếp, vì chỉ cấp trên mới duyệt hồ sơ (ADR-55). */
+export function assertSelfRegistered(
+  unitType: string,
+  parentUnitId: string | null,
+): asserts parentUnitId is string {
+  if (!isSelfRegisteredUnitType(unitType))
+    invalidField("unitType", "Loại đơn vị này do Quản trị viên Đại học Đà Nẵng cấp.");
+  if (parentUnitId === null) invalidField("parentUnitId", PARENT_UNIT_REQUIRED);
+}
+
 const BRANCH_NAME: Readonly<Record<ManagingUnitType, string>> = {
   YOUTH_UNION: "Đoàn",
   STUDENT_ASSOCIATION: "Hội Sinh viên",
@@ -109,10 +135,39 @@ export function assertParentUnit(unit: UnitScope, parent: ParentUnit): void {
 }
 
 /** Quá số ngày này kể từ lần gửi gần nhất, Quản trị ĐHĐN duyệt thay đơn vị quản lý trực tiếp. */
-export const PARENT_REVIEW_DAYS = 7;
+/** Cấp trên chưa quyết định sau số ngày này thì hệ thống tự duyệt (ADR-55). */
+export const UNIT_AUTO_APPROVE_DAYS = 15;
+/** Nhắc Chủ trì cấp trên một lần khi hồ sơ còn từng này ngày. */
+export const UNIT_REVIEW_REMINDER_DAYS = 3;
 const DAY_MS = 86_400_000;
 
-/** Đúng 7 ngày vẫn thuộc hạn của đơn vị quản lý trực tiếp. */
+/** Đúng 15 ngày vẫn thuộc hạn của cấp trên; sau mốc này hệ thống tự duyệt. */
+export function unitAutoApproveAt(submittedAt: Date): Date {
+  return new Date(submittedAt.getTime() + UNIT_AUTO_APPROVE_DAYS * DAY_MS);
+}
+
 export function isUnitReviewOverdue(submittedAt: Date, now: Date): boolean {
-  return now.getTime() - submittedAt.getTime() > PARENT_REVIEW_DAYS * DAY_MS;
+  return now > unitAutoApproveAt(submittedAt);
+}
+
+/** Từ lúc còn đúng 3 ngày tới hết hạn. */
+export function isUnitReviewReminderDue(submittedAt: Date, now: Date): boolean {
+  const remindFrom = unitAutoApproveAt(submittedAt).getTime() - UNIT_REVIEW_REMINDER_DAYS * DAY_MS;
+  return now.getTime() >= remindFrom && !isUnitReviewOverdue(submittedAt, now);
+}
+
+export interface PendingUnitReview {
+  readonly status: string;
+  readonly submittedAt: Date;
+  readonly parent: { readonly suspendedAt: Date | null } | null;
+}
+
+/**
+ * Hạn tự duyệt để hiện cho người dùng. `null` khi hồ sơ không ở diện tự duyệt: không còn chờ, chưa có
+ * cấp trên, hoặc cấp trên đang tạm dừng.
+ */
+export function pendingUnitAutoApproveAt(unit: PendingUnitReview): Date | null {
+  const isEligible =
+    unit.status === "PENDING" && unit.parent !== null && unit.parent.suspendedAt === null;
+  return isEligible ? unitAutoApproveAt(unit.submittedAt) : null;
 }

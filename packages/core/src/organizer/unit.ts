@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "../api/errors";
-import { ORGANIZER_UNIT_TYPES } from "./unit-tree";
+import { PARENT_UNIT_REQUIRED, SELF_REGISTERED_UNIT_TYPES } from "./unit-tree";
 
 const lowerUuid = z.uuid().transform((value) => value.toLowerCase());
 
@@ -19,12 +19,11 @@ export const organizerEvidenceUrlSchema = z
 
 export const organizerUnitFieldsSchema = z.strictObject({
   name: z.string().trim().min(1).max(255),
-  /** Ban/Đơn vị tương đương do Quản trị ĐHĐN cấp, không tự đăng ký (ADR-55). */
-  unitType: z.enum(ORGANIZER_UNIT_TYPES).exclude(["EQUIVALENT_UNIT"]),
-  /** `null`: đơn vị cấp ĐHĐN; chỉ dùng cho Đoàn và Hội Sinh viên (ADR-44). */
+  unitType: z.enum(SELF_REGISTERED_UNIT_TYPES),
+  /** `null`: đơn vị thuộc cơ quan ĐHĐN; chỉ dùng cho Đoàn và Hội Sinh viên (ADR-44). */
   universityId: lowerUuid.nullable(),
-  /** Đơn vị quản lý trực tiếp; bỏ qua hoặc `null` là chưa chọn. */
-  parentUnitId: lowerUuid.nullable().optional(),
+  /** Đơn vị quản lý trực tiếp, cũng là bên duyệt hồ sơ (ADR-55). */
+  parentUnitId: z.uuid({ error: PARENT_UNIT_REQUIRED }).transform((value) => value.toLowerCase()),
   contactName: z.string().trim().min(1).max(120),
   contactEmail: z.string().trim().toLowerCase().email().max(255),
   evidenceUrl: organizerEvidenceUrlSchema,
@@ -34,6 +33,9 @@ export const createOrganizerUnitSchema = organizerUnitFieldsSchema;
 export const updateOrganizerUnitSchema = organizerUnitFieldsSchema
   .partial()
   .refine((value) => Object.keys(value).length > 0, "Cần cung cấp ít nhất một trường hồ sơ.");
+
+/** Lý do tạm dừng được gửi nguyên văn trong thông báo cho thành viên đơn vị. */
+export const UNIT_SUSPENSION_REASON_MAX_LENGTH = 500;
 
 /** Đơn vị bị Quản trị ĐHĐN tạm dừng: không tạo, phát hành cuộc thi, mời thành viên hay duyệt cấp dưới. */
 export function assertUnitNotSuspended(suspendedAt: Date | null): void {

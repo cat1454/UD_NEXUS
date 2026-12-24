@@ -21,6 +21,8 @@ import {
 } from "./handlers";
 
 const now = new Date("2026-12-15T12:00:00Z");
+/** Không tính đơn vị quản lý do fixture tạo sẵn. */
+const OWN_UNITS = { unitType: "CLUB" };
 let db: IsolatedTestDatabase;
 beforeAll(async () => {
   db = await createIsolatedTestDatabase("it_t025");
@@ -55,8 +57,13 @@ async function fixture() {
     [CSRF_HEADER]: deriveCsrfToken(session.token),
     "content-type": "application/json",
   };
+  const parent = await factories.organizerUnit({
+    universityId: university.id,
+    unitType: "STUDENT_ASSOCIATION",
+  });
   const body = {
     universityId: university.id,
+    parentUnitId: parent.id,
     name: "Club",
     unitType: "CLUB",
     contactName: "Contact",
@@ -89,15 +96,13 @@ async function submitted() {
 }
 
 describe("organizer units on PostgreSQL", () => {
-  it.each(["name", "unitType", "universityId", "contactName", "contactEmail", "evidenceUrl"])(
+  it.each(["name", "unitType", "contactName", "contactEmail", "evidenceUrl"])(
     "updates only requested dossier field %s",
     async (field) => {
       const f = await submitted();
-      const otherUniversity = await f.factories.university();
       const values: Record<string, string> = {
         name: "Renamed",
-        unitType: "FACULTY",
-        universityId: otherUniversity.id,
+        unitType: "STUDENT_ASSOC_BRANCH",
         contactName: "New contact",
         contactEmail: "new@example.test",
         evidenceUrl: "http://example.test/new",
@@ -245,7 +250,7 @@ describe("organizer units on PostgreSQL", () => {
       ),
     );
     expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
-    expect(await db.prisma.organizerUnit.count()).toBe(1);
+    expect(await db.prisma.organizerUnit.count({ where: OWN_UNITS })).toBe(1);
     expect(await db.prisma.organizerMember.count()).toBe(1);
     expect(
       (await routes().post(request("POST", f.headers, { ...f.body, universityId: randomUUID() })))
@@ -314,7 +319,10 @@ describe("organizer units on PostgreSQL", () => {
     const second = await routes().post(request("POST", f.headers, { ...f.body, name: "Second" }));
     expect(second.status).toBe(201);
     await db.prisma.organizerUnit.updateMany({ data: { createdAt: now } });
-    const expected = await db.prisma.organizerUnit.findMany({ orderBy: { id: "desc" } });
+    const expected = await db.prisma.organizerUnit.findMany({
+      where: OWN_UNITS,
+      orderBy: { id: "desc" },
+    });
     for (const page of [1, 2, 3]) {
       const data = paginatedSchema(organizerUnitItemSchema).parse(
         await (
@@ -335,7 +343,7 @@ describe("organizer units on PostgreSQL", () => {
     ).toBe(403);
     await db.prisma.consentRecord.updateMany({ data: { withdrawnAt: now } });
     expect((await routes().post(request("POST", f.headers, f.body))).status).toBe(403);
-    expect(await db.prisma.organizerUnit.count()).toBe(0);
+    expect(await db.prisma.organizerUnit.count({ where: OWN_UNITS })).toBe(0);
   });
   it("rolls back a unit if inserting its creator membership fails", async () => {
     const f = await fixture();
@@ -347,7 +355,7 @@ describe("organizer units on PostgreSQL", () => {
     );
     try {
       expect((await routes().post(request("POST", f.headers, f.body))).status).toBe(500);
-      expect(await db.prisma.organizerUnit.count()).toBe(0);
+      expect(await db.prisma.organizerUnit.count({ where: OWN_UNITS })).toBe(0);
     } finally {
       await db.prisma.$executeRawUnsafe("DROP TRIGGER reject_member ON organizer_members");
       await db.prisma.$executeRawUnsafe("DROP FUNCTION reject_member()");

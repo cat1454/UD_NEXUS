@@ -10,6 +10,7 @@ import { apiRoute } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import { createOrganizerInvitationHandler } from "@/lib/invitations/create";
 import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
+import { defaultChildUnitDeps } from "@/lib/organizer/child-units/deps";
 import { reviewChildUnitEndpoint } from "@/lib/organizer/child-units/endpoints";
 import { createReviewChildUnitHandler } from "@/lib/organizer/child-units/handlers";
 import {
@@ -34,7 +35,6 @@ import { createTeamEndpoint } from "@/lib/teams/endpoints";
 import { createCreateTeamHandler } from "@/lib/teams/handlers";
 import { generateTeamInviteCredentials } from "@/lib/teams/invite-crypto";
 
-import { defaultAdminOrganizerUnitDeps } from "./deps";
 import { suspendOrganizerUnitEndpoint } from "./endpoints";
 import { createSuspendOrganizerUnitHandler } from "./suspension";
 import { callRoute, createActor, createTestUnit, type TestActor } from "./units-fixture";
@@ -54,7 +54,7 @@ const invite = apiRoute(
 );
 const reviewChild = apiRoute(
   reviewChildUnitEndpoint,
-  createReviewChildUnitHandler({ ...defaultAdminOrganizerUnitDeps, ...deps }),
+  createReviewChildUnitHandler({ ...defaultChildUnitDeps, ...deps }),
 );
 const register = apiRoute(createOrganizerUnitEndpoint, createCreateOrganizerUnitHandler(deps));
 const candidates = apiRoute(
@@ -136,7 +136,8 @@ const competitionBody = (unitId: string) => ({
   })),
   dropPrompt: "Tìm đồng đội.",
   dropQuestions: ["Bạn mạnh gì?"],
-  dropSchedule: [{ startsAt: daysFromNow(2).toISOString() }],
+  // Phiên ghép đội luôn bắt đầu lúc 20 giờ Việt Nam.
+  dropSchedule: [{ startsAt: "2026-12-26T13:00:00.000Z" }],
 });
 
 describe("API-207 tạm dừng và mở lại", () => {

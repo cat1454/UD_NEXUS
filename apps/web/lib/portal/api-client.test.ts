@@ -37,7 +37,7 @@ describe("api-client", () => {
   it("trả lỗi NETWORK_ERROR thay vì ném ngoại lệ khi mất mạng lúc lấy CSRF", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
-    const result = await requestPortalJson("/api/v1/admin/organizer-units/u1/review", {
+    const result = await requestPortalJson("/api/v1/organizer/units/u1/child-units/u2/review", {
       method: "PATCH",
       body: { decision: "REJECT", reason: "Thiếu minh chứng" },
     });
@@ -61,7 +61,7 @@ describe("api-client", () => {
       .mockRejectedValueOnce(new TypeError("NetworkError when attempting to fetch resource."));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await requestPortalJson("/api/v1/admin/organizer-units/u1/review", {
+    const result = await requestPortalJson("/api/v1/organizer/units/u1/child-units/u2/review", {
       method: "PATCH",
       body: { decision: "REJECT", reason: "Thiếu minh chứng" },
     });

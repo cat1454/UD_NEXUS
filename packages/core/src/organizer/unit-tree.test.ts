@@ -5,6 +5,8 @@ import {
   assertParentUnit,
   assertUnitScope,
   isUnitReviewOverdue,
+  isUnitReviewReminderDue,
+  pendingUnitAutoApproveAt,
   unitUniversity,
 } from "./unit-tree";
 
@@ -86,10 +88,31 @@ describe("đơn vị cấp ĐHĐN", () => {
   });
 });
 
-describe("isUnitReviewOverdue", () => {
-  it("đúng 7 ngày chưa quá hạn, thêm 1 mili giây là quá hạn", () => {
-    const submittedAt = new Date("2026-12-01T00:00:00.000Z");
-    expect(isUnitReviewOverdue(submittedAt, new Date("2026-12-08T00:00:00.000Z"))).toBe(false);
-    expect(isUnitReviewOverdue(submittedAt, new Date("2026-12-08T00:00:00.001Z"))).toBe(true);
+describe("hạn duyệt 15 ngày (ADR-55)", () => {
+  const submittedAt = new Date("2026-12-01T00:00:00.000Z");
+  const at = (iso: string) => new Date(iso);
+
+  it("đúng 15 ngày chưa quá hạn, thêm 1 mili giây là quá hạn", () => {
+    expect(isUnitReviewOverdue(submittedAt, at("2026-12-16T00:00:00.000Z"))).toBe(false);
+    expect(isUnitReviewOverdue(submittedAt, at("2026-12-16T00:00:00.001Z"))).toBe(true);
+  });
+
+  it("nhắc từ lúc còn đúng 3 ngày tới hết hạn", () => {
+    const isDue = (iso: string) => isUnitReviewReminderDue(submittedAt, at(iso));
+    expect(isDue("2026-12-12T23:59:59.999Z")).toBe(false);
+    expect(isDue("2026-12-13T00:00:00.000Z")).toBe(true);
+    expect(isDue("2026-12-16T00:00:00.000Z")).toBe(true);
+    expect(isDue("2026-12-16T00:00:00.001Z")).toBe(false);
+  });
+
+  it("chỉ hồ sơ đang chờ có cấp trên hoạt động mới có hạn tự duyệt", () => {
+    const active = { suspendedAt: null };
+    const dueAt = (status: string, parent: { suspendedAt: Date | null } | null) =>
+      pendingUnitAutoApproveAt({ status, submittedAt, parent });
+    expect(dueAt("PENDING", active)).toEqual(at("2026-12-16T00:00:00.000Z"));
+    expect(dueAt("PENDING", null)).toBeNull();
+    expect(dueAt("PENDING", { suspendedAt: submittedAt })).toBeNull();
+    expect(dueAt("NEEDS_INFO", active)).toBeNull();
+    expect(dueAt("APPROVED", active)).toBeNull();
   });
 });

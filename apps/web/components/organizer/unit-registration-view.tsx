@@ -4,7 +4,7 @@
 // Người chưa có đơn vị thấy biểu mẫu ngay. "Bổ sung hồ sơ" mở biểu mẫu đã điền sẵn, cuộn tới và đặt
 // focus vào tiêu đề biểu mẫu. Nhãn trạng thái dùng chung với trang Thẩm định của Quản trị. Nút gửi là
 // CTA đen duy nhất của màn (SC-21), khóa kèm dòng lý do tới khi các ô có dấu * đã điền.
-import { isManagingUnitType } from "@ud-nexus/core/organizer";
+import { isManagingUnitType, isSelfRegisteredUnitType } from "@ud-nexus/core/organizer";
 import Link from "next/link";
 import {
   useCallback,
@@ -53,6 +53,7 @@ import {
   formatUniversityOption,
   formatVnDateTime,
   memberRoleText,
+  pendingReviewText,
   unitStatusText,
   unitTypeText,
 } from "./unit-labels";
@@ -84,6 +85,7 @@ const REQUIRED_FIELDS = [
   "universityId",
   "name",
   "unitType",
+  "parentUnitId",
   "contactName",
   "contactEmail",
   "evidenceUrl",
@@ -107,8 +109,19 @@ function changeUnitType(form: FormState, unitType: OrganizerUnitType): FormState
   };
 }
 
-function reviewerName(unit: OrganizerUnitItem): string {
-  return unit.parentUnit?.name ?? "Quản trị viên Đại học Đà Nẵng";
+const NO_PARENT_TEXT =
+  "Hồ sơ chưa có đơn vị quản lý. Quản trị viên Đại học Đà Nẵng sẽ gắn đơn vị quản lý để duyệt.";
+
+function toFormState(unit: OrganizerUnitItem): FormState {
+  return {
+    universityId: unit.universityId ?? UDN_SCOPE_VALUE,
+    parentUnitId: unit.parentUnit?.id ?? "",
+    name: unit.name,
+    unitType: unit.unitType,
+    contactName: unit.contactName,
+    contactEmail: unit.contactEmail,
+    evidenceUrl: unit.evidenceUrl ?? "",
+  };
 }
 
 function UnitCard({
@@ -148,6 +161,19 @@ function UnitCard({
       </div>
       <p className="text-sm text-muted">{facts.join(" · ")}</p>
 
+      {unit.suspendedAt && (
+        <div className="flex flex-col gap-1 rounded-md bg-danger-subtle p-3 text-sm text-text">
+          <p className="break-words">
+            <span className="font-semibold">Đang bị tạm dừng: </span>
+            {unit.suspendedReason}
+          </p>
+          <p className="text-muted">
+            Đơn vị chưa tạo, phát hành cuộc thi, mời thành viên hay duyệt cấp dưới được. Cuộc thi đã
+            phát hành vẫn chạy. Liên hệ Quản trị viên Đại học Đà Nẵng để được mở lại.
+          </p>
+        </div>
+      )}
+
       {unit.status === "APPROVED" && (
         <div className="flex flex-wrap gap-2">
           <Link
@@ -164,7 +190,7 @@ function UnitCard({
               Đơn vị trực thuộc
             </Link>
           )}
-          {unit.role === "LEAD" && (
+          {unit.role === "LEAD" && !unit.suspendedAt && (
             <Link className={actionStyles("primary", "sm")} href="/organizer/competitions/new">
               Tạo cuộc thi
             </Link>
@@ -193,8 +219,8 @@ function UnitCard({
         <p className="flex items-start gap-2 text-sm text-muted">
           <Icon name="clock" className="mt-1 shrink-0" />
           <span>
-            Gửi lúc {formatVnDateTime(unit.submittedAt ?? unit.createdAt)}. Đang chờ{" "}
-            {reviewerName(unit)} duyệt.
+            Gửi lúc {formatVnDateTime(unit.submittedAt ?? unit.createdAt)}.{" "}
+            {pendingReviewText(unit, NO_PARENT_TEXT)}
           </span>
         </p>
       )}
@@ -358,15 +384,13 @@ export function UnitRegistrationView({
     setFieldErrors({});
     setSubmitError(null);
     setSubmitSuccess(null);
-    setForm({
-      universityId: unit.universityId ?? UDN_SCOPE_VALUE,
-      parentUnitId: unit.parentUnit?.id ?? "",
-      name: unit.name,
-      unitType: unit.unitType,
-      contactName: unit.contactName,
-      contactEmail: unit.contactEmail,
-      evidenceUrl: unit.evidenceUrl ?? "",
-    });
+    const current = toFormState(unit);
+    // Khoa, Trường cũ không gửi lại được nữa, nên bắt đầu từ loại đầu tiên trong danh sách.
+    setForm(
+      isSelfRegisteredUnitType(current.unitType)
+        ? current
+        : changeUnitType(current, EMPTY_FORM.unitType),
+    );
     setFormOpen(true);
     setFocusToken((n) => n + 1);
   }
@@ -387,7 +411,6 @@ export function UnitRegistrationView({
     const payload = {
       ...form,
       universityId: toUniversityId(form.universityId),
-      parentUnitId: form.parentUnitId || null,
     };
     const parsed = schema.safeParse(payload);
     if (!parsed.success) {
@@ -410,10 +433,10 @@ export function UnitRegistrationView({
           `Đã gửi lại hồ sơ ${form.name.trim()}. Hồ sơ quay về trạng thái Chờ thẩm định.`,
         );
       } else {
-        const saved = await createOrganizerUnit(payload);
+        const saved = await createOrganizerUnit(createOrganizerUnitSchema.parse(payload));
         savedId = saved.id;
         setSubmitSuccess(
-          `Đã gửi hồ sơ ${form.name.trim()}. ${reviewerName(saved)} sẽ thẩm định và phản hồi trên trang này.`,
+          `Đã gửi hồ sơ ${form.name.trim()}. ${pendingReviewText(saved, NO_PARENT_TEXT)}`,
         );
       }
       setHighlightedUnitId(savedId);
@@ -449,17 +472,11 @@ export function UnitRegistrationView({
 
   // Khi bổ sung hồ sơ: ô nào đã đổi so với bản đã gửi thì gắn "Đã sửa" để người dùng thấy mình đã
   // xử lý những gì Quản trị nhắn (API không chỉ ra ô cần sửa, nên đánh dấu ô đã sửa thay thế).
-  const original: FormState | null = editingUnit
-    ? {
-        universityId: editingUnit.universityId ?? UDN_SCOPE_VALUE,
-        parentUnitId: editingUnit.parentUnit?.id ?? "",
-        name: editingUnit.name,
-        unitType: editingUnit.unitType,
-        contactName: editingUnit.contactName,
-        contactEmail: editingUnit.contactEmail,
-        evidenceUrl: editingUnit.evidenceUrl ?? "",
-      }
-    : null;
+  const original: FormState | null = editingUnit ? toFormState(editingUnit) : null;
+  const canKeepParent =
+    original !== null &&
+    form.unitType === original.unitType &&
+    form.universityId === original.universityId;
   const fieldLabel = (text: string, key: keyof FormState): ReactNode =>
     original !== null && form[key].trim() !== original[key].trim() ? (
       <>
@@ -489,7 +506,7 @@ export function UnitRegistrationView({
           <p className="text-muted">
             {hasUnits
               ? "Đơn vị được duyệt mới tạo được cuộc thi và mời thành viên."
-              : "Gửi hồ sơ đơn vị để đơn vị quản lý hoặc Quản trị duyệt. Sau khi được duyệt, bạn tạo được cuộc thi và mời thành viên Ban tổ chức."}
+              : "Gửi hồ sơ để đơn vị quản lý trực tiếp duyệt. Sau khi được duyệt, bạn tạo được cuộc thi và mời thành viên Ban tổ chức."}
           </p>
         </div>
         {hasUnits && !formOpen && (
@@ -567,7 +584,7 @@ export function UnitRegistrationView({
             <p className="text-sm text-muted">
               {editingUnit
                 ? "Sửa các ô theo lời nhắn rồi gửi lại. Ô bạn đã đổi được đánh dấu “Đã sửa”."
-                : "Người thẩm định dùng đường dẫn minh chứng để xác nhận đơn vị có thật."}{" "}
+                : "Đoàn, Hội Sinh viên Đại học Đà Nẵng và Ban, Đơn vị tương đương do Quản trị viên cấp, không đăng ký ở đây. Người thẩm định dùng đường dẫn minh chứng để xác nhận đơn vị có thật."}{" "}
               Ô có dấu <span className="text-danger">*</span> là bắt buộc.
             </p>
           </div>
@@ -630,6 +647,7 @@ export function UnitRegistrationView({
                 form.universityId === "" ? undefined : toUniversityId(form.universityId)
               }
               value={form.parentUnitId}
+              keptParent={canKeepParent ? editingUnit?.parentUnit : null}
               onChange={(parentUnitId) => setForm((f) => ({ ...f, parentUnitId }))}
               error={fieldErrors.parentUnitId}
             />

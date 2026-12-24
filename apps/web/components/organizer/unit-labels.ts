@@ -1,7 +1,13 @@
 // Nhãn tiếng Việt dùng chung cho hồ sơ đơn vị tổ chức ở cả hai phía (Ban tổ chức và Quản trị),
 // để cùng một trạng thái luôn được gọi bằng một tên và không lộ mã nội bộ (LEAD, CLUB, NEEDS_INFO…).
 
-import type { OrganizerUnitType } from "@ud-nexus/core/organizer";
+import {
+  SELF_REGISTERED_UNIT_TYPES,
+  isManagingUnitType,
+  parentUnitTypeOf,
+  unitAutoApproveAt,
+  type OrganizerUnitType,
+} from "@ud-nexus/core/organizer";
 
 export type UnitStatusCode = "PENDING" | "NEEDS_INFO" | "APPROVED" | "REJECTED";
 export type MemberRoleCode = "LEAD" | "COLLABORATOR";
@@ -31,20 +37,11 @@ const UNIT_TYPE_TEXT: Readonly<Record<OrganizerUnitType, string>> = {
   UNIVERSITY: "Trường thành viên",
 };
 
-function unitTypeOptions<Type extends OrganizerUnitType>(types: readonly Type[]) {
-  return types.map((value) => ({ value, label: UNIT_TYPE_TEXT[value] }));
-}
-
 /** Lựa chọn loại đơn vị của biểu mẫu đăng ký; thẻ trạng thái dùng cùng nhãn này. */
-export const UNIT_TYPE_OPTIONS = unitTypeOptions([
-  "CLUB",
-  "STUDENT_ASSOC_BRANCH",
-  "YOUTH_UNION_BRANCH",
-  "STUDENT_ASSOCIATION",
-  "YOUTH_UNION",
-  "FACULTY",
-  "UNIVERSITY",
-]);
+export const UNIT_TYPE_OPTIONS = SELF_REGISTERED_UNIT_TYPES.map((value) => ({
+  value,
+  label: UNIT_TYPE_TEXT[value],
+}));
 
 export function unitTypeText(unitType: string): string {
   return Object.hasOwn(UNIT_TYPE_TEXT, unitType)
@@ -156,6 +153,52 @@ export function invitationExpiry(expiresAt: string, now: Date = new Date()): Inv
     soon: false,
     expired: false,
   };
+}
+
+interface PendingUnit {
+  readonly parentUnit?: { readonly name: string } | null;
+  readonly autoApproveAt?: string | null;
+}
+
+/** Hồ sơ đang chờ ai duyệt và khi nào hệ thống tự duyệt (ADR-55). */
+export function pendingReviewText(
+  { parentUnit, autoApproveAt }: PendingUnit,
+  noParentText: string,
+  now: Date = new Date(),
+): string {
+  if (!parentUnit) return noParentText;
+  if (!autoApproveAt) return `${parentUnit.name} đang bị tạm dừng nên hồ sơ chưa được duyệt.`;
+  return `Đang chờ ${parentUnit.name} duyệt. Nếu chưa có quyết định, hệ thống tự duyệt sau ${formatVnDateTime(autoApproveAt, now)}.`;
+}
+
+/** "10:00, 05/01 · còn 5 ngày" cho hàng chờ của cấp trên; dưới 24 giờ thì đếm theo giờ. */
+export function autoApproveCountdown(autoApproveAt: string, now: Date = new Date()): string {
+  const left = new Date(autoApproveAt).getTime() - now.getTime();
+  const at = formatVnDateTime(autoApproveAt, now);
+  if (left <= 0) return `${at} · sắp tự duyệt`;
+  const remaining =
+    left < DAY_MS ? `${Math.ceil(left / HOUR_MS)} giờ` : `${Math.floor(left / DAY_MS)} ngày`;
+  return `${at} · còn ${remaining}`;
+}
+
+/** Nói trước ai duyệt và ngày tự duyệt, tính như thể hồ sơ được gửi ngay bây giờ. */
+export function registrationReviewerText(
+  parentName: string | undefined,
+  now: Date = new Date(),
+): string {
+  const deadline = formatVnDate(unitAutoApproveAt(now).toISOString(), now);
+  return `${parentName ?? "Đơn vị bạn chọn"} sẽ duyệt hồ sơ. Nếu chưa có quyết định, hệ thống tự duyệt sau ngày ${deadline}.`;
+}
+
+/** Chưa chọn được cấp trên thì nói rõ đơn vị nào phải có trước. */
+export function missingParentText(unitType: string): string {
+  const isYouthUnion = parentUnitTypeOf(unitType) === "YOUTH_UNION";
+  if (isManagingUnitType(unitType)) {
+    const root = isYouthUnion ? "Đoàn Thanh niên" : "Hội Sinh viên";
+    return `Chưa có ${root} Đại học Đà Nẵng đang hoạt động. Quản trị viên Đại học Đà Nẵng cần cấp đơn vị này trước.`;
+  }
+  const school = isYouthUnion ? "Đoàn trường" : "Hội Sinh viên trường";
+  return `Trường này chưa có ${school} đang hoạt động. ${school} cần đăng ký và được duyệt trước.`;
 }
 
 /**

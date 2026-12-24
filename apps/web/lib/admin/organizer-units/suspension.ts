@@ -84,7 +84,7 @@ async function notifyMembers(
 }
 
 export function createSuspendOrganizerUnitHandler(
-  deps: Pick<AdminOrganizerUnitDeps, "prisma" | "now">,
+  deps: AdminOrganizerUnitDeps,
 ): ApiHandler<typeof suspendOrganizerUnitEndpoint> {
   return async ({ request, params, body, correlationId }) => {
     const prisma = deps.prisma();

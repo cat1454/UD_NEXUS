@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pendingUnitAutoApproveAt } from "@ud-nexus/core";
 import { notFound } from "next/navigation";
 import { UnitRegistrationView } from "@/components/organizer/unit-registration-view";
 import { getPrisma } from "@/lib/db";
@@ -43,7 +44,9 @@ export default async function OrganizerUnitNewPage() {
         reviewedAt: true,
         createdAt: true,
         submittedAt: true,
-        parent: { select: { id: true, name: true } },
+        suspendedAt: true,
+        suspendedReason: true,
+        parent: { select: { id: true, name: true, suspendedAt: true } },
         members: { where: membership, select: { role: true } },
         _count: { select: { members: { where: { revokedAt: null } } } },
       },
@@ -67,7 +70,10 @@ export default async function OrganizerUnitNewPage() {
     reviewedAt: unit.reviewedAt?.toISOString() ?? null,
     createdAt: unit.createdAt.toISOString(),
     submittedAt: unit.submittedAt.toISOString(),
-    parentUnit: unit.parent,
+    autoApproveAt: pendingUnitAutoApproveAt(unit)?.toISOString() ?? null,
+    suspendedAt: unit.suspendedAt?.toISOString() ?? null,
+    suspendedReason: unit.suspendedReason,
+    parentUnit: unit.parent === null ? null : { id: unit.parent.id, name: unit.parent.name },
     role: (members[0]?.role ?? "LEAD") as OrganizerMemberRole,
   }));
 

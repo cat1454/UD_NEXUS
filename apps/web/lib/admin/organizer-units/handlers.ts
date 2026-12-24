@@ -6,16 +6,11 @@ import { requireAdminSession } from "@/lib/auth/guard";
 import { attachParentUnit } from "@/lib/access/organizer-unit-parent";
 
 import type { AdminOrganizerUnitDeps } from "./deps";
-import type {
-  attachParentUnitEndpoint,
-  listAdminOrganizerUnitsEndpoint,
-  reviewAdminOrganizerUnitEndpoint,
-} from "./endpoints";
-import { reviewOrganizerUnit } from "./review";
+import type { attachParentUnitEndpoint, listAdminOrganizerUnitsEndpoint } from "./endpoints";
 import { ADMIN_UNIT_SELECT, readAdminUnit, serializeAdminUnit } from "./view";
 
 export function createListAdminOrganizerUnitsHandler(
-  deps: Pick<AdminOrganizerUnitDeps, "prisma" | "now">,
+  deps: AdminOrganizerUnitDeps,
 ): ApiHandler<typeof listAdminOrganizerUnitsEndpoint> {
   return async ({ query, request }) => {
     const prisma = deps.prisma();
@@ -43,42 +38,15 @@ export function createListAdminOrganizerUnitsHandler(
   };
 }
 
-export function createReviewAdminOrganizerUnitHandler(
-  deps: AdminOrganizerUnitDeps,
-): ApiHandler<typeof reviewAdminOrganizerUnitEndpoint> {
-  return async ({ params, body, request, correlationId }) => {
-    const prisma = deps.prisma();
-    const now = deps.now();
-    const session = await requireAdminSession(prisma, request, now);
-    const updated = await prisma.$transaction(async (tx) => {
-      await reviewOrganizerUnit(
-        tx,
-        deps,
-        { userId: session.user.id, systemRole: session.user.systemRole, parentUnitId: null },
-        {
-          unitId: params.unitId,
-          decision: body.decision,
-          reason: body.reason,
-          correlationId,
-        },
-        now,
-      );
-      return readAdminUnit(tx, params.unitId, now);
-    });
-
-    return Response.json(updated);
-  };
-}
-
 export function createAttachParentUnitHandler(
-  deps: Pick<AdminOrganizerUnitDeps, "prisma" | "now">,
+  deps: AdminOrganizerUnitDeps,
 ): ApiHandler<typeof attachParentUnitEndpoint> {
   return async ({ params, body, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
     const session = await requireAdminSession(prisma, request, now);
     const unit = await prisma.$transaction(async (tx) => {
-      await attachParentUnit(tx, params.unitId, body.parentUnitId);
+      await attachParentUnit(tx, params.unitId, body.parentUnitId, now);
       await appendAuditLog(tx, {
         actorId: session.user.id,
         actorRole: session.user.systemRole,

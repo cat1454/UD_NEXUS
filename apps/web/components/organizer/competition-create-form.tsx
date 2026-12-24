@@ -98,11 +98,25 @@ type ScalarField =
   | "teamSizeMin"
   | "teamSizeMax"
   | "minUniversities";
-type UnitOption = { id: string; name: string; status: string; role?: string };
+type UnitOption = {
+  id: string;
+  name: string;
+  status: string;
+  role?: string;
+  suspendedAt?: string | null;
+};
 
-/** Chỉ Chủ trì của đơn vị đã duyệt tạo được cuộc thi (API-83, ADR-44). */
+/** Chỉ Chủ trì của đơn vị đã duyệt, không bị tạm dừng, tạo được cuộc thi (API-83, ADR-44, ADR-55). */
 function canCreateIn(unit: UnitOption): boolean {
-  return unit.status === "APPROVED" && unit.role !== "COLLABORATOR";
+  return unit.status === "APPROVED" && !unit.suspendedAt && unit.role !== "COLLABORATOR";
+}
+
+function cannotCreateText(units: readonly UnitOption[]): string {
+  const approved = units.filter((unit) => unit.status === "APPROVED");
+  if (approved.length === 0) return "Đơn vị cần được duyệt trước khi tạo cuộc thi.";
+  return approved.some((unit) => unit.suspendedAt && unit.role !== "COLLABORATOR")
+    ? "Đơn vị đang bị tạm dừng nên chưa tạo được cuộc thi."
+    : "Bạn là Cộng tác viên. Chỉ Chủ trì đơn vị tạo được cuộc thi.";
 }
 
 const steps = ["Biểu mẫu", "Thông tin", "Vòng thi", "Tiêu chí chấm", "Phiên ghép đội", "Xem lại"];
@@ -628,9 +642,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                 )}
                 {!unitLoadError && !availableUnits.some(canCreateIn) && (
                   <span className="mt-1 block text-sm font-normal text-warning">
-                    {availableUnits.some((unit) => unit.status === "APPROVED")
-                      ? "Bạn là Cộng tác viên. Chỉ Chủ trì đơn vị tạo được cuộc thi."
-                      : "Đơn vị cần được duyệt trước khi tạo cuộc thi."}
+                    {cannotCreateText(availableUnits)}
                   </span>
                 )}
               </label>

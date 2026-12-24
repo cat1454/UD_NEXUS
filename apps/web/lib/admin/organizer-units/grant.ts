@@ -16,8 +16,6 @@ import type { AdminOrganizerUnitDeps } from "./deps";
 import type { grantOrganizerUnitEndpoint, inviteUnitLeadEndpoint } from "./endpoints";
 import { readAdminUnit } from "./view";
 
-type GrantDeps = Pick<AdminOrganizerUnitDeps, "prisma" | "now">;
-
 /** Chỉ mục nào chặn thì báo đúng lý do; không đưa lỗi Prisma chứa dữ liệu hồ sơ ra ngoài. */
 function grantError(error: unknown): never {
   if (error instanceof ApiError) throw error;
@@ -48,7 +46,7 @@ async function assertUniversityExists(tx: Prisma.TransactionClient, id: string):
 }
 
 export function createGrantOrganizerUnitHandler(
-  deps: GrantDeps,
+  deps: AdminOrganizerUnitDeps,
 ): ApiHandler<typeof grantOrganizerUnitEndpoint> {
   return async ({ request, body, correlationId }) => {
     const prisma = deps.prisma();
@@ -137,7 +135,7 @@ async function assertNeverMember(
 }
 
 export function createInviteUnitLeadHandler(
-  deps: GrantDeps,
+  deps: AdminOrganizerUnitDeps,
 ): ApiHandler<typeof inviteUnitLeadEndpoint> {
   return async ({ request, params, body, correlationId }) => {
     const prisma = deps.prisma();

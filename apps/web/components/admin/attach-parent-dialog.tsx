@@ -48,7 +48,7 @@ export function AttachParentDialog({
       showCloseButton={false}
       className="max-w-md"
       title={`Gắn đơn vị quản lý cho ${unit.name}?`}
-      description="Đơn vị quản lý sẽ duyệt hồ sơ, xem cuộc thi và thống kê của đơn vị này. Chỉ gắn được một lần, chưa đổi lại được."
+      description="Đơn vị quản lý sẽ duyệt hồ sơ, xem cuộc thi và thống kê của đơn vị này. Hồ sơ đang chờ được tính 15 ngày từ lúc gắn. Chỉ gắn được một lần, chưa đổi lại được."
       footer={
         <>
           <Button
@@ -79,15 +79,9 @@ export function AttachParentDialog({
           value={parentUnitId}
           onChange={setParentUnitId}
           excludeUnitId={unit.id}
-          hints={ATTACH_HINTS}
+          readyHint="Chỉ gồm đơn vị đang hoạt động, đúng nhánh và đúng trường."
         />
       </div>
     </Dialog>
   );
 }
-
-const ATTACH_HINTS = {
-  failed: "Chưa tải được danh sách. Đóng hộp thoại rồi mở lại.",
-  empty: "Chưa có đơn vị quản lý phù hợp nào được duyệt.",
-  ready: "Chỉ gồm đơn vị đã duyệt, đúng nhánh và đúng trường.",
-};

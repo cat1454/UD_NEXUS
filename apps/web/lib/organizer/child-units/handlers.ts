@@ -1,18 +1,21 @@
 // Đơn vị cấp trên xem hàng chờ và duyệt hồ sơ đơn vị trực thuộc (A01, N14, ADR-44, T-432).
-import { ApiError, assertUnitNotSuspended, pageMeta, toSkipTake } from "@ud-nexus/core";
+import {
+  ApiError,
+  assertUnitNotSuspended,
+  pageMeta,
+  pendingUnitAutoApproveAt,
+  toSkipTake,
+} from "@ud-nexus/core";
 import type { Prisma } from "@ud-nexus/db";
 
 import { isDescendantUnit } from "@/lib/access/organizer-unit-parent";
-import {
-  defaultAdminOrganizerUnitDeps,
-  type AdminOrganizerUnitDeps,
-} from "@/lib/admin/organizer-units/deps";
-import { reviewOrganizerUnit } from "@/lib/admin/organizer-units/review";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireConsent } from "@/lib/auth/consents";
 import { requireSession } from "@/lib/auth/guard";
 
+import { defaultChildUnitDeps, type ChildUnitDeps } from "./deps";
 import type { listChildUnitsEndpoint, reviewChildUnitEndpoint } from "./endpoints";
+import { reviewChildUnit } from "./review";
 
 const SELECT = {
   id: true,
@@ -26,18 +29,20 @@ const SELECT = {
   reviewNote: true,
   reviewedAt: true,
   submittedAt: true,
+  parent: { select: { suspendedAt: true } },
 } as const satisfies Prisma.OrganizerUnitSelect;
 type ChildUnitRow = Prisma.OrganizerUnitGetPayload<{ select: typeof SELECT }>;
 
-function serialize(row: ChildUnitRow) {
+function serialize({ parent, ...row }: ChildUnitRow) {
   return {
     ...row,
+    autoApproveAt: pendingUnitAutoApproveAt({ ...row, parent })?.toISOString() ?? null,
     reviewedAt: row.reviewedAt?.toISOString() ?? null,
     submittedAt: row.submittedAt.toISOString(),
   };
 }
 
-async function authenticate(deps: AdminOrganizerUnitDeps, request: Request, now: Date) {
+async function authenticate(deps: ChildUnitDeps, request: Request, now: Date) {
   const prisma = deps.prisma();
   const session = await requireSession(prisma, request, now);
   await requireConsent(prisma, session.user.id);
@@ -63,7 +68,7 @@ async function assertUnitLead(
 }
 
 export function createListChildUnitsHandler(
-  deps: AdminOrganizerUnitDeps = defaultAdminOrganizerUnitDeps,
+  deps: ChildUnitDeps = defaultChildUnitDeps,
 ): ApiHandler<typeof listChildUnitsEndpoint> {
   return async ({ request, params, query }) => {
     const { prisma, user } = await authenticate(deps, request, deps.now());
@@ -88,7 +93,7 @@ export function createListChildUnitsHandler(
 }
 
 export function createReviewChildUnitHandler(
-  deps: AdminOrganizerUnitDeps = defaultAdminOrganizerUnitDeps,
+  deps: ChildUnitDeps = defaultChildUnitDeps,
 ): ApiHandler<typeof reviewChildUnitEndpoint> {
   return async ({ request, params, body, correlationId }) => {
     const now = deps.now();
@@ -107,13 +112,15 @@ export function createReviewChildUnitHandler(
           message: "Chỉ đơn vị quản lý trực tiếp được thẩm định hồ sơ này.",
         });
       }
-      await reviewOrganizerUnit(
-        tx,
-        deps,
-        { userId: user.id, systemRole: user.systemRole, parentUnitId: unitId },
-        { unitId: childUnitId, decision: body.decision, reason: body.reason, correlationId },
+      await reviewChildUnit(tx, deps.recordReview, {
+        unitId: childUnitId,
+        parentUnitId: unitId,
+        reviewer: user,
+        decision: body.decision,
+        reason: body.reason,
+        correlationId,
         now,
-      );
+      });
       return tx.organizerUnit.findUniqueOrThrow({ where: { id: childUnitId }, select: SELECT });
     });
     return Response.json(serialize(row));

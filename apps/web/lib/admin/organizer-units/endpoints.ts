@@ -1,11 +1,12 @@
 import {
-  GRANTABLE_UNIT_TYPES,
   ORGANIZER_UNIT_TYPES,
+  UNIT_SUSPENSION_REASON_MAX_LENGTH,
   pageQuerySchema,
   paginatedSchema,
 } from "@ud-nexus/core";
 import { z } from "zod";
 
+import { grantUnitSchema, unitLeadSchema } from "@/lib/admin/schemas";
 import { defineEndpoint } from "@/lib/api/endpoint";
 
 const ADMIN_TAGS = ["Quản trị Đại học Đà Nẵng"] as const;
@@ -27,6 +28,10 @@ export const adminOrganizerUnitItemSchema = z
     reviewedAt: z.iso.datetime().nullable(),
     createdAt: z.iso.datetime(),
     submittedAt: z.iso.datetime(),
+    autoApproveAt: z.iso.datetime().nullable().meta({
+      description:
+        "Hạn cuối của cấp trên, sau mốc này hệ thống tự duyệt. `null` khi hồ sơ không chờ, chưa có cấp trên hoặc cấp trên đang tạm dừng.",
+    }),
     suspendedAt: z.iso.datetime().nullable().meta({ description: "`null`: đang hoạt động." }),
     suspendedReason: z.string().nullable(),
     hasLead: z.boolean().meta({ description: "Đơn vị đang có Chủ trì còn hiệu lực." }),
@@ -45,9 +50,9 @@ export const listAdminOrganizerUnitsEndpoint = defineEndpoint({
   method: "get",
   path: "/api/v1/admin/organizer-units",
   operationId: "API-118",
-  summary: "Danh sách đơn vị tổ chức cần thẩm định",
+  summary: "Danh sách đơn vị tổ chức",
   description: [
-    "Tra cứu hồ sơ đơn vị tổ chức cùng thông tin liên hệ và minh chứng cần cho thẩm định (QT2, QT12).",
+    "Tra cứu đơn vị tổ chức, hạn tự duyệt và lời mời Chủ trì (QT2, QT12, ADR-55). Quản trị chỉ theo dõi; cấp trên trực tiếp duyệt hồ sơ (API-200).",
     "Chỉ dành cho Quản trị viên Đại học Đà Nẵng (`system_role = ADMIN`). Khi không gửi `status`, trả mọi trạng thái. Sắp xếp `createdAt DESC, id DESC`.",
   ].join("\n\n"),
   tags: ADMIN_TAGS,
@@ -69,63 +74,7 @@ export const listAdminOrganizerUnitsEndpoint = defineEndpoint({
   errors: ["UNAUTHENTICATED", "ACCOUNT_SUSPENDED", "FORBIDDEN"],
 });
 
-export const reviewAdminOrganizerUnitEndpoint = defineEndpoint({
-  method: "patch",
-  path: "/api/v1/admin/organizer-units/{unitId}/review",
-  operationId: "API-119",
-  summary: "Thẩm định hồ sơ đơn vị tổ chức",
-  description: [
-    "Admin chỉ quyết định với hồ sơ `PENDING`; quyết định cập nhật trạng thái, ghi audit và phát sự kiện thông báo trong một transaction (QT2, QT12).",
-    "Đơn vị có cấp trên hoạt động do Chủ trì của cấp trên trực tiếp duyệt (API-200). Quản trị chỉ duyệt được khi hồ sơ chờ quá 7 ngày kể từ lần gửi gần nhất, sớm hơn nhận 409 (ADR-44).",
-    "Người duyệt là đại diện hoặc thành viên còn hiệu lực của đơn vị nhận 403 (ADR-44).",
-    "`reason` bắt buộc cho mọi quyết định. Thông báo gửi tới contact của hồ sơ và mọi thành viên đơn vị còn hiệu lực. `REJECTED` là trạng thái cuối; chỉ hồ sơ `NEEDS_INFO` được bổ sung và nộp lại theo API-78.",
-  ].join("\n\n"),
-  tags: ADMIN_TAGS,
-  params: z.object({ unitId: z.uuid().transform((value) => value.toLowerCase()) }),
-  body: z
-    .object({
-      decision: z.enum(["APPROVE", "REJECT", "NEEDS_INFO"]),
-      reason: z.string().trim().min(1).max(2_000).meta({
-        description: "Lý do thẩm định, bắt buộc với mọi quyết định.",
-      }),
-    })
-    .strict(),
-  response: {
-    status: 200,
-    description: "Đã cập nhật trạng thái thẩm định",
-    schema: adminOrganizerUnitItemSchema,
-  },
-  errors: [
-    "UNAUTHENTICATED",
-    "CSRF_INVALID",
-    "ACCOUNT_SUSPENDED",
-    "FORBIDDEN",
-    "NOT_FOUND",
-    "CONFLICT",
-  ],
-});
-
 const unitIdParams = z.object({ unitId: z.uuid().transform((value) => value.toLowerCase()) });
-
-const leadEmailSchema = z.email().max(255).toLowerCase();
-
-const grantUnitBodySchema = z
-  .strictObject({
-    name: z.string().trim().min(1).max(255),
-    unitType: z.enum(GRANTABLE_UNIT_TYPES),
-    universityId: z
-      .uuid()
-      .transform((value) => value.toLowerCase())
-      .nullable()
-      .optional()
-      .meta({ description: "Chỉ dùng với EQUIVALENT_UNIT; bỏ trống là đơn vị cấp ĐHĐN." }),
-    leadName: z.string().trim().min(1).max(120),
-    leadEmail: leadEmailSchema,
-  })
-  .refine(({ unitType, universityId }) => unitType === "EQUIVALENT_UNIT" || !universityId, {
-    path: ["universityId"],
-    message: "Đoàn và Hội Sinh viên ĐHĐN không thuộc riêng trường nào.",
-  });
 
 const INVITE_LEAD_ERRORS = [
   "UNAUTHENTICATED",
@@ -149,7 +98,7 @@ export const grantOrganizerUnitEndpoint = defineEndpoint({
     "Trùng tên, hoặc đã có Đoàn hay Hội cấp ĐHĐN nhận 409.",
   ].join("\n\n"),
   tags: ADMIN_TAGS,
-  body: grantUnitBodySchema,
+  body: grantUnitSchema,
   response: {
     status: 201,
     description: "Đơn vị đã cấp, lời mời Chủ trì đang chờ gửi",
@@ -169,10 +118,7 @@ export const inviteUnitLeadEndpoint = defineEndpoint({
   ].join("\n\n"),
   tags: ADMIN_TAGS,
   params: unitIdParams,
-  body: z.strictObject({
-    leadName: z.string().trim().min(1).max(120),
-    leadEmail: leadEmailSchema,
-  }),
+  body: unitLeadSchema,
   response: {
     status: 201,
     description: "Đã tạo lời mời mới",
@@ -180,9 +126,6 @@ export const inviteUnitLeadEndpoint = defineEndpoint({
   },
   errors: INVITE_LEAD_ERRORS,
 });
-
-/** Lý do được gửi nguyên văn trong thông báo cho thành viên đơn vị. */
-const SUSPENSION_REASON_MAX_LENGTH = 500;
 
 export const suspendOrganizerUnitEndpoint = defineEndpoint({
   method: "put",
@@ -198,7 +141,7 @@ export const suspendOrganizerUnitEndpoint = defineEndpoint({
   params: unitIdParams,
   body: z.strictObject({
     suspended: z.boolean().meta({ description: "`true`: tạm dừng; `false`: mở lại." }),
-    reason: z.string().trim().min(1).max(SUSPENSION_REASON_MAX_LENGTH),
+    reason: z.string().trim().min(1).max(UNIT_SUSPENSION_REASON_MAX_LENGTH),
   }),
   response: {
     status: 200,
@@ -222,10 +165,10 @@ export const attachParentUnitEndpoint = defineEndpoint({
   summary: "Gắn đơn vị quản lý trực tiếp lần đầu",
   description: [
     "Chỉ dành cho Quản trị viên ĐHĐN, dùng cho đơn vị chưa có cấp trên. Đơn vị đã có cấp trên nhận 409; chuyển sang đơn vị quản lý khác để sau demo (ADR-44).",
-    "Chặn vòng lặp, cấp trên chưa duyệt, khác nhánh hoặc khác trường. Ghi audit_logs trong cùng giao dịch.",
+    "Chặn vòng lặp, cấp trên chưa duyệt hoặc đang tạm dừng, khác nhánh hoặc khác trường. Hồ sơ đang chờ được tính 15 ngày từ lúc gắn. Ghi audit_logs trong cùng giao dịch.",
   ].join("\n\n"),
   tags: ADMIN_TAGS,
-  params: z.object({ unitId: z.uuid().transform((value) => value.toLowerCase()) }),
+  params: unitIdParams,
   body: z.strictObject({ parentUnitId: z.uuid().transform((value) => value.toLowerCase()) }),
   response: {
     status: 200,
