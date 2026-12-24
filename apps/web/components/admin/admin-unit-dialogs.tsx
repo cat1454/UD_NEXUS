@@ -28,6 +28,11 @@ function toFieldErrors(issues: readonly SafeParseIssue[]): FieldErrors {
   );
 }
 
+/** Bỏ lỗi của các ô vừa sửa, để ô đã nhập lại không còn báo đỏ. */
+function withoutErrors(errors: FieldErrors, patch: object): FieldErrors {
+  return Object.fromEntries(Object.entries(errors).filter(([field]) => !(field in patch)));
+}
+
 /** Gửi một yêu cầu; giữ hộp thoại mở và hiện lỗi khi máy chủ từ chối. */
 function useSubmit(onDone: () => void) {
   const [saving, setSaving] = useState(false);
@@ -186,8 +191,10 @@ export function GrantUnitDialog({
   const { saving, problem, submit } = useSubmit(() =>
     onGranted(`Đã cấp ${form.name.trim()}. Lời mời Chủ trì đang gửi tới ${form.leadEmail.trim()}.`),
   );
-  const change = (patch: Partial<typeof EMPTY_GRANT>) =>
+  function change(patch: Partial<typeof EMPTY_GRANT>) {
     setForm((current) => ({ ...current, ...patch }));
+    setErrors((current) => withoutErrors(current, patch));
+  }
 
   function handleSubmit() {
     const parsed = grantUnitSchema.safeParse({ ...form, universityId: form.universityId || null });
@@ -293,7 +300,10 @@ export function InviteLeadDialog({
       <LeadFields
         values={form}
         errors={errors}
-        onChange={(patch) => setForm((current) => ({ ...current, ...patch }))}
+        onChange={(patch) => {
+          setForm((current) => ({ ...current, ...patch }));
+          setErrors((current) => withoutErrors(current, patch));
+        }}
       />
     </FormDialog>
   );

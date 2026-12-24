@@ -10,6 +10,9 @@ import { expectNoWcagViolations } from "./axe";
 // Chạy thật trên PostgreSQL.
 test.skip(process.env.E2E_TEST_DB !== "1", "Cần E2E_TEST_DB=1 và CSDL PostgreSQL thử nghiệm riêng");
 
+/** Mỗi ca mở hai tài khoản và quét axe nhiều lần ở hai khung nhìn, dài hơn hạn mặc định trên máy chậm. */
+const MULTI_ACTOR_TIMEOUT_MS = 60_000;
+
 // Khung đủ cao để cả trang nằm trên thanh điều hướng cố định: nút bị thanh này che một phần ở vị trí cuộn
 // bất kỳ sẽ bị axe báo target-size dù cuộn tới là bấm được.
 const VIEWPORTS = [
@@ -149,6 +152,8 @@ test("Quản trị cấp Đoàn ĐHĐN, Đoàn ĐHĐN duyệt Đoàn trường, 
     await dialog.getByLabel(/^Tên đơn vị/).fill(rootName);
     await dialog.getByLabel(/^Họ tên người phụ trách/).fill("Trần Thị Bình");
     await dialog.getByLabel(/^Email người phụ trách/).fill(rootLead.email);
+    await expect(dialog.getByText("Nhập tên đơn vị.")).toHaveCount(0);
+    await expect(dialog.getByText("Nhập email hợp lệ.")).toHaveCount(0);
     await admin.screenshot({ path: info.outputPath("cap-don-vi.png") });
     await dialog.getByRole("button", { name: "Cấp đơn vị" }).click();
     await expect(admin.getByText(`Đã cấp ${rootName}.`)).toBeVisible();
@@ -197,6 +202,7 @@ test("Quản trị tạm dừng rồi mở lại đơn vị kèm lý do, đơn v
   browser,
   baseURL,
 }, info) => {
+  test.setTimeout(MULTI_ACTOR_TIMEOUT_MS);
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl || !baseURL) throw new Error("Cần DATABASE_URL và baseURL");
   const db = createPrismaClient(databaseUrl);
@@ -232,6 +238,10 @@ test("Quản trị tạm dừng rồi mở lại đơn vị kèm lý do, đơn v
       await expect(page.getByText(done)).toBeVisible();
     }
 
+    // Nhãn nút phải nằm trên một dòng ở màn rộng.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const suspend = page.getByRole("button", { name: `Tạm dừng ${unitName}` });
+    expect((await suspend.boundingBox())?.height).toBeLessThanOrEqual(44);
     await submitReason("Tạm dừng", "Đang kiện toàn nhân sự", `Đã tạm dừng ${unitName}.`);
     await expect(page.getByText("Đang tạm dừng").filter({ visible: true })).toBeVisible();
     await expectAccessible(page, info);
@@ -259,6 +269,7 @@ test("CLB chọn Hội Sinh viên trường khi đăng ký rồi Chủ trì Hộ
   browser,
   baseURL,
 }, info) => {
+  test.setTimeout(MULTI_ACTOR_TIMEOUT_MS);
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl || !baseURL) throw new Error("Cần DATABASE_URL và baseURL");
   const db = createPrismaClient(databaseUrl);
@@ -353,6 +364,7 @@ test("Quản trị gắn đơn vị quản lý cho đơn vị đăng ký trướ
   browser,
   baseURL,
 }, info) => {
+  test.setTimeout(MULTI_ACTOR_TIMEOUT_MS);
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl || !baseURL) throw new Error("Cần DATABASE_URL và baseURL");
   const db = createPrismaClient(databaseUrl);

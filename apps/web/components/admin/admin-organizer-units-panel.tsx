@@ -183,6 +183,7 @@ function ActionsCell({ unit, onOpen }: CellProps) {
       )}
       <Button
         size="sm"
+        className="whitespace-nowrap"
         variant={unit.suspendedAt === null ? "danger-outline" : "primary"}
         onClick={() => onOpen({ action: "SUSPENSION", unit })}
       >
