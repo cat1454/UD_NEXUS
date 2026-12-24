@@ -796,7 +796,7 @@ test("quản lý tệp dự thi, bảo toàn bản nháp, checklist FILE_FORMAT 
           originalName: "thuyet-minh-moi.pdf",
           mimeType: "application/pdf",
           sizeBytes: 120,
-          scanStatus: "PENDING",
+          scanStatus: "CLEAN",
           uploadedById: PREVIEW_USER_ID,
           createdAt: "2026-12-16T12:00:00.000Z",
         },
@@ -806,7 +806,7 @@ test("quản lý tệp dự thi, bảo toàn bản nháp, checklist FILE_FORMAT 
         contentType: "application/json",
         body: JSON.stringify({
           fileId: "01950000-0000-7000-8000-000000000903",
-          scanStatus: "PENDING",
+          scanStatus: "CLEAN",
         }),
       });
       return;
@@ -866,8 +866,8 @@ test("quản lý tệp dự thi, bảo toàn bản nháp, checklist FILE_FORMAT 
             key: "FILE_FORMAT",
             ok: !hasNonClean,
             severity: "BLOCKING",
-            message: "Định dạng và trạng thái quét của tệp đính kèm.",
-            hint: "Chờ quét xong hoặc thay tệp không an toàn bằng PDF, PPTX, PNG hoặc JPEG hợp lệ.",
+            message: "Định dạng và kết quả kiểm tra an toàn của tệp đính kèm.",
+            hint: "Chờ kiểm tra xong hoặc thay tệp không an toàn bằng PDF khác.",
           },
         ],
         links: [],
@@ -896,18 +896,19 @@ test("quản lý tệp dự thi, bảo toàn bản nháp, checklist FILE_FORMAT 
   await expect(page.getByTestId("file-upload-success")).toContainText("thuyet-minh-moi.pdf");
   await expect(
     page.getByTestId("submission-file-status-01950000-0000-7000-8000-000000000903"),
-  ).toContainText("Đang chờ kiểm tra an toàn");
+  ).toContainText("An toàn");
   await expect(page.locator("#submission-field-solutionTitle")).toHaveValue(
     "Tiêu đề đang sửa không được mất",
   );
 
   // Thử tải tệp sai định dạng -> báo lỗi client, giữ nguyên bản nháp
   await page.locator('#section-submission-files input[type="file"]').setInputFiles({
-    name: "khong-hop-le.exe",
-    mimeType: "application/octet-stream",
-    buffer: Buffer.from("MZ"),
+    name: "slide.pptx",
+    mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    buffer: Buffer.from("PK"),
   });
   await expect(page.getByText("Chưa thể tải tệp lên")).toBeVisible();
+  await expect(page.getByText("Xuất tài liệu sang PDF, hoặc dùng đường dẫn")).toBeVisible();
   await expect(page.locator("#submission-field-solutionTitle")).toHaveValue(
     "Tiêu đề đang sửa không được mất",
   );
@@ -920,10 +921,12 @@ test("quản lý tệp dự thi, bảo toàn bản nháp, checklist FILE_FORMAT 
     page.getByTestId("submission-file-item-01950000-0000-7000-8000-000000000901"),
   ).toBeVisible();
 
-  // Kiểm tra trước khi nộp -> liệt kê đúng tệp INFECTED và PENDING chưa đạt
+  // Kiểm tra trước khi nộp -> chỉ liệt kê tệp INFECTED, không liệt kê tệp vừa tải đã đạt
   await page.getByRole("button", { name: "Kiểm tra trước khi nộp" }).click();
   await expect(page.getByTestId("preflight-non-clean-files")).toContainText("tep-nghi-ngo.png");
-  await expect(page.getByTestId("preflight-non-clean-files")).toContainText("thuyet-minh-moi.pdf");
+  await expect(page.getByTestId("preflight-non-clean-files")).not.toContainText(
+    "thuyet-minh-moi.pdf",
+  );
   await expect(page.getByRole("button", { name: "Nộp bài chính thức" })).toBeDisabled();
 
   // Xóa tệp INFECTED thành công -> checklist phải báo kết quả cũ (cần kiểm tra lại)
@@ -1019,8 +1022,8 @@ test("DELETE 204 nhưng tải lại API-28 lỗi vẫn gỡ tệp, cập nhật 
             key: "FILE_FORMAT",
             ok: !hasNonClean,
             severity: "BLOCKING",
-            message: "Định dạng và trạng thái quét của tệp đính kèm.",
-            hint: "Chờ quét xong hoặc thay tệp không an toàn.",
+            message: "Định dạng và kết quả kiểm tra an toàn của tệp đính kèm.",
+            hint: "Chờ kiểm tra xong hoặc thay tệp không an toàn bằng PDF khác.",
           },
         ],
         links: [],

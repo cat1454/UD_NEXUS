@@ -78,7 +78,6 @@ import {
   createSubmissionFileScan,
   enqueuePendingSubmissionFileScans,
 } from "./outbox/submission-file-scan";
-import { scanWithClamAv } from "./submissions/clamav";
 import { createCertificateJobs } from "./results/certificate-jobs";
 import {
   PUBLISH_SWEEP_EVERY_MS,
@@ -260,7 +259,7 @@ function main(): void {
   const outbox = outboxPoll(prisma, outboxHandlers, { logger: consoleLogger });
   const fileScans = outboxPoll(
     prisma,
-    new Map([[SUBMISSION_FILE_SCAN, createSubmissionFileScan(prisma, storage, scanWithClamAv)]]),
+    new Map([[SUBMISSION_FILE_SCAN, createSubmissionFileScan(prisma, storage)]]),
     { logger: consoleLogger, batchSize: 4 },
   );
   const failedAlert = createOutboxFailedAlert({
@@ -275,7 +274,7 @@ function main(): void {
     name: "submission-file-scan-poll",
     schema: z.strictObject({}),
     async handle() {
-      // Leave a Worker slot for other jobs even when clamd is slow.
+      // Leave a Worker slot for other jobs even when object storage is slow.
       if (scanPollRunning) return;
       scanPollRunning = true;
       try {

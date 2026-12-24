@@ -150,7 +150,7 @@ export function useSubmissionFiles(
         }
         setFileUploadSuccessMessage(
           refreshed
-            ? `Đã tải tệp "${file.name}" lên. Tệp đang chờ kiểm tra an toàn trước khi cho phép tải xuống hoặc nộp bài.`
+            ? `Đã tải tệp "${file.name}" lên. Tệp đã đạt kiểm tra an toàn.`
             : `Đã tải tệp "${file.name}" lên, nhưng chưa làm mới được danh sách. Bấm Thử lại hoặc "Cập nhật trạng thái tệp" để xem tệp mới.`,
         );
       } catch (error) {

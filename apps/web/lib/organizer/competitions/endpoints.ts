@@ -490,7 +490,7 @@ export const uploadOrganizerCompetitionRulesFileEndpoint = defineEndpoint({
   operationId: "API-86",
   summary: "Tải lên hoặc thay thế PDF thể lệ cuộc thi",
   description:
-    "Chỉ thành viên LEAD/COLLABORATOR còn hiệu lực của đơn vị sở hữu được tải PDF khi competition còn DRAFT. Multipart chỉ nhận field file, tối đa 20 MiB, tên object do máy chủ sinh; kiểm tra chữ ký PDF và quét mã độc trước khi ghi object hoặc cập nhật rulesFileKey. Scanner thiếu cấu hình hoặc lỗi trả 500 INTERNAL_ERROR; tệp không sạch trả 400 INVALID_FILE_TYPE.",
+    "Chỉ thành viên LEAD/COLLABORATOR còn hiệu lực của đơn vị sở hữu được tải PDF khi competition còn DRAFT. Multipart chỉ nhận field file, tối đa 20 MiB, tên object do máy chủ sinh; kiểm tra chữ ký và cấu trúc PDF trước khi ghi object hoặc cập nhật rulesFileKey. PDF mã hóa, không đọc được cấu trúc, có JavaScript, lệnh mở chương trình, đa phương tiện hoặc tệp đính kèm trả 400 INVALID_FILE_TYPE.",
   tags: ["Cổng Ban Tổ Chức"],
   params: competitionActionParams,
   requestContent: {

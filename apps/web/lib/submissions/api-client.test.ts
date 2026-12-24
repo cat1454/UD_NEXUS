@@ -324,10 +324,7 @@ describe("submissions api-client", () => {
       )
       .mockResolvedValueOnce(jsonResponse({ csrfToken: "csrf-new" }, 200))
       .mockResolvedValueOnce(
-        jsonResponse(
-          { fileId: "01950000-0000-7000-8000-000000000901", scanStatus: "PENDING" },
-          201,
-        ),
+        jsonResponse({ fileId: "01950000-0000-7000-8000-000000000901", scanStatus: "CLEAN" }, 201),
       );
     globalThis.fetch = fetchMock;
 
@@ -335,7 +332,7 @@ describe("submissions api-client", () => {
     const res = await uploadSubmissionFile("sub-1", file);
     expect(res).toEqual({
       fileId: "01950000-0000-7000-8000-000000000901",
-      scanStatus: "PENDING",
+      scanStatus: "CLEAN",
     });
 
     const uploadCall = fetchMock.mock.calls[3];

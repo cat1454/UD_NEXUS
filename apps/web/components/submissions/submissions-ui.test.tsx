@@ -405,7 +405,8 @@ describe("SC-10 Submission UI components", () => {
       />,
     );
     expect(emptyHtml).toContain("Chưa có tệp đính kèm nào trong hồ sơ này");
-    expect(emptyHtml).toContain("PDF, PPTX, PNG, JPG/JPEG");
+    expect(emptyHtml).toContain("Bạn có thể tải lên tệp");
+    expect(emptyHtml).toContain('accept=".pdf,application/pdf"');
     expect(emptyHtml).toContain("0/5");
 
     const sampleFiles = [
@@ -449,10 +450,10 @@ describe("SC-10 Submission UI components", () => {
         deletingFileId={null}
         uploadError={{
           message: "Định dạng tệp không hợp lệ.",
-          hint: "Chỉ tải lên PDF, PPTX, PNG hoặc JPEG.",
+          hint: "Xuất tài liệu sang PDF.",
           correlationId: "corr-upload-1",
         }}
-        uploadSuccessMessage="Đã tải tệp lên. Tệp đang chờ kiểm tra an toàn."
+        uploadSuccessMessage="Đã tải tệp lên. Tệp đã đạt kiểm tra an toàn."
         refreshError={null}
         fileActionErrors={{
           "f-clean": {
@@ -573,8 +574,8 @@ describe("SC-10 Submission UI components", () => {
               key: "FILE_FORMAT",
               ok: false,
               severity: "BLOCKING",
-              message: "Định dạng và trạng thái quét của tệp đính kèm.",
-              hint: "Chờ quét xong hoặc thay tệp không an toàn.",
+              message: "Định dạng và kết quả kiểm tra an toàn của tệp đính kèm.",
+              hint: "Chờ kiểm tra xong hoặc thay tệp không an toàn bằng PDF khác.",
             },
           ],
         }}

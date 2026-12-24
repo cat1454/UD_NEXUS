@@ -2187,7 +2187,7 @@
       ],
       "done": [
         "Trả tệp kèm Content-Disposition: attachment và nosniff",
-        "Container ClamAV có giới hạn bộ nhớ rõ ràng và kiểm tra không vượt ngân sách RAM của VPS 8 GB"
+        "Container ClamAV có giới hạn bộ nhớ rõ ràng và kiểm tra không vượt ngân sách RAM của VPS 8 GB (T-532 đã thay ClamAV bằng kiểm cấu trúc PDF)"
       ],
       "scope": "be",
       "issue": 84

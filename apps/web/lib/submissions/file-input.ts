@@ -9,7 +9,13 @@ import {
 } from "@ud-nexus/core";
 import { fromBufferPromise } from "yauzl";
 
+import { assertSafePdf } from "@/lib/uploads/safe-pdf";
+
 const MULTIPART_OVERHEAD = 64 * 1024;
+const PDF_MIME = "application/pdf";
+const PDF_ONLY_MESSAGE = "Tệp dự thi chỉ nhận PDF.";
+const PDF_ONLY_HINT =
+  "Xuất tài liệu sang PDF, hoặc dùng đường dẫn Google Drive cho slide, ảnh và video.";
 const CONTENT_TYPES_ENTRY = "[Content_Types].xml";
 const PPTX_MAIN_TYPE =
   "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
@@ -65,9 +71,21 @@ export async function readFileForm(request: Request) {
   return { value, size };
 }
 
-export async function readSubmissionFile(file: File) {
+/** Tệp dự thi (API-37): chỉ nhận PDF không có nội dung chạy được. */
+export async function readSubmissionPdf(file: File) {
+  const upload = await readSubmissionFile(file, PDF_ONLY_HINT);
+  if (upload.mimeType !== PDF_MIME) {
+    throw new ApiError("INVALID_FILE_TYPE", { message: PDF_ONLY_MESSAGE, hint: PDF_ONLY_HINT });
+  }
+  await assertSafePdf(upload.bytes);
+  return upload;
+}
+
+export async function readSubmissionFile(file: File, invalidTypeHint?: string) {
+  const invalidType = () =>
+    new ApiError("INVALID_FILE_TYPE", invalidTypeHint ? { hint: invalidTypeHint } : undefined);
   if (file.size > fileSizeLimit()) throw new ApiError("FILE_TOO_LARGE");
-  if (file.size === 0) throw new ApiError("INVALID_FILE_TYPE");
+  if (file.size === 0) throw invalidType();
 
   const originalName =
     file.name
@@ -84,7 +102,7 @@ export async function readSubmissionFile(file: File) {
     !mimeType ||
     (originalName.toLowerCase().endsWith(".pptx") && !(await isPresentation(bytes)))
   ) {
-    throw new ApiError("INVALID_FILE_TYPE");
+    throw invalidType();
   }
   return {
     bytes,

@@ -1,3 +1,4 @@
+import { ACTIVE_PDF, ENCRYPTED_PDF, SAFE_PDF } from "@/lib/uploads/pdf-fixtures";
 import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -678,7 +679,7 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     expect((await get()).status).toBe(404);
   });
 
-  const rulesPdf = new TextEncoder().encode("%PDF-1.7\nRules");
+  const rulesPdf = new TextEncoder().encode(SAFE_PDF);
   const oldRulesKey = "competitions/private/rules/old.pdf";
 
   function rulesFileRequest(f: Awaited<ReturnType<typeof createdCompetition>>, file: File) {
@@ -693,15 +694,13 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     );
   }
 
-  it("API-86 saves and audits a scanned PDF, then removes the previous object after commit", async () => {
+  it("API-86 saves and audits a safe PDF, then removes the previous object after commit", async () => {
     const f = await createdCompetition();
     await db.prisma.competition.update({
       where: { id: f.competitionId },
       data: { rulesFileKey: oldRulesKey },
     });
-    const scanPdf = vi.fn(() => Promise.resolve(true));
     const putObject = vi.fn(async (key: string, bytes: Uint8Array) => {
-      expect(scanPdf).toHaveBeenCalledWith(rulesPdf);
       expect(bytes).toEqual(rulesPdf);
       expect(key).toMatch(new RegExp(`^competitions/${f.competitionId}/rules/[^/]+\\.pdf$`));
       expect(
@@ -726,7 +725,6 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
       createUploadOrganizerCompetitionRulesFileHandler({
         prisma: () => db.prisma,
         now: () => now,
-        scanPdf,
         putObject,
         deleteObject,
       }),
@@ -738,7 +736,6 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     );
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ uploaded: true });
-    expect(scanPdf).toHaveBeenCalledTimes(1);
     expect(putObject).toHaveBeenCalledTimes(1);
     expect(deleteObject).toHaveBeenCalledTimes(1);
     expect(deleteObject).toHaveBeenCalledWith(oldRulesKey);
@@ -747,28 +744,17 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
   });
 
   it.each([
-    { label: "no scanner", scan: undefined, status: 500, errorCode: "INTERNAL_ERROR" },
-    {
-      label: "infected PDF",
-      scan: () => Promise.resolve(false),
-      status: 400,
-      errorCode: "INVALID_FILE_TYPE",
-    },
-    {
-      label: "scanner error",
-      scan: () => Promise.reject(new Error("scanner offline")),
-      status: 500,
-      errorCode: "INTERNAL_ERROR",
-    },
+    { label: "active content", content: ACTIVE_PDF },
+    { label: "encryption", content: ENCRYPTED_PDF },
+    { label: "an unreadable structure", content: "%PDF-1.7\nRules" },
   ])(
-    "API-86 fails closed with $label, preserving the previous object and audit",
+    "API-86 rejects a PDF with $label, preserving the previous object and audit",
     async (scenario) => {
       const f = await createdCompetition();
       await db.prisma.competition.update({
         where: { id: f.competitionId },
         data: { rulesFileKey: oldRulesKey },
       });
-      const scanPdf = scenario.scan === undefined ? undefined : vi.fn(scenario.scan);
       const putObject = vi.fn(() => Promise.resolve());
       const deleteObject = vi.fn(() => Promise.resolve());
       const upload = apiRoute(
@@ -778,20 +764,15 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
           now: () => now,
           putObject,
           deleteObject,
-          ...(scanPdf === undefined ? {} : { scanPdf }),
         }),
       );
 
       const response = await upload(
-        rulesFileRequest(f, new File([rulesPdf], "rules.pdf", { type: "application/pdf" })),
+        rulesFileRequest(f, new File([scenario.content], "rules.pdf", { type: "application/pdf" })),
         competitionContext(f.competitionId),
       );
-      expect(response.status).toBe(scenario.status);
-      expect(await response.json()).toMatchObject({ errorCode: scenario.errorCode });
-      if (scanPdf !== undefined) {
-        expect(scanPdf).toHaveBeenCalledTimes(1);
-        expect(scanPdf).toHaveBeenCalledWith(rulesPdf);
-      }
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ errorCode: "INVALID_FILE_TYPE" });
       expect(putObject).not.toHaveBeenCalled();
       expect(deleteObject).not.toHaveBeenCalled();
       expect(
@@ -806,9 +787,8 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     },
   );
 
-  it("API-86 rejects an invalid PDF before scanning or storage", async () => {
+  it("API-86 rejects an invalid PDF before storage", async () => {
     const f = await createdCompetition();
-    const scanPdf = vi.fn(() => Promise.resolve(true));
     const putObject = vi.fn(() => Promise.resolve());
     const deleteObject = vi.fn(() => Promise.resolve());
     const upload = apiRoute(
@@ -816,7 +796,6 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
       createUploadOrganizerCompetitionRulesFileHandler({
         prisma: () => db.prisma,
         now: () => now,
-        scanPdf,
         putObject,
         deleteObject,
       }),
@@ -827,7 +806,6 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     );
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ errorCode: "INVALID_FILE_TYPE" });
-    expect(scanPdf).not.toHaveBeenCalled();
     expect(putObject).not.toHaveBeenCalled();
     expect(deleteObject).not.toHaveBeenCalled();
     expect(

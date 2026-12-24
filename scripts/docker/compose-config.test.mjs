@@ -34,23 +34,6 @@ const publishedPorts = (service) =>
     target: port.target,
   }));
 
-test("T-084: clamd chỉ nối mạng Web và Worker, có giới hạn tài nguyên và PING healthcheck", async () => {
-  const { services } = await configJson({});
-  const { clamav, realtime, worker, web } = services;
-  assert.deepEqual(publishedPorts(clamav), []);
-  assert.deepEqual(Object.keys(clamav.networks), ["antivirus"]);
-  for (const service of [web, worker]) {
-    assert.deepEqual(Object.keys(service.networks).sort(), ["antivirus", "default"]);
-  }
-  assert.ok(!("antivirus" in realtime.networks));
-  assert.equal(worker.environment.SUBMISSION_CLAMAV_HOST, "clamav");
-  assert.equal(web.environment.RULES_PDF_CLAMAV_HOST, "clamav");
-  assert.equal(Number(clamav.mem_limit), 3 * 1024 ** 3);
-  assert.equal(Number(clamav.memswap_limit), Number(clamav.mem_limit));
-  assert.equal(Number(clamav.cpus), 1);
-  assert.match(clamav.healthcheck.test.join(" "), /PING.*PONG/);
-});
-
 describe("biến môi trường bắt buộc", () => {
   test("cấu hình hợp lệ với .env.example", async () => {
     await configJson({});
@@ -286,7 +269,7 @@ describe("staging (T-048)", () => {
     assert.equal(staging.services.web.build.args.NEXT_PUBLIC_REALTIME_URL, "");
   });
 
-  test("T-084: tổng giới hạn container staging nằm trong ngân sách 8 GB", async () => {
+  test("T-532: tổng giới hạn container staging để trống ít nhất nửa máy 8 GB", async () => {
     const { services } = await stagingJson();
     let total = 0;
     for (const [name, service] of Object.entries(services)) {
@@ -294,7 +277,7 @@ describe("staging (T-048)", () => {
       assert.ok(limit > 0, `${name} cần mem_limit`);
       total += limit;
     }
-    assert.ok(total <= 7 * 1024 ** 3, `Tổng mem_limit: ${total} byte`);
+    assert.ok(total <= 4 * 1024 ** 3, `Tổng mem_limit: ${total} byte`);
   });
 
   test("thư mặc định vào Mailpit; đặt SMTP_* thì Web và Worker đổi sang nhà cung cấp thật (T-044)", async () => {

@@ -227,21 +227,15 @@ describe("workspace-model", () => {
       ),
     ).toEqual({ valid: true });
     expect(
-      validateSubmissionFileForUpload(
-        {
-          name: "slide.pptx",
-          size: 2048,
-          type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        },
-        4,
-      ),
+      validateSubmissionFileForUpload({ name: "BAO-CAO.PDF", size: 500, type: "" }, 4),
     ).toEqual({ valid: true });
-    expect(
-      validateSubmissionFileForUpload({ name: "anh.jpg", size: 500, type: "image/jpeg" }, 0),
-    ).toEqual({ valid: true });
-    expect(validateSubmissionFileForUpload({ name: "anh.png", size: 500, type: "" }, 0)).toEqual({
-      valid: true,
-    });
+    for (const name of ["slide.pptx", "anh.jpg", "anh.png"]) {
+      expect(validateSubmissionFileForUpload({ name, size: 500, type: "" }, 0)).toMatchObject({
+        valid: false,
+        reason: "TYPE",
+        hint: expect.stringContaining("Google Drive") as string,
+      });
+    }
 
     const limitErr = validateSubmissionFileForUpload(
       { name: "bao-cao.pdf", size: 100, type: "application/pdf" },

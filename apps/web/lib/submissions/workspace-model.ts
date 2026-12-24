@@ -21,20 +21,9 @@ import type {
 export const SUBMISSION_MAX_FILES_PER_SUBMISSION = 5;
 export { SUBMISSION_FILE_MAX_BYTES };
 
-export const SUBMISSION_ALLOWED_FILE_EXTENSIONS = ["pdf", "pptx", "png", "jpg", "jpeg"] as const;
-
-export const SUBMISSION_ALLOWED_FILE_MIME_MAP: Readonly<Record<string, string>> = {
-  pdf: "application/pdf",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-};
-
-export const SUBMISSION_ALLOWED_FILE_ACCEPT =
-  ".pdf,.pptx,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png,image/jpeg";
-
-export const SUBMISSION_ALLOWED_FILE_FORMATS_LABEL = "PDF, PPTX, PNG, JPG/JPEG";
+const PDF_MIME = "application/pdf";
+export const SUBMISSION_ALLOWED_FILE_ACCEPT = `.pdf,${PDF_MIME}`;
+export const SUBMISSION_ALLOWED_FILE_FORMATS_LABEL = "PDF";
 
 /** Thời gian debounce tự lưu sau lần gõ cuối (T-112: 2.5–3 giây). */
 export const AUTOSAVE_DEBOUNCE_MS = 2600;
@@ -287,7 +276,7 @@ export const FILE_SCAN_STATUS_LABELS: Record<SubmissionFileScanStatus, FileScanS
     PENDING: {
       label: "Đang chờ kiểm tra an toàn",
       description:
-        "Hệ thống chưa hoàn tất quét an toàn cho tệp này. Chưa thể tải xuống hoặc nộp chính thức cho tới khi tệp đạt trạng thái An toàn.",
+        "Hệ thống chưa kiểm tra xong tệp này. Chưa thể tải xuống hoặc nộp chính thức cho tới khi tệp đạt trạng thái An toàn.",
       tone: "warning",
       icon: "clock",
     },
@@ -300,7 +289,7 @@ export const FILE_SCAN_STATUS_LABELS: Record<SubmissionFileScanStatus, FileScanS
     INFECTED: {
       label: "Không an toàn",
       description:
-        "Tệp bị chặn vì không đạt kiểm tra an toàn. Không thể tải xuống hoặc nộp chính thức; hãy xóa và thay bằng tệp khác.",
+        "Tệp bị chặn vì không đạt kiểm tra an toàn. Không thể tải xuống hoặc nộp chính thức; hãy xóa và thay bằng tệp PDF khác.",
       tone: "danger",
       icon: "x",
     },
@@ -312,7 +301,7 @@ export function describeFileScanStatus(status: string): FileScanStatusPresentati
   }
   return {
     label: "Lỗi kiểm tra an toàn",
-    description: "Chưa biết kết quả quét an toàn. Chưa thể tải xuống cho tới khi có kết quả.",
+    description: "Chưa biết kết quả kiểm tra an toàn. Chưa thể tải xuống cho tới khi có kết quả.",
     tone: "danger",
     icon: "alert",
   };
@@ -331,7 +320,7 @@ export type ClientFileValidationResult =
 
 /**
  * Kiểm tra nhanh phía trình duyệt để cải thiện UX trước khi gọi API-37.
- * Máy chủ vẫn là nguồn xác thực cuối cùng (kiểm chữ ký tệp, cấu trúc PPTX, giới hạn lưu trữ).
+ * Máy chủ vẫn là nguồn xác thực cuối cùng (kiểm chữ ký, cấu trúc PDF và giới hạn lưu trữ).
  */
 export function validateSubmissionFileForUpload(
   file: Pick<File, "name" | "size" | "type">,
@@ -378,24 +367,17 @@ export function validateSubmissionFileForUpload(
 
   const dotIndex = baseName.lastIndexOf(".");
   const ext = dotIndex > 0 ? baseName.slice(dotIndex + 1).toLowerCase() : "";
-  const expectedMime = Object.hasOwn(SUBMISSION_ALLOWED_FILE_MIME_MAP, ext)
-    ? SUBMISSION_ALLOWED_FILE_MIME_MAP[ext]
-    : undefined;
-  if (expectedMime === undefined) {
+  if (ext !== "pdf") {
     return {
       valid: false,
       reason: "TYPE",
-      message: `Định dạng tệp "${baseName}" chưa được hỗ trợ.`,
-      hint: `Chỉ chấp nhận các tệp ${SUBMISSION_ALLOWED_FILE_FORMATS_LABEL}.`,
+      message: `Tệp "${baseName}" không phải PDF.`,
+      hint: "Xuất tài liệu sang PDF, hoặc dùng đường dẫn Google Drive cho slide, ảnh và video.",
     };
   }
 
   const declaredMime = (file.type ?? "").trim().toLowerCase();
-  if (
-    declaredMime &&
-    declaredMime !== expectedMime &&
-    declaredMime !== "application/octet-stream"
-  ) {
+  if (declaredMime && declaredMime !== PDF_MIME && declaredMime !== "application/octet-stream") {
     return {
       valid: false,
       reason: "TYPE",

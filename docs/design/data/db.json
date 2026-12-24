@@ -2026,7 +2026,7 @@
     },
     {
       "name": "submission_files",
-      "purpose": "Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp và quét mã độc (N09). filesSnapshot trong submission_versions.content của mọi phiên bản OFFICIAL/LINK_FIX giữ fileId, objectKey (= storage_key), sha256, originalName (= original_name). API-38 DELETE khóa submissions cùng quy ước tạo snapshot, kiểm tham chiếu trong transaction; tệp thuộc bất kỳ manifest OFFICIAL/LINK_FIX nào chỉ được ghi removed_at (rời hồ sơ và các lần nộp sau), không xóa bản ghi hoặc tệp vật lý. Tệp không được các phiên bản này tham chiếu vẫn theo hợp đồng API-38: 204 sau khi xóa đồng bộ bản ghi và tệp vật lý. Hành vi CASCADE từ bài nộp và dọn tệp qua Outbox không được dùng để bỏ qua bảo vệ manifest.",
+      "purpose": "Tệp dự thi (v1.0) lưu tách biệt mã nguồn, đã kiểm chữ ký tệp và cấu trúc PDF (N09, ADR-53). filesSnapshot trong submission_versions.content của mọi phiên bản OFFICIAL/LINK_FIX giữ fileId, objectKey (= storage_key), sha256, originalName (= original_name). API-38 DELETE khóa submissions cùng quy ước tạo snapshot, kiểm tham chiếu trong transaction; tệp thuộc bất kỳ manifest OFFICIAL/LINK_FIX nào chỉ được ghi removed_at (rời hồ sơ và các lần nộp sau), không xóa bản ghi hoặc tệp vật lý. Tệp không được các phiên bản này tham chiếu vẫn theo hợp đồng API-38: 204 sau khi xóa đồng bộ bản ghi và tệp vật lý. Hành vi CASCADE từ bài nộp và dọn tệp qua Outbox không được dùng để bỏ qua bảo vệ manifest.",
       "columns": [
         {
           "name": "id",

@@ -200,7 +200,7 @@ sequenceDiagram
 ### 4.5. Soạn và nộp bài
 
 1. Cả đội cùng soạn. Hệ thống tự lưu, giữ các phiên bản và khóa ô đang có người sửa trong 60 giây, có gia hạn khi người đó vẫn đang gõ.
-2. Đội tải tệp lên, mỗi tệp tối đa 20 MB, và thêm liên kết công khai. Tệp được quét mã độc.
+2. Đội tải PDF lên, mỗi tệp tối đa 20 MB, và thêm liên kết công khai cho slide, ảnh, video. PDF có nội dung chạy được bị từ chối ngay.
 3. Trước khi nộp, hệ thống kiểm tra số người, điều kiện liên trường nếu có, mục bắt buộc, tệp và liên kết.
 4. **Chỉ Trưởng nhóm** nộp chính thức. Được nộp lại trước hạn; bản cuối cùng được chấm.
 5. Hạn nộp tính theo giờ máy chủ. Mỗi vòng BTC được gia hạn một lần 24 giờ, chậm nhất 2 giờ sau hạn.
@@ -379,13 +379,12 @@ flowchart LR
     K --> Q
     W --> F[("Kho tệp")]
     K --> F
-    K --> V["Quét mã độc"]
     K --> M["Email"]
 ```
 
 | Khi nào | Việc tự động |
 |---|---|
-| Mỗi 5 giây | Gửi thông báo đang chờ, tìm tệp mới cần quét mã độc |
+| Mỗi 5 giây | Gửi thông báo đang chờ |
 | Quét định kỳ | Mở và ghép phiên, chốt kết quả phòng, đóng kênh hết hạn, công bố kết quả đã hẹn giờ, xử lý yêu cầu xóa tài khoản |
 | 02:00 | Sao lưu cơ sở dữ liệu có mã hóa, sau khi cài lịch trên máy chủ |
 | 02:30 | Xóa tin nhắn và bằng chứng quá hạn |
