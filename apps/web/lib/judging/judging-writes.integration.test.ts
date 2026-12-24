@@ -638,6 +638,43 @@ it("API-110 excludes COI teams before calculating totals and paginating", async 
   });
 });
 
+it("API-110, API-111 không chờ khóa cuộc thi và áp dụng khai báo xung đột ngay khi được lưu", async () => {
+  const f = await fixture();
+  const scoring = await prepareScoring(f);
+  const readBoth = async () => {
+    const [list, detail] = await Promise.all([scoring.list(), scoring.detail()]);
+    const { data } = (await list.json()) as { data: { assignmentId: string }[] };
+    return { ids: data.map((row) => row.assignmentId), detail };
+  };
+
+  await prisma.$transaction(async (tx) => {
+    await lockJudgingCompetition(tx, f.competition.id);
+    await tx.$queryRaw`SELECT id FROM judge_assignments WHERE id = ${scoring.assignment.id}::uuid FOR UPDATE`;
+    await tx.judgeConflict.create({
+      data: {
+        competitionId: f.competition.id,
+        judgeId: f.judge.id,
+        teamId: f.team.id,
+        kind: "OTHER",
+        reason: "COI",
+      },
+    });
+    // Còn chờ khóa thì hai API không trả lời trước hạn này, vì khóa chỉ nhả khi giao dịch kết thúc.
+    const whileLocked = await Promise.race([
+      readBoth(),
+      new Promise<"blocked">((resolve) => setTimeout(() => resolve("blocked"), 3_000)),
+    ]);
+    if (whileLocked === "blocked") throw new Error("API xem của Giám khảo đang chờ khóa cuộc thi");
+    expect(whileLocked.ids).toEqual([scoring.assignment.id]);
+    expect(whileLocked.detail.status).toBe(200);
+  });
+
+  const afterCommit = await readBoth();
+  expect(afterCommit.ids).toEqual([]);
+  expect(afterCommit.detail.status).toBe(409);
+  expect(await afterCommit.detail.text()).toContain("COI_CONFLICT");
+});
+
 it("API-111 exposes only the official manifest while judging and GET leaves state unchanged", async () => {
   const f = await fixture();
   const scoring = await prepareScoring(f);

@@ -25,7 +25,7 @@ export interface CurrentJudgeEligibility {
   readonly assignmentStatus: string | null;
 }
 
-/** Load every QT9 fact under the caller's already-held competition lock. */
+/** Load every QT9 fact. Writers must already hold the competition lock; readers use one RepeatableRead snapshot. */
 export async function loadJudgeEligibilityForTeam(
   tx: Prisma.TransactionClient,
   input: {
