@@ -29,7 +29,7 @@ function initials(name: string): string {
 export function roleLabel(viewer: Viewer): string {
   if (viewer.suspended) return "Tài khoản bị hạn chế";
   if (viewer.system === "ADMIN") return "Quản trị viên";
-  if (viewer.system === "STAFF") return "Cán bộ";
+  if (viewer.system === "STAFF") return "Cán bộ, giảng viên";
   return "Sinh viên";
 }
 

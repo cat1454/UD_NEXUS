@@ -31,16 +31,14 @@ export async function loadShellContext(
   // Người được mời thẳng vào một cuộc thi không thuộc đơn vị nhưng vẫn cần không gian BTC (T-439).
   const isOrganizer = isUnitMember || !!grants?.competitionOrganizers.length;
   const isStaff = !suspended && session.user.systemRole === "STAFF";
-  // Cùng điều kiện đọc hồ sơ với API-144: chỉ hiện không gian khi có đề tài đã tới lượt người này.
-  const hasProjectAs = async (role: "ADVISOR" | "UNIT_OFFICER") =>
+  // Mọi cán bộ, giảng viên đều có khu Giảng viên, kể cả khi chưa có đề tài nào (ADR-57). Đơn vị chủ trì
+  // vẫn chỉ hiện khi có đề tài đã tới lượt, cùng điều kiện đọc hồ sơ với API-144.
+  const researchUnit =
+    isUnitMember &&
     (await prisma.researchProject.findFirst({
-      where: roleWhere(role, session.userId),
+      where: roleWhere("UNIT_OFFICER", session.userId),
       select: { id: true },
     })) !== null;
-  const [advisor, researchUnit] = await Promise.all([
-    isStaff && hasProjectAs("ADVISOR"),
-    isUnitMember && hasProjectAs("UNIT_OFFICER"),
-  ]);
   const displayName = session.user.fullName.trim();
   return {
     userId: session.userId,
@@ -50,7 +48,7 @@ export async function loadShellContext(
       organizer: isOrganizer,
       judge: !!grants?.judgeCompetitionIds.length,
       mentor: !!grants?.mentorCompetitionIds.length,
-      advisor,
+      advisor: isStaff,
       researchUnit,
       ...(displayName ? { displayName } : {}),
     },

@@ -1,7 +1,12 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "ui": "stream",
-  "globalEnv": ["NODE_ENV", "RESEARCH_REINVITE_COOLDOWN_HOURS"],
+  "globalEnv": [
+    "NODE_ENV",
+    "RESEARCH_REINVITE_COOLDOWN_HOURS",
+    "RESEARCH_ADVISOR_MAX_PROJECTS",
+    "RESEARCH_PROJECT_MAX_STUDENTS"
+  ],
   "globalPassThroughEnv": [
     "BIND_HOST",
     "DATABASE_URL",

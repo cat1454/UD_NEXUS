@@ -4,6 +4,7 @@
 // (2) Dự phòng khai báo Trường thành viên + MSSV kèm chấp thuận STUDENT_CODE → UNVERIFIED chờ BTC đối chiếu.
 import { STUDENT_CODE_MAX_LENGTH } from "@ud-nexus/core";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -58,6 +59,7 @@ export function StudentIdentityDialog({
   defaultTab = "otp",
   onCompleted,
 }: StudentIdentityDialogProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<StudentIdentityTab>(otpOnly ? "otp" : defaultTab);
 
   // --- Trạng thái Cách 1: Email trường + OTP 6 số ---
@@ -249,6 +251,12 @@ export function StudentIdentityDialog({
     setVerifyingOtp(true);
     try {
       const verified = await verifySchoolEmailOtp({ schoolEmail: targetEmail, code: cleanedCode });
+      if (verified.systemRole === "STAFF") {
+        // Email cán bộ đổi tài khoản sang giảng viên (ADR-57), nên màn lập đội không còn dùng được.
+        router.replace("/lecturer");
+        router.refresh();
+        return;
+      }
       onCompleted({
         verificationStatus: verified.verificationStatus,
         universityId: verified.universityId,

@@ -157,6 +157,8 @@ export interface ResearchSubmissionSnapshot {
 
 export interface ResearchSubmissionReferences {
   readonly advisorEligible: boolean;
+  /** GVHD đã hướng dẫn đủ số đề tài cho phép. */
+  readonly advisorAtCapacity: boolean;
   readonly unitApproved: boolean;
 }
 
@@ -212,6 +214,12 @@ export function validateResearchSubmission(
       location: "body",
       field: "advisorId",
       message: "Giảng viên hướng dẫn không còn đủ điều kiện hoạt động.",
+    });
+  } else if (refs.advisorAtCapacity) {
+    fields.push({
+      location: "body",
+      field: "advisorId",
+      message: "Giảng viên này đã hướng dẫn đủ số đề tài cho phép. Chọn giảng viên khác.",
     });
   }
 

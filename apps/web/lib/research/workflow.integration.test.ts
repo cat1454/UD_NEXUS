@@ -1132,3 +1132,83 @@ describe("API-156 & API-157 · Tra cứu đơn vị chủ trì và GVHD", () => 
     ]);
   });
 });
+
+describe("Giới hạn số đề tài của GVHD (QT14, QĐ 3226/QĐ-ĐHĐN)", () => {
+  /** Thêm đề tài khác cùng GVHD ở từng trạng thái. */
+  async function advisingProjects(
+    fixture: Awaited<ReturnType<typeof readyProjectFixture>>,
+    statuses: readonly string[],
+  ) {
+    const created = [];
+    for (const status of statuses) {
+      const { title, summary, question, objective, method, advisorId, unitId } = fixture.project;
+      const lead = await createStudent(fixture.university.id);
+      created.push(
+        await db.prisma.researchProject.create({
+          data: {
+            leadId: lead.id,
+            advisorId,
+            unitId,
+            title,
+            summary,
+            question,
+            objective,
+            method,
+            status,
+          },
+        }),
+      );
+    }
+    return created;
+  }
+
+  it("API-139 báo lỗi ở advisorId và giữ DRAFT khi GVHD đã đủ 2 đề tài", async () => {
+    const fixture = await readyProjectFixture("DRAFT");
+    await advisingProjects(fixture, ["AWAITING_UNIT", "AWAITING_ACCEPTANCE"]);
+
+    const response = await submitReq(fixture.leadHeaders, fixture.project.id);
+
+    const body = await expectError(response, 400, "VALIDATION_ERROR");
+    expect(body.details?.fields?.map((item) => item.field)).toEqual(["advisorId"]);
+    const saved = await db.prisma.researchProject.findUniqueOrThrow({
+      where: { id: fixture.project.id },
+    });
+    expect(saved.status).toBe("DRAFT");
+  });
+
+  it("không tính đề tài nháp, chờ GVHD hoặc đã đóng", async () => {
+    const fixture = await readyProjectFixture("AWAITING_ADVISOR");
+    await advisingProjects(fixture, ["ACTIVE", "DRAFT", "AWAITING_ADVISOR", "CLOSED"]);
+
+    const response = await decideReq(fixture.advisorHeaders, fixture.project.id, { accept: true });
+
+    expect(response.status).toBe(200);
+  });
+
+  it("API-140: GVHD đã đủ đề tài không đồng ý thêm được nhưng vẫn trả lại được", async () => {
+    const fixture = await readyProjectFixture("AWAITING_ADVISOR");
+    await advisingProjects(fixture, ["ACTIVE", "ACTIVE"]);
+
+    const accepted = await decideReq(fixture.advisorHeaders, fixture.project.id, { accept: true });
+    await expectError(accepted, 409, "CONFLICT");
+
+    const returned = await decideReq(fixture.advisorHeaders, fixture.project.id, {
+      accept: false,
+      reason: "Đã đủ đề tài",
+    });
+    expect(returned.status).toBe(200);
+  });
+
+  it("hai lần đồng ý song song chỉ một lần lấy được chỗ cuối", async () => {
+    const fixture = await readyProjectFixture("AWAITING_ADVISOR");
+    const [, other] = await advisingProjects(fixture, ["ACTIVE", "AWAITING_ADVISOR"]);
+
+    const responses = await Promise.all(
+      [fixture.project.id, other!.id].map((id) =>
+        decideReq(fixture.advisorHeaders, id, { accept: true }),
+      ),
+    );
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+  });
+});

@@ -3,9 +3,11 @@
 // API-140 POST /api/v1/research-projects/{id}/advisor-decision
 import {
   ApiError,
+  RESEARCH_ADVISING_STATUSES,
   STUDENT_SYSTEM_ROLE,
   buildResearchInvitationExpiredEvent,
   hasValidStudentIdentity,
+  isAdvisorAtCapacity,
   normalizeResearchDecisionReason,
   transitionResearchProject,
   validateResearchSubmission,
@@ -141,6 +143,8 @@ async function executeSubmit(
     : undefined;
   const fields = validateResearchSubmission(project, {
     advisorEligible: isEligibleAdvisorAccount(advisor, checkedAt),
+    advisorAtCapacity:
+      project.advisorId !== null && (await isAdvisorFull(tx, deps, project.advisorId)),
     unitApproved: unit?.status === "APPROVED",
   });
   if (fields.length > 0) {
@@ -198,6 +202,17 @@ async function executeSubmit(
     status: "AWAITING_ADVISOR" as const,
     expiredInvitations: expired.length,
   };
+}
+
+export async function isAdvisorFull(
+  tx: Prisma.TransactionClient,
+  deps: ResearchDeps,
+  advisorId: string,
+): Promise<boolean> {
+  const advisingCount = await tx.researchProject.count({
+    where: { advisorId, status: { in: [...RESEARCH_ADVISING_STATUSES] } },
+  });
+  return isAdvisorAtCapacity(advisingCount, deps.advisorMaxProjects);
 }
 
 export function advisorDecisionRoute(deps: ResearchDeps) {
@@ -273,6 +288,14 @@ async function executeAdvisorDecision(
     action: body.accept ? "advisorAccept" : "advisorReject",
     reason,
   });
+
+  // Khóa danh tính GVHD ở đầu giao dịch nên hai lần đồng ý song song không cùng vượt giới hạn.
+  if (body.accept && (await isAdvisorFull(tx, deps, session.userId))) {
+    throw new ApiError("CONFLICT", {
+      message: `Bạn đang hướng dẫn đủ ${deps.advisorMaxProjects} đề tài nên chưa nhận thêm được.`,
+      hint: "Chờ một đề tài nghiệm thu xong, hoặc trả lại để chủ nhiệm chọn giảng viên khác.",
+    });
+  }
 
   if (body.accept && unit?.status !== "APPROVED") {
     throw new ApiError("CONFLICT", {

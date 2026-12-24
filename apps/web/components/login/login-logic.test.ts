@@ -9,6 +9,7 @@ import {
   consentRequestBody,
   describeLoginError,
   googleStartUrl,
+  loginAudienceOf,
   parseApiProblem,
   resolveClientPostLoginTarget,
   safeReturnTo,
@@ -238,5 +239,17 @@ describe("parseApiProblem", () => {
   it("thân lạ dùng thông điệp chung có hướng dẫn", () => {
     expect(parseApiProblem(null).hint).toBe("Tải lại trang rồi thử lại.");
     expect(parseApiProblem({ message: "x" }).hint).toBe("Tải lại trang rồi thử lại.");
+  });
+});
+
+describe("loginAudienceOf", () => {
+  it.each([
+    ["/lecturer", "lecturer"],
+    ["/lecturer/link", "lecturer"],
+    ["/lecturers", "student"],
+    ["/", "student"],
+    ["https://evil.example/lecturer", "student"],
+  ])("%s → %s", (returnTo, expected) => {
+    expect(loginAudienceOf(returnTo)).toBe(expected);
   });
 });

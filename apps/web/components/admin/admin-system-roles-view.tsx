@@ -28,6 +28,7 @@ import { useUrlParams } from "@/lib/portal/use-url-params";
 import { REASON_REQUIRED_HINT } from "./admin-units-model";
 import { FeedbackNote } from "./feedback-note";
 import { FilterChips } from "./filter-chips";
+import { StaffRoleRequestsPanel } from "./staff-role-requests-panel";
 import { useDebouncedValue } from "./use-debounced-value";
 
 type Role = "ADMIN" | "STAFF" | "STUDENT";
@@ -191,6 +192,12 @@ export function AdminSystemRolesView({ currentUserId }: { readonly currentUserId
           ghi vào nhật ký.
         </p>
       </header>
+      <StaffRoleRequestsPanel
+        onDecided={(text) => {
+          setFeedback(text);
+          setReload((n) => n + 1);
+        }}
+      />
       <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm">
         <FilterChips
           legend="Vai trò"

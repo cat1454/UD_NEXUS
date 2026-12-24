@@ -10,6 +10,13 @@ export {
   type VerificationStatus,
 } from "./verification";
 export {
+  STAFF_ROLE_REQUEST_STATUSES,
+  schoolEmailAudience,
+  shouldGrantStaffOnVerification,
+  type SchoolEmailAudience,
+  type StaffRoleRequestStatus,
+} from "./staff-access";
+export {
   CHAT_HISTORY_CONSENT_PURPOSE,
   CONSENT_POLICY_VERSION,
   CONSENT_PURPOSES,

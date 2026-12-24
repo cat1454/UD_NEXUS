@@ -148,6 +148,9 @@ services:
       PORT: "3000"
       # Số tiến trình cùng nghe cổng 3000; xem .env.example.
       WEB_PROCESSES: ${WEB_PROCESSES:-1}
+      # Để trống thì dùng giới hạn trong mã; xem .env.example.
+      RESEARCH_ADVISOR_MAX_PROJECTS: ${RESEARCH_ADVISOR_MAX_PROJECTS:-}
+      RESEARCH_PROJECT_MAX_STUDENTS: ${RESEARCH_PROJECT_MAX_STUDENTS:-}
       # Client OAuth Google local (T-190). Để trống thì dùng đăng nhập giả lập. Chỉ web xử lý
       # callback OIDC nên Realtime và Worker không nhận secret này.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

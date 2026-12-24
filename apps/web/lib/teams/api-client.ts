@@ -170,6 +170,7 @@ export interface VerifySchoolEmailOtpResponse {
   readonly schoolEmail: string;
   readonly verificationStatus: "DOMAIN_VERIFIED";
   readonly verifiedAt: string;
+  readonly systemRole: SystemRole;
 }
 
 export interface FieldValidationIssue {
@@ -616,11 +617,11 @@ export function joinTeamByLink(
 /** API-133: Gửi mã OTP 6 số tới email trường ĐHĐN. */
 export function requestSchoolEmailOtp(
   schoolEmail: string,
-  options: { readonly fetchImpl?: FetchLike } = {},
+  options: { readonly fetchImpl?: FetchLike; readonly forStaffRole?: boolean } = {},
 ): Promise<RequestSchoolEmailOtpResponse> {
   return requestJson<RequestSchoolEmailOtpResponse>("/api/v1/me/school-email/request-otp", {
     method: "POST",
-    body: { schoolEmail },
+    body: { schoolEmail, ...(options.forStaffRole ? { forStaffRole: true } : {}) },
     fetchImpl: options.fetchImpl,
   });
 }

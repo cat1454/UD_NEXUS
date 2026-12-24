@@ -804,6 +804,13 @@ test("T-165: chặn sai quyền (404) trên SC-42..SC-46 cho khách, tài khoả
       }
     };
 
+    // Mọi STAFF mở được hàng đợi hướng dẫn (ADR-57), nhưng không thấy hồ sơ chưa gửi cho mình.
+    const expectEmptyAdvisorQueue = async (page: Page) => {
+      expect((await page.goto("/research/advisor"))?.status()).toBe(200);
+      await expect(main(page).getByText("Không có đề tài chờ xác nhận")).toBeVisible();
+      await expect(main(page).getByText(runId)).toHaveCount(0);
+    };
+
     // 1. Khách chưa đăng nhập
     const guestContext = await browser.newContext({ baseURL: baseURL! });
     contexts.push(guestContext);
@@ -846,18 +853,18 @@ test("T-165: chặn sai quyền (404) trên SC-42..SC-46 cho khách, tài khoả
     await expectAllNotFound(earlyAdvisorPage, [
       `/research/${draftProject.id}`,
       `/research/${draftProject.id}/report`,
-      "/research/advisor",
       "/research/unit",
     ]);
+    await expectEmptyAdvisorQueue(earlyAdvisorPage);
 
     // 6. Cán bộ đơn vị khi GVHD chưa từng đồng ý
     const earlyOfficerPage = await openAsUser(db, browser, baseURL!, contexts, earlyOfficer, info);
     await expectAllNotFound(earlyOfficerPage, [
       `/research/${awaitingAdvisorProject.id}`,
       `/research/${awaitingAdvisorProject.id}/report`,
-      "/research/advisor",
       "/research/unit",
     ]);
+    await expectEmptyAdvisorQueue(earlyOfficerPage);
 
     // 7. Cán bộ đơn vị đã bị thu hồi (revokedAt != null)
     const revokedOfficerPage = await openAsUser(
@@ -871,9 +878,9 @@ test("T-165: chặn sai quyền (404) trên SC-42..SC-46 cho khách, tài khoả
     await expectAllNotFound(revokedOfficerPage, [
       `/research/${activeProject.id}`,
       `/research/${activeProject.id}/report`,
-      "/research/advisor",
       "/research/unit",
     ]);
+    await expectEmptyAdvisorQueue(revokedOfficerPage);
   } finally {
     await cleanupE2e(contexts, db, namespace);
   }

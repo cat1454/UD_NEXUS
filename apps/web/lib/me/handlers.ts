@@ -4,7 +4,6 @@ import {
   SCHOOL_EMAIL_OTP_RESEND_SECONDS,
   SCHOOL_EMAIL_OTP_TTL_SECONDS,
   activeConsentFilter,
-  emailDomainOf,
   normalizeSchoolEmail,
 } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
@@ -13,8 +12,10 @@ import { sendSchoolEmailOtp, type Mailer } from "@ud-nexus/mailer";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 import type { SchoolEmailOtpStore } from "@/lib/auth/school-email-otp";
+import { grantStaffOnVerification } from "@/lib/auth/staff-role";
 import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
+import { audienceOf, findActiveSchoolDomain } from "./school-domain";
 import type {
   listUniversitiesEndpoint,
   requestSchoolEmailOtpEndpoint,
@@ -142,6 +143,13 @@ export function createRequestSchoolEmailOtpHandler(
     if (domainMatch === null) {
       throw new ApiError("SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED");
     }
+    // Chặn trước khi gửi mã: xác minh xong thì không đổi email trường được nữa.
+    if (body.forStaffRole && (await audienceOf(prisma, domainMatch)) === "STUDENT") {
+      throw new ApiError("SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED", {
+        message: "Đây là email sinh viên của trường.",
+        hint: "Nhập email cán bộ do trường cấp. Nếu bạn là sinh viên, hãy dùng lối đăng nhập Sinh viên.",
+      });
+    }
 
     const takenBy = await prisma.user.findFirst({
       where: { schoolEmail, id: { not: session.userId } },
@@ -201,7 +209,7 @@ export function createRequestSchoolEmailOtpHandler(
 export function createVerifySchoolEmailOtpHandler(
   deps: Pick<MeDeps, "prisma" | "otpStore" | "now">,
 ): ApiHandler<typeof verifySchoolEmailOtpEndpoint> {
-  return async ({ body, request }) => {
+  return async ({ body, request, correlationId }) => {
     const prisma = deps.prisma();
     const now = deps.now();
     const session = await requireSession(prisma, request, now);
@@ -236,7 +244,7 @@ export function createVerifySchoolEmailOtpHandler(
         await lockUserIdentityForUpdate(tx, session.userId);
         const current = await tx.user.findUniqueOrThrow({
           where: { id: session.userId },
-          select: { verificationStatus: true },
+          select: { verificationStatus: true, systemRole: true },
         });
         if (current.verificationStatus !== "UNVERIFIED") {
           throw new ApiError("CONFLICT", {
@@ -252,8 +260,7 @@ export function createVerifySchoolEmailOtpHandler(
           throw new ApiError("SCHOOL_EMAIL_TAKEN");
         }
 
-        // Không bao giờ tự nâng systemRole sang STAFF/ADMIN (ADR-15, QT1).
-        return tx.user.update({
+        const verified = await tx.user.update({
           where: { id: session.userId },
           data: {
             universityId: domainMatch.universityId,
@@ -264,6 +271,15 @@ export function createVerifySchoolEmailOtpHandler(
           },
           select: { universityId: true, schoolEmail: true, verifiedAt: true },
         });
+        // Chỉ email cán bộ mới đổi vai trò, và chỉ ở lần xác minh đầu tiên (ADR-57). Không cấp ADMIN.
+        const systemRole = await grantStaffOnVerification(tx, {
+          userId: session.userId,
+          systemRole: current.systemRole,
+          accountType: domainMatch.accountType,
+          correlationId,
+          now,
+        });
+        return { ...verified, systemRole };
       });
 
       return Response.json({
@@ -271,6 +287,7 @@ export function createVerifySchoolEmailOtpHandler(
         schoolEmail: updated.schoolEmail ?? schoolEmail,
         verificationStatus: "DOMAIN_VERIFIED" as const,
         verifiedAt: (updated.verifiedAt ?? now).toISOString(),
+        systemRole: updated.systemRole,
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -279,20 +296,4 @@ export function createVerifySchoolEmailOtpHandler(
       throw error;
     }
   };
-}
-
-async function findActiveSchoolDomain(prisma: PrismaClient, schoolEmail: string) {
-  const domain = emailDomainOf(schoolEmail);
-  if (domain === null) return null;
-  return prisma.emailDomain.findFirst({
-    where: {
-      domain,
-      isActive: true,
-      university: { isActive: true },
-    },
-    select: {
-      universityId: true,
-      university: { select: { name: true } },
-    },
-  });
 }

@@ -1,0 +1,106 @@
+// Đề tài gợi ý SC-52, SC-53 (ADR-58): giảng viên đăng, sinh viên ứng tuyển, giảng viên nhận.
+// Quy tắc quyền, giới hạn và nhận đồng thời kiểm ở lib/research/topics.integration.test.ts.
+import { randomUUID } from "node:crypto";
+
+import { expect, test, type Page } from "@playwright/test";
+import { createPrismaClient } from "@ud-nexus/db";
+import { createTestFactories } from "@ud-nexus/db/testing/factories";
+
+import { createSession, SESSION_COOKIE } from "../lib/auth/session";
+import { expectNoWcagViolations } from "./axe";
+
+const main = (page: Page) => page.getByRole("main");
+
+async function expectNoOverflow(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, "trang không cuộn ngang").toBeLessThanOrEqual(0);
+}
+
+test("đăng đề tài, ứng tuyển, nhận sinh viên rồi mở bản nháp", async ({
+  page: lecturerPage,
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(
+    process.env.E2E_TEST_DB !== "1",
+    "Cần E2E_TEST_DB=1 và CSDL PostgreSQL thử nghiệm riêng",
+  );
+  const db = createPrismaClient(process.env.DATABASE_URL!);
+  const { viewport, isMobile, hasTouch, userAgent } = info.project.use;
+  const studentContext = await browser.newContext({ viewport, isMobile, hasTouch, userAgent });
+  try {
+    const namespace = `t${randomUUID().slice(0, 8)}`;
+    const f = createTestFactories(db, { namespace });
+    const university = await f.university();
+    const lecturer = await f.user({ systemRole: "STAFF", fullName: "Trần Văn Minh" });
+    const student = await f.user({
+      fullName: "Phạm Minh Anh",
+      universityId: university.id,
+      verificationStatus: "DOMAIN_VERIFIED",
+    });
+    const cookieFor = async (user: { id: string; systemRole: string }) => {
+      const { token } = await createSession(db, {
+        userId: user.id,
+        systemRole: user.systemRole,
+        userAgent: "Playwright ADR-58",
+        now: new Date(),
+      });
+      return [{ name: SESSION_COOKIE, value: token, url: baseURL! }];
+    };
+    await lecturerPage.context().addCookies(await cookieFor(lecturer));
+    await studentContext.addCookies(await cookieFor(student));
+    const studentPage = await studentContext.newPage();
+    const title = `Cảm biến ngập ${namespace}`;
+
+    await lecturerPage.goto("/lecturer/topics");
+    await expect(main(lecturerPage).getByText("Bạn chưa đăng đề tài nào")).toBeVisible();
+    await main(lecturerPage).getByRole("button", { name: "Đăng đề tài" }).click();
+    const post = lecturerPage.getByRole("dialog");
+    await expect(post.getByRole("button", { name: "Đăng", exact: true })).toBeDisabled();
+    await post.getByLabel("Tên đề tài").fill(title);
+    await post.getByLabel("Mô tả").fill("Đo mực nước bằng cảm biến giá rẻ.\nCần biết lập trình C.");
+    await expectNoWcagViolations(lecturerPage, info);
+    await post.getByRole("button", { name: "Đăng", exact: true }).click();
+    await expect(main(lecturerPage).getByRole("heading", { name: title })).toBeVisible();
+
+    await studentPage.goto(`/research/topics?q=${namespace}`);
+    await expect(main(studentPage).getByText("Trần Văn Minh")).toBeVisible();
+    await expectNoOverflow(studentPage);
+    await expectNoWcagViolations(studentPage, info);
+    await main(studentPage)
+      .getByRole("button", { name: `Ứng tuyển ${title}` })
+      .click();
+    const apply = studentPage.getByRole("dialog");
+    await apply.getByLabel("Lời nhắn cho giảng viên").fill("Em đã làm đồ án vi điều khiển.");
+    await expectNoWcagViolations(studentPage, info);
+    await apply.getByRole("button", { name: "Gửi đơn" }).click();
+    await expect(main(studentPage).getByText("Chờ giảng viên trả lời")).toBeVisible();
+
+    await lecturerPage.reload();
+    await expect(main(lecturerPage).getByText("Em đã làm đồ án vi điều khiển.")).toBeVisible();
+    await expectNoOverflow(lecturerPage);
+    await expectNoWcagViolations(lecturerPage, info);
+    await main(lecturerPage).getByRole("button", { name: "Nhận Phạm Minh Anh" }).click();
+    await lecturerPage.getByRole("dialog").getByRole("button", { name: "Nhận sinh viên" }).click();
+    await expect(main(lecturerPage).getByText(/^Đã nhận Phạm Minh Anh/)).toBeVisible();
+    await expect(main(lecturerPage).getByText("Đã đóng", { exact: true })).toBeVisible();
+
+    await studentPage.goto("/research/topics?scope=applied");
+    await expect(main(studentPage).getByText("Đã được nhận")).toBeVisible();
+    await main(studentPage).getByRole("link", { name: "Viết thuyết minh" }).click();
+    await expect(studentPage).toHaveURL(/\/research\/[0-9a-f-]{36}$/);
+    await expect(studentPage.getByRole("heading", { level: 1, name: title })).toBeVisible();
+
+    await lecturerPage.goto("/research/topics");
+    await expect(lecturerPage).toHaveURL(/\/lecturer\/topics$/);
+    await studentPage.goto("/lecturer/topics");
+    await expect(studentPage.getByRole("heading", { level: 1, name: "Đề tài gợi ý" })).toHaveCount(
+      0,
+    );
+  } finally {
+    await studentContext.close();
+    await db.$disconnect();
+  }
+});

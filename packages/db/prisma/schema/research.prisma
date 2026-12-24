@@ -27,6 +27,7 @@ model ResearchProject {
   decisions        ResearchDecision[]
   report           ResearchReport?
   competitionLinks ResearchCompetitionLink[]
+  topicApplication ResearchTopicApplication?
 
   @@index([leadId, status], map: "idx_research_projects_lead_status")
   @@index([advisorId, status], map: "idx_research_projects_advisor_status")
@@ -129,4 +130,49 @@ model ResearchCompetitionLink {
   @@index([teamId], map: "idx_research_links_team")
   @@index([competitionId], map: "idx_research_links_competition")
   @@map("research_competition_links")
+}
+
+/// Đề tài gợi ý do giảng viên đăng để tìm sinh viên (ADR-58). Nhận một sinh viên thì đóng và tạo
+/// research_projects do sinh viên đó làm chủ nhiệm.
+/// Viết tay trong migration: CHECK status IN ('OPEN','CLOSED').
+model ResearchTopic {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  advisorId String   @map("advisor_id") @db.Uuid
+  title     String   @db.VarChar(255)
+  summary   String   @db.Text
+  status    String   @default("OPEN") @db.VarChar(10)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  advisor      User                       @relation(fields: [advisorId], references: [id], onDelete: Restrict)
+  applications ResearchTopicApplication[]
+
+  @@index([status, createdAt], map: "idx_research_topics_status")
+  @@index([advisorId, createdAt], map: "idx_research_topics_advisor")
+  @@map("research_topics")
+}
+
+/// Đơn ứng tuyển vào đề tài gợi ý (ADR-58). Xóa tài khoản thì `message` thành NULL.
+/// Viết tay trong migration:
+/// CHECK status IN ('PENDING','ACCEPTED','DECLINED','WITHDRAWN').
+/// CHECK PENDING khi và chỉ khi decided_at NULL; ACCEPTED khi và chỉ khi có project_id.
+model ResearchTopicApplication {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  topicId        String    @map("topic_id") @db.Uuid
+  applicantId    String    @map("applicant_id") @db.Uuid
+  message        String?   @db.VarChar(1000)
+  status         String    @default("PENDING") @db.VarChar(12)
+  decisionReason String?   @map("decision_reason") @db.VarChar(500)
+  decidedAt      DateTime? @map("decided_at") @db.Timestamptz(6)
+  projectId      String?   @unique(map: "ux_research_topic_applications_project") @map("project_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  topic     ResearchTopic    @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  applicant User             @relation(fields: [applicantId], references: [id], onDelete: Restrict)
+  project   ResearchProject? @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@unique([topicId, applicantId], map: "ux_research_topic_applications_active", where: raw("((status)::text <> 'WITHDRAWN'::text)"))
+  @@unique([topicId], map: "ux_research_topic_applications_accepted", where: raw("((status)::text = 'ACCEPTED'::text)"))
+  @@index([applicantId, createdAt], map: "idx_research_topic_applications_applicant")
+  @@map("research_topic_applications")
 }

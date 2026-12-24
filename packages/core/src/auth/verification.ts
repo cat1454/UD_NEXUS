@@ -54,7 +54,7 @@ export function emailDomainOf(email: string): string | null {
 /**
  * Quyết định có cấp `DOMAIN_VERIFIED`, trường và school_email cho tài khoản sau đăng nhập OIDC hay không.
  * Chỉ nâng tài khoản đang UNVERIFIED và không tự đổi trường đã khai báo: các trường hợp còn lại để
- * BTC/Admin đối chiếu (B12, A01). Không bao giờ đổi system_role.
+ * BTC/Admin đối chiếu (B12, A01). Vai trò hệ thống quyết định riêng ở `staff-access.ts` (ADR-57).
  */
 export function decideOidcVerification(input: OidcVerificationInput): OidcVerificationDecision {
   if (!input.emailVerified) return deny("EMAIL_NOT_VERIFIED");

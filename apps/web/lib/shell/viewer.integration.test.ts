@@ -180,7 +180,8 @@ it("chỉ hiện không gian GVHD và đơn vị chủ trì khi đề tài đã 
     return { advisor: a?.viewer.advisor, researchUnit: o?.viewer.researchUnit };
   };
 
-  expect(await flags()).toEqual({ advisor: false, researchUnit: false });
+  // Khu Giảng viên hiện với mọi cán bộ, kể cả khi chưa có đề tài (ADR-57).
+  expect(await flags()).toEqual({ advisor: true, researchUnit: false });
   await p.researchProject.update({
     where: { id: project.id },
     data: { status: "AWAITING_ADVISOR" },

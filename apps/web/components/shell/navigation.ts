@@ -32,6 +32,8 @@ export const paths = {
 interface Workspace {
   label: string;
   root: string;
+  /** Nhánh khác cũng thuộc không gian này. */
+  also?: readonly string[];
   home: string;
   items: Destination[];
 }
@@ -106,10 +108,15 @@ const workspaces: Record<
     items: [{ href: "/mentor/slots", label: "Lịch cố vấn", icon: "grid" }],
   },
   advisor: {
-    label: "Giảng viên hướng dẫn",
-    root: "/research/advisor",
-    home: "/research/advisor",
-    items: [{ href: "/research/advisor", label: "Đề tài hướng dẫn", icon: "lab" }],
+    label: "Giảng viên",
+    root: "/lecturer",
+    also: ["/research/advisor"],
+    home: "/lecturer",
+    items: [
+      { href: "/lecturer", label: "Tổng quan", icon: "grid" },
+      { href: "/lecturer/topics", label: "Đề tài gợi ý", short: "Gợi ý", icon: "feed" },
+      { href: "/research/advisor", label: "Đề tài hướng dẫn", short: "Hướng dẫn", icon: "lab" },
+    ],
   },
   researchUnit: {
     label: "Đơn vị chủ trì",
@@ -183,7 +190,7 @@ export type DefaultHomePath =
   | "/organizer"
   | "/judge/assignments"
   | "/mentor/slots"
-  | "/research/advisor"
+  | "/lecturer"
   | "/research/unit";
 
 export type BrandHomePath = "/" | "/home" | "/login";
@@ -203,7 +210,7 @@ export function defaultHomePath(viewer: Viewer | null): DefaultHomePath {
   if (viewer.organizer) return "/organizer";
   if (viewer.judge) return "/judge/assignments";
   if (viewer.mentor) return "/mentor/slots";
-  if (viewer.advisor && viewer.system === "STAFF") return "/research/advisor";
+  if (viewer.advisor && viewer.system === "STAFF") return "/lecturer";
   if (viewer.researchUnit && viewer.organizer) return "/research/unit";
   return "/competitions";
 }
@@ -217,12 +224,12 @@ export function navigation(viewer: Viewer | null, path: string) {
         : viewer.system === "STUDENT"
           ? "/feed"
           : "/competitions";
+  // Bảng tin chỉ mở cho khách và sinh viên, nên vai trò khác không thấy mục này.
   const base: Workspace = {
     root: "/",
     home: baseHome,
     label: viewer?.system === "STUDENT" ? "Sinh viên" : "Cá nhân",
-    items:
-      viewer === null ? guestItems : viewer.system === "STUDENT" ? student : [competitions, feed],
+    items: viewer === null ? guestItems : viewer.system === "STUDENT" ? student : [competitions],
   };
   const choices = [base];
   if (viewer?.suspended) {
@@ -236,7 +243,10 @@ export function navigation(viewer: Viewer | null, path: string) {
     if (viewer.advisor && viewer.system === "STAFF") choices.push(workspaces.advisor);
     if (viewer.researchUnit && viewer.organizer) choices.push(workspaces.researchUnit);
   }
-  const current = choices.find((w) => w !== base && matches(path, w.root)) ?? base;
+  const current =
+    choices.find(
+      (w) => w !== base && [w.root, ...(w.also ?? [])].some((root) => matches(path, root)),
+    ) ?? base;
   const isStudent = current === base && viewer?.system === "STUDENT" && !viewer.suspended;
   const mobile = isStudent ? studentMobile : current.items;
   const active = current.items

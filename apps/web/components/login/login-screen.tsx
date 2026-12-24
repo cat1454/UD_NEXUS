@@ -24,6 +24,7 @@ import {
   consentRequestBody,
   describeLoginError,
   googleStartUrl,
+  loginAudienceOf,
   resolveClientPostLoginTarget,
   safeReturnTo,
   type LoginPhase,
@@ -51,6 +52,7 @@ interface LoginScreenProps {
 
 export function LoginScreen({ returnTo, errorCode, startAsGuest = false }: LoginScreenProps) {
   const safeTarget = safeReturnTo(returnTo);
+  const audience = loginAudienceOf(safeTarget);
   const [phase, setPhase] = useState<Phase>({ kind: startAsGuest ? "guest" : "loading" });
   const [attempt, setAttempt] = useState(0);
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -182,10 +184,11 @@ export function LoginScreen({ returnTo, errorCode, startAsGuest = false }: Login
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,44fr)_minmax(0,56fr)] lg:items-start">
       <div className="lg:col-start-2 lg:row-start-1">
-        {showSteps && <LoginSteps current={step} />}
+        {showSteps && <LoginSteps current={step} audience={audience} />}
         {phase.kind === "loading" && <LoginLoadingCard />}
         {phase.kind === "guest" && (
           <SignInCard
+            audience={audience}
             error={loginError}
             notice={notice}
             isRedirecting={isRedirecting}
@@ -194,6 +197,7 @@ export function LoginScreen({ returnTo, errorCode, startAsGuest = false }: Login
         )}
         {phase.kind === "consent" && (
           <ConsentCard
+            audience={audience}
             isSubmitting={isSubmitting}
             problem={consentProblem}
             onSubmit={submitConsents}
@@ -207,7 +211,7 @@ export function LoginScreen({ returnTo, errorCode, startAsGuest = false }: Login
           <SessionFailedCard problem={phase.problem} onRetry={retrySession} />
         )}
       </div>
-      <LoginIntro className="lg:col-start-1 lg:row-start-1" />
+      <LoginIntro audience={audience} className="lg:col-start-1 lg:row-start-1" />
     </div>
   );
 }

@@ -97,7 +97,7 @@ describe("validateResearchSubmission (API-139, QT14)", () => {
     advisorId: "01940000-0000-7000-8000-000000000001",
     unitId: "01940000-0000-7000-8000-000000000002",
   };
-  const validRefs = { advisorEligible: true, unitApproved: true };
+  const validRefs = { advisorEligible: true, advisorAtCapacity: false, unitApproved: true };
 
   it("trả mảng rỗng khi đủ 7 trường và tham chiếu hợp lệ", () => {
     expect(validateResearchSubmission(validProject, validRefs)).toEqual([]);
@@ -106,7 +106,7 @@ describe("validateResearchSubmission (API-139, QT14)", () => {
   it("NCKH-TC-07: báo đồng thời question trắng, advisorId thiếu và unitId chưa duyệt", () => {
     const issues = validateResearchSubmission(
       { ...validProject, question: "   \n\t ", advisorId: null },
-      { advisorEligible: false, unitApproved: false },
+      { advisorEligible: false, advisorAtCapacity: false, unitApproved: false },
     );
     expect(issues.map((item) => item.field)).toEqual(["question", "advisorId", "unitId"]);
     for (const issue of issues) {
@@ -117,10 +117,19 @@ describe("validateResearchSubmission (API-139, QT14)", () => {
 
   it("báo lỗi khi GVHD không còn đủ điều kiện dù đã lưu advisorId", () => {
     const issues = validateResearchSubmission(validProject, {
+      ...validRefs,
       advisorEligible: false,
-      unitApproved: true,
     });
     expect(issues.map((item) => item.field)).toEqual(["advisorId"]);
+  });
+
+  it("báo lỗi khi GVHD đã hướng dẫn đủ số đề tài", () => {
+    const issues = validateResearchSubmission(validProject, {
+      ...validRefs,
+      advisorAtCapacity: true,
+    });
+    expect(issues.map((item) => item.field)).toEqual(["advisorId"]);
+    expect(issues[0]?.message).toContain("đủ số đề tài");
   });
 
   it("chặn ký tự NUL và chuỗi vượt giới hạn độ dài trong dữ liệu đã lưu", () => {

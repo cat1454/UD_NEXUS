@@ -80,6 +80,10 @@ model User {
   consentRecords      ConsentRecord[]
   dataRequests        DataRequest[]
 
+  // Yêu cầu vai trò giảng viên (ADR-57)
+  staffRoleRequests        StaffRoleRequest[] @relation("StaffRoleRequestUser")
+  decidedStaffRoleRequests StaffRoleRequest[] @relation("StaffRoleRequestDecidedBy")
+
   // Cuộc thi và đội (T-016)
   contactOrganizerUnits      OrganizerUnit[]        @relation("OrganizerUnitContactUser")
   reviewedOrganizerUnits     OrganizerUnit[]        @relation("OrganizerUnitReviewedBy")
@@ -143,6 +147,8 @@ model User {
   researchDecisions       ResearchDecision[]   @relation("ResearchDecisionActor")
   researchReports         ResearchReport[]     @relation("ResearchReportSubmitter")
   researchAcceptances     ResearchAcceptance[] @relation("ResearchAcceptanceActor")
+  researchTopics          ResearchTopic[]
+  topicApplications       ResearchTopicApplication[]
 
   // Thông báo (T-044)
   notifications           Notification[]
@@ -235,6 +241,28 @@ model DataRequest {
   @@unique([userId, kind], map: "ux_data_requests_open", where: raw("((status)::text = ANY ((ARRAY['PENDING'::character varying, 'PROCESSING'::character varying])::text[]))"))
   @@index([status, requestedAt], map: "idx_data_requests_status")
   @@map("data_requests")
+}
+
+/// Yêu cầu cấp vai trò Cán bộ, giảng viên chờ Quản trị viên duyệt (QT1, ADR-57).
+/// Không chép email vào đây: màn duyệt đọc từ users nên ẩn danh hóa không phải xử lý thêm.
+/// Viết tay trong migration: CHECK status IN ('PENDING','APPROVED','REJECTED'),
+/// CHECK PENDING khi và chỉ khi decided_at NULL, CHECK REJECTED phải có decision_reason.
+model StaffRoleRequest {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  status         String    @default("PENDING") @db.VarChar(10)
+  decisionReason String?   @map("decision_reason") @db.VarChar(500)
+  decidedById    String?   @map("decided_by_id") @db.Uuid
+  decidedAt      DateTime? @map("decided_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user      User  @relation("StaffRoleRequestUser", fields: [userId], references: [id], onDelete: Restrict)
+  decidedBy User? @relation("StaffRoleRequestDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId], map: "ux_staff_role_requests_pending", where: raw("((status)::text = 'PENDING'::text)"))
+  @@index([status, createdAt], map: "idx_staff_role_requests_status")
+  @@index([userId, createdAt], map: "idx_staff_role_requests_user")
+  @@map("staff_role_requests")
 }
 
 /// Đồ án học phần theo dự án trên Hồ sơ năng lực (U03, T-050).
