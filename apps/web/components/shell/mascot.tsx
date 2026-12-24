@@ -261,8 +261,8 @@ function MascotStage({ pathname }: { readonly pathname: string }) {
         }}
       >
         <span id="mascot-help" className="sr-only">
-          Thả ở nửa trên để bung dù, nửa dưới để phóng tên lửa. Dùng phím mũi tên để di chuyển, phím
-          cách để bay, Enter để xem lời chào và Home để về vị trí ban đầu.
+          Dùng phím mũi tên để di chuyển, phím cách để bay, Enter để xem lời chào, Home để về chỗ
+          cũ. Kéo thả: nửa trên bung dù, nửa dưới phóng tên lửa.
         </span>
         <svg
           aria-hidden="true"

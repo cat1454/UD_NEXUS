@@ -38,10 +38,10 @@ export function LoginIntro({ className }: { readonly className?: string }) {
         ))}
       </dl>
       <p className="rounded-md border border-border bg-surface p-4 text-sm text-muted">
-        <strong className="font-semibold text-text">Sinh viên dùng Microsoft 365</strong> (như ĐH
-        Bách khoa <code className="font-mono">@sv1.dut.udn.vn</code>, ĐH Ngoại ngữ{" "}
-        <code className="font-mono">@sv.ufl.udn.vn</code>…): đăng nhập bằng Google, rồi nhập mã OTP
-        gửi về email trường. Chưa có email trường thì khai báo Trường và MSSV.
+        <strong className="font-semibold text-text">Email trường dùng Microsoft 365</strong> (như{" "}
+        <code className="font-mono">@sv1.dut.udn.vn</code>,{" "}
+        <code className="font-mono">@sv.ufl.udn.vn</code>): đăng nhập bằng Google cá nhân, rồi nhập
+        mã OTP gửi về email trường. Chưa có email trường thì khai báo Trường và MSSV.
       </p>
     </aside>
   );

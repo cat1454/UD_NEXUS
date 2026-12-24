@@ -51,8 +51,8 @@ const FAQ: readonly { q: string; a: ReactNode }[] = [
     q: "Dữ liệu cá nhân của tôi được dùng thế nào?",
     a: (
       <>
-        Bạn đồng ý từng mục riêng, như MSSV hay lịch sử trò chuyện 90 ngày. Sau đó bạn vẫn thu hồi,
-        tải bản sao hoặc yêu cầu xóa tài khoản được. Chi tiết ở{" "}
+        Bạn đồng ý riêng từng mục và thu hồi được mục không bắt buộc. Bạn cũng tải được bản sao hoặc
+        yêu cầu xóa tài khoản. Chi tiết ở{" "}
         <Link
           href="/privacy"
           prefetch={false}

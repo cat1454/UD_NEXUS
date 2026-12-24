@@ -90,9 +90,8 @@ export default async function PrivacyPolicyPage() {
 
         <PolicySection id="du-lieu">
           <p>
-            Khi bạn đăng nhập bằng Google, UD_NEXUS nhận họ tên và địa chỉ email của bạn. Hệ thống
-            không nhận mật khẩu Google. Các mục đích dưới đây được hỏi riêng trước khi bạn dùng hệ
-            thống.
+            Khi đăng nhập bằng Google, UD_NEXUS nhận họ tên và email của bạn, không nhận mật khẩu
+            Google. Các mục đích dưới đây được hỏi riêng trước khi bạn dùng hệ thống.
           </p>
           <dl className="flex flex-col gap-3">
             {CONSENT_ITEMS.map((item) => (
