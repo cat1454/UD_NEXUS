@@ -1,5 +1,7 @@
 import { CONSENT_POLICY_VERSION } from "@ud-nexus/core";
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { createPrismaClient } from "@ud-nexus/db";
+import { createTestFactories } from "@ud-nexus/db/testing/factories";
 
 import { expectNoWcagViolations } from "./axe";
 
@@ -19,6 +21,23 @@ function isShellRefresh(request: Request): boolean {
   const tree = headers["next-router-state-tree"];
   if (headers["rsc"] !== "1" || tree === undefined) return false;
   return (JSON.parse(decodeURIComponent(tree)) as unknown[])[3] === "refetch";
+}
+
+/** CLB phải có Hội Sinh viên trường quản lý (ADR-55), seed gốc chưa có đơn vị nào nên tạo riêng cho E2E. */
+async function createParentAssociation(universityId: string): Promise<{ id: string }> {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) throw new Error("Cần DATABASE_URL trỏ tới CSDL thử nghiệm");
+  const db = createPrismaClient(databaseUrl);
+  try {
+    return await createTestFactories(db).organizerUnit({
+      universityId,
+      name: `Hội Sinh viên trường E2E ${Date.now()}-${Math.floor(Math.random() * 10_000)}`,
+      unitType: "STUDENT_ASSOCIATION",
+      status: "APPROVED",
+    });
+  } finally {
+    await db.$disconnect();
+  }
 }
 
 async function loginAsOrganizerWithUnit(page: Page) {
@@ -48,9 +67,12 @@ async function loginAsOrganizerWithUnit(page: Page) {
     const univs = (await (await page.request.get("/api/v1/universities")).json()) as {
       id: string;
     }[];
+    const universityId = univs[0]!.id;
+    const parent = await createParentAssociation(universityId);
     const createUnitRes = await page.request.post("/api/v1/organizer/units", {
       data: {
-        universityId: univs[0]!.id,
+        universityId,
+        parentUnitId: parent.id,
         name: `Đơn vị E2E ${Date.now()}-${Math.floor(Math.random() * 10_000)}`,
         unitType: "CLUB",
         contactName: "Cán bộ BTC Mẫu",

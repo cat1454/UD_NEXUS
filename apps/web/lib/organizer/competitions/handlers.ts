@@ -4,6 +4,7 @@ import {
   ApiError,
   ORGANIZER_MEMBER_ROLES,
   assertAccess,
+  assertUnitNotSuspended,
   buildChildCompetitionPublishedEvent,
   pageMeta,
   transitionCompetition,
@@ -109,13 +110,12 @@ async function lockMemberForShare(
   return member?.revokedAt === null ? member.role : null;
 }
 
-async function lockUnitForUpdate(tx: Prisma.TransactionClient, unitId: string): Promise<string> {
-  const rows = await tx.$queryRaw<{ id: string; status: string }[]>`
-    SELECT id, status FROM organizer_units WHERE id = ${unitId}::uuid FOR UPDATE
-  `;
-  const unit = rows[0];
+async function lockUnitForUpdate(tx: Prisma.TransactionClient, unitId: string) {
+  const [unit] = await tx.$queryRaw<{ status: string; suspendedAt: Date | null }[]>`
+    SELECT status, suspended_at AS "suspendedAt"
+    FROM organizer_units WHERE id = ${unitId}::uuid FOR UPDATE`;
   if (unit === undefined) throw new ApiError("NOT_FOUND");
-  return unit.status;
+  return unit;
 }
 
 async function lockMemberForUpdate(
@@ -373,7 +373,7 @@ export function createCreateOrganizerCompetitionHandler(
 
     try {
       const created = await prisma.$transaction(async (tx) => {
-        const unitStatus = await lockUnitForUpdate(tx, body.unitId);
+        const unit = await lockUnitForUpdate(tx, body.unitId);
         const role = await lockMemberForUpdate(tx, body.unitId, principal.userId);
         // Chỉ Chủ trì đơn vị tạo cuộc thi; Cộng tác viên nhận 403 (ADR-44).
         assertAccess(principalWithCurrentUnitRole(principal, body.unitId, role), {
@@ -381,7 +381,8 @@ export function createCreateOrganizerCompetitionHandler(
           organizerUnitId: body.unitId,
           roles: ["LEAD"],
         });
-        if (unitStatus !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
+        if (unit.status !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
+        assertUnitNotSuspended(unit.suspendedAt);
 
         const competition = await tx.competition.create({
           data: {
@@ -872,13 +873,14 @@ export function createPublishOrganizerCompetitionHandler(
     const prisma = deps.prisma();
     const { principal } = await requirePrincipal(prisma, request, deps.now());
     const published = await prisma.$transaction(async (tx) => {
-      const { role, unitStatus } = await lockCompetitionForOrganizer(
+      const { role, unitStatus, unitSuspendedAt } = await lockCompetitionForOrganizer(
         tx,
         principal,
         params.competitionId,
         ["LEAD"],
       );
       if (unitStatus !== "APPROVED") throw new ApiError("UNIT_NOT_APPROVED");
+      assertUnitNotSuspended(unitSuspendedAt);
 
       const current = await tx.competition.findUniqueOrThrow({
         where: { id: params.competitionId },

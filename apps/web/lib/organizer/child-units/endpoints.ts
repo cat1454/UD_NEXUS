@@ -19,6 +19,9 @@ export const childUnitItemSchema = z
     reviewNote: z.string().nullable(),
     reviewedAt: z.iso.datetime().nullable(),
     submittedAt: z.iso.datetime(),
+    autoApproveAt: z.iso.datetime().nullable().meta({
+      description: "Hạn cuối để duyệt; sau mốc này hệ thống tự duyệt. Chỉ có khi hồ sơ đang chờ.",
+    }),
   })
   .meta({ id: "ChildOrganizerUnitItem" });
 
@@ -41,7 +44,7 @@ export const listChildUnitsEndpoint = defineEndpoint({
   operationId: "API-199",
   summary: "Đơn vị trực thuộc và hàng chờ duyệt",
   description:
-    "Chủ trì của đơn vị đã duyệt xem hồ sơ các đơn vị trực thuộc trực tiếp (ADR-44). Hồ sơ gửi sớm nhất đứng trước. Người ngoài đơn vị nhận 404, Cộng tác viên nhận 403.",
+    "Chủ trì của đơn vị đã duyệt xem hồ sơ các đơn vị trực thuộc trực tiếp (ADR-44). Hồ sơ gửi sớm nhất đứng trước, kèm hạn tự duyệt 15 ngày (ADR-55). Người ngoài đơn vị nhận 404, Cộng tác viên nhận 403.",
   params: z.object({ unitId: lowerUuid }),
   query: pageQuerySchema.extend({ status: unitStatusSchema.optional() }),
   response: {
@@ -60,6 +63,7 @@ export const reviewChildUnitEndpoint = defineEndpoint({
   description: [
     "Chủ trì của đơn vị quản lý trực tiếp duyệt, từ chối hoặc yêu cầu bổ sung hồ sơ `PENDING`; lý do bắt buộc. Ghi audit_logs và thông báo trong cùng giao dịch.",
     "Đơn vị ở cấp thấp hơn nữa nhận 403, đơn vị ngoài nhánh nhận 404. Đại diện hoặc thành viên của đơn vị đang duyệt nhận 403.",
+    "Đơn vị quản lý đang bị tạm dừng không duyệt được (403). Hồ sơ chờ quá 15 ngày được hệ thống tự duyệt.",
   ].join("\n\n"),
   params: z.object({ unitId: lowerUuid, childUnitId: lowerUuid }),
   body: z.strictObject({

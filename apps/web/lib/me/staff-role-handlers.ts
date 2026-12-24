@@ -1,4 +1,4 @@
-// API-205 (ADR-57): người dùng xin vai trò Cán bộ, giảng viên khi email trường không đủ để tự cấp.
+// API-215 (ADR-57): người dùng xin vai trò Cán bộ, giảng viên khi email trường không đủ để tự cấp.
 import { ApiError, type StaffRoleRequestStatus } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 

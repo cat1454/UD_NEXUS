@@ -1,6 +1,7 @@
-// Duyệt hồ sơ theo cấp quản lý (T-432, ADR-44): cấp trên trực tiếp duyệt, Quản trị ĐHĐN duyệt thay khi quá hạn.
+// Duyệt hồ sơ theo cấp quản lý (T-432, ADR-44, ADR-55): chỉ Chủ trì cấp trên trực tiếp duyệt.
 // Cần DATABASE_URL.
 import { CONSENT_POLICY_VERSION } from "@ud-nexus/core";
+import { recordUnitReview, verifyAuditLogIntegrity } from "@ud-nexus/db";
 import {
   createIsolatedTestDatabase,
   createTestFactories,
@@ -9,17 +10,18 @@ import {
 } from "@ud-nexus/db/testing/factories";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { defaultAdminOrganizerUnitDeps } from "@/lib/admin/organizer-units/deps";
-import { reviewAdminOrganizerUnitEndpoint } from "@/lib/admin/organizer-units/endpoints";
-import { createReviewAdminOrganizerUnitHandler } from "@/lib/admin/organizer-units/handlers";
 import { apiRoute } from "@/lib/api/route";
+import { requireSession } from "@/lib/auth/guard";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
+import { createOrganizerInvitationHandler } from "@/lib/invitations/create";
+import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
 
+import { defaultChildUnitDeps } from "./deps";
 import { listChildUnitsEndpoint, reviewChildUnitEndpoint } from "./endpoints";
 import { createListChildUnitsHandler, createReviewChildUnitHandler } from "./handlers";
 
 const NOW = new Date("2026-12-20T12:00:00.000Z");
-const SEVEN_DAYS_MS = 7 * 86_400_000;
+const FIFTEEN_DAYS_MS = 15 * 86_400_000;
 
 type Params = Record<string, string>;
 type Route = (request: Request, context: { params: Promise<Params> }) => Promise<Response>;
@@ -40,12 +42,12 @@ afterAll(async () => {
   await db?.drop();
 });
 
-const deps = { ...defaultAdminOrganizerUnitDeps, prisma: () => db.prisma, now: () => NOW };
+const deps = { ...defaultChildUnitDeps, prisma: () => db.prisma, now: () => NOW };
 const list = apiRoute(listChildUnitsEndpoint, createListChildUnitsHandler(deps));
 const review = apiRoute(reviewChildUnitEndpoint, createReviewChildUnitHandler(deps));
-const adminReview = apiRoute(
-  reviewAdminOrganizerUnitEndpoint,
-  createReviewAdminOrganizerUnitHandler(deps),
+const invite = apiRoute(
+  createOrganizerInvitationEndpoint,
+  createOrganizerInvitationHandler({ ...deps, session: requireSession }),
 );
 
 async function actor(systemRole: "STUDENT" | "ADMIN" = "STUDENT"): Promise<Actor> {
@@ -124,7 +126,6 @@ async function tree() {
 const APPROVE = { decision: "APPROVE", reason: "Hồ sơ hợp lệ" };
 const decide = (parentId: string, childUnitId: string, by: Actor, body: unknown = APPROVE) =>
   send(review, by, { unitId: parentId, childUnitId }, body);
-const decideAsAdmin = (unitId: string, by: Actor) => send(adminReview, by, { unitId }, APPROVE);
 const statusOf = async (id: string) =>
   (await db.prisma.organizerUnit.findUniqueOrThrow({ where: { id } })).status;
 
@@ -192,31 +193,71 @@ describe("API-200 duyệt hồ sơ đơn vị trực thuộc", () => {
   });
 });
 
-describe("API-119 Quản trị ĐHĐN duyệt thay", () => {
-  it("đúng 7 ngày bị chặn, quá 7 ngày kể từ lần gửi gần nhất thì được", async () => {
+describe("API-200 trạng thái hồ sơ", () => {
+  const notices = (unitId: string) =>
+    db.prisma.outboxEvent.findMany({ where: { aggregateId: unitId, eventType: "NOTIFY" } });
+
+  it("Quản trị ĐHĐN không duyệt thay, kể cả khi hồ sơ quá hạn", async () => {
     const t = await tree();
     const admin = await actor("ADMIN");
-    const setSubmittedAt = (submittedAt: Date) =>
-      db.prisma.organizerUnit.update({ where: { id: t.club.id }, data: { submittedAt } });
-
-    await setSubmittedAt(new Date(NOW.getTime() - SEVEN_DAYS_MS));
-    expect((await decideAsAdmin(t.club.id, admin)).status).toBe(409);
-    await setSubmittedAt(new Date(NOW.getTime() - SEVEN_DAYS_MS - 1));
-    expect((await decideAsAdmin(t.club.id, admin)).status).toBe(200);
+    await db.prisma.organizerUnit.update({
+      where: { id: t.club.id },
+      data: { submittedAt: new Date(NOW.getTime() - FIFTEEN_DAYS_MS - 1) },
+    });
+    expect((await decide(t.dutUnion.id, t.club.id, admin)).status).toBe(404);
+    expect(await statusOf(t.club.id)).toBe("PENDING");
   });
 
-  it("duyệt ngay khi chưa có cấp trên hoặc cấp trên không còn Chủ trì hoạt động", async () => {
+  it("yêu cầu bổ sung rồi duyệt lại: mỗi quyết định một nhật ký và một thông báo", async () => {
     const t = await tree();
-    const admin = await actor("ADMIN");
-    const faculty = await unit("FACULTY", t.dut, null, { status: "PENDING" });
-    expect((await decideAsAdmin(faculty.id, admin)).status).toBe(200);
-
-    expect((await decideAsAdmin(t.club.id, admin)).status).toBe(409);
-    await db.prisma.user.update({
-      where: { id: t.dutUnion.lead.id },
-      data: { accountStatus: "SUSPENDED" },
+    const needsInfo = { decision: "NEEDS_INFO", reason: "Thiếu quyết định thành lập" };
+    expect((await decide(t.dutUnion.id, t.club.id, t.dutUnion.lead, needsInfo)).status).toBe(200);
+    expect((await decide(t.dutUnion.id, t.club.id, t.dutUnion.lead)).status).toBe(409);
+    await db.prisma.organizerUnit.update({
+      where: { id: t.club.id },
+      data: { status: "PENDING" },
     });
-    expect((await decideAsAdmin(t.club.id, admin)).status).toBe(200);
+    expect((await decide(t.dutUnion.id, t.club.id, t.dutUnion.lead)).status).toBe(200);
+    expect(await db.prisma.auditLog.count({ where: { targetId: t.club.id } })).toBe(2);
+    expect(await notices(t.club.id)).toHaveLength(2);
+    expect(await verifyAuditLogIntegrity(db.prisma)).toMatchObject({ valid: true });
+  });
+
+  it("lỗi giữa chừng thì trạng thái và nhật ký cũng quay lui", async () => {
+    const t = await tree();
+    const failing = apiRoute(
+      reviewChildUnitEndpoint,
+      createReviewChildUnitHandler({
+        ...deps,
+        recordReview: async (tx, input) => {
+          await recordUnitReview(tx, input);
+          throw new Error("lỗi sau khi ghi nhật ký");
+        },
+      }),
+    );
+    const params = { unitId: t.dutUnion.id, childUnitId: t.club.id };
+    expect((await send(failing, t.dutUnion.lead, params, APPROVE)).status).toBe(500);
+    expect(await statusOf(t.club.id)).toBe("PENDING");
+    expect(await db.prisma.auditLog.count()).toBe(0);
+    expect(await notices(t.club.id)).toEqual([]);
+  });
+
+  it("đơn vị chưa duyệt không mời được thành viên, duyệt xong thì mời được (QT2)", async () => {
+    const t = await tree();
+    const inviteMember = async () => {
+      const response = await invite(
+        new Request("http://localhost/api/v1/test", {
+          method: "POST",
+          headers: t.club.lead.headers,
+          body: JSON.stringify({ email: "moi@example.test", role: "COLLABORATOR" }),
+        }),
+        { params: Promise.resolve({ unitId: t.club.id }) },
+      );
+      return response.status;
+    };
+    expect(await inviteMember()).toBe(403);
+    await decide(t.dutUnion.id, t.club.id, t.dutUnion.lead);
+    expect(await inviteMember()).toBe(201);
   });
 });
 
@@ -238,6 +279,16 @@ describe("API-199 hàng chờ duyệt", () => {
       t.club.id,
     ]);
     expect(await ids(t.dutUnion.id, t.dutUnion.lead)).toContain(approved.id);
+    const { body } = await send(list, t.dutUnion.lead, { unitId: t.dutUnion.id });
+    expect(body.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: approved.id, autoApproveAt: null }),
+        expect.objectContaining({
+          id: t.club.id,
+          autoApproveAt: new Date(NOW.getTime() + FIFTEEN_DAYS_MS).toISOString(),
+        }),
+      ]),
+    );
     expect(await ids(t.udnUnion.id, t.udnUnion.lead)).toEqual([t.dutUnion.id]);
     expect((await send(list, t.club.lead, { unitId: t.dutUnion.id })).status).toBe(404);
   });

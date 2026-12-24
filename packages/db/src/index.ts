@@ -129,3 +129,11 @@ export {
   canonicalAuditJson,
   hashAuditRow,
 } from "./audit-log";
+export {
+  findUnitLeadIds,
+  findUnitRecipientIds,
+  lockPendingChildUnit,
+  recordUnitReview,
+  type LockedPendingUnit,
+  type UnitReviewRecord,
+} from "./organizer-unit-review";

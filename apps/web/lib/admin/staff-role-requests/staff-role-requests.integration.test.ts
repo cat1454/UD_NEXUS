@@ -1,4 +1,4 @@
-// API-205, API-206, API-207 và trạng thái trang liên kết (ADR-57) trên PostgreSQL thật.
+// API-215, API-216, API-217 và trạng thái trang liên kết (ADR-57) trên PostgreSQL thật.
 import {
   createIsolatedTestDatabase,
   createTestFactories,
@@ -129,7 +129,7 @@ async function sentRequest(actor: Actor): Promise<string> {
   return ((await response.json()) as { id: string }).id;
 }
 
-describe("API-205: gửi yêu cầu", () => {
+describe("API-215: gửi yêu cầu", () => {
   it("nhận tên miền dùng chung, chỉ giữ một yêu cầu chờ kể cả khi gửi song song", async () => {
     const lecturer = await login("STUDENT", SHARED_DOMAIN);
     const statuses = (await Promise.all([send(lecturer), send(lecturer)])).map((r) => r.status);
@@ -183,7 +183,7 @@ describe("API-205: gửi yêu cầu", () => {
   });
 });
 
-describe("API-206, API-207: duyệt yêu cầu", () => {
+describe("API-216, API-217: duyệt yêu cầu", () => {
   it("chỉ Quản trị viên đọc và duyệt được", async () => {
     const lecturer = await login("STUDENT", SHARED_DOMAIN);
     const requestId = await sentRequest(lecturer);

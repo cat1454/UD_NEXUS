@@ -8,7 +8,8 @@ import {
   adminUnitsTabHref,
   buildStudentsUrl,
   canAttachParentUnit,
-  parentReviewText,
+  leadInvitationText,
+  suspensionCopy,
   buildUnitsUrl,
   parseAdminUnitsTab,
   studentVerificationBadge,
@@ -119,28 +120,42 @@ describe("số đếm trên chip trạng thái hồ sơ", () => {
   });
 });
 
-describe("đơn vị quản lý trực tiếp (T-433)", () => {
-  it("chỉ CLB, Đoàn, Hội chưa bị từ chối mới gắn được đơn vị quản lý", () => {
-    const canAttach = (unitType: string, status = "APPROVED") =>
-      canAttachParentUnit({ unitType, status });
-    expect(["CLUB", "YOUTH_UNION", "STUDENT_ASSOCIATION"].map((type) => canAttach(type))).toEqual([
-      true,
-      true,
-      true,
-    ]);
-    expect(["FACULTY", "UNIVERSITY"].map((type) => canAttach(type))).toEqual([false, false]);
+describe("đơn vị quản lý trực tiếp (T-433, ADR-55)", () => {
+  it("gắn được cho đơn vị có cấp trên theo quy tắc, trừ hồ sơ bị từ chối và đơn vị đứng đầu nhánh", () => {
+    const canAttach = (unitType: string, status = "APPROVED", universityId: string | null = "u1") =>
+      canAttachParentUnit({ unitType, status, universityId });
+    for (const type of ["CLUB", "YOUTH_UNION", "STUDENT_ASSOCIATION", "YOUTH_UNION_BRANCH"])
+      expect(canAttach(type)).toBe(true);
+    for (const type of ["FACULTY", "UNIVERSITY", "EQUIVALENT_UNIT"])
+      expect(canAttach(type)).toBe(false);
     expect(canAttach("CLUB", "REJECTED")).toBe(false);
+    expect(canAttach("YOUTH_UNION", "APPROVED", null)).toBe(false);
+    expect(canAttach("YOUTH_UNION", "PENDING", null)).toBe(true);
+  });
+});
+
+describe("lời mời Chủ trì và tạm dừng (ADR-55)", () => {
+  const now = new Date("2026-12-24T03:00:00.000Z");
+  const invitation = (status: "PENDING" | "EXPIRED" | "REVOKED", expiresAt: string) =>
+    leadInvitationText({ email: "an@udn.vn", status, expiresAt }, now);
+
+  it("nói rõ đang chờ ai, còn bao lâu hoặc vì sao hết hiệu lực", () => {
+    const future = "2026-12-29T03:00:00.000Z";
+    expect(invitation("PENDING", future)).toBe(
+      "Chờ an@udn.vn nhận lời mời Chủ trì. Hết hạn 29/12 · còn 5 ngày.",
+    );
+    expect(invitation("PENDING", "2026-12-23T03:00:00.000Z")).toContain("đã hết hạn");
+    expect(invitation("REVOKED", future)).toContain("đã hủy");
+    expect(leadInvitationText(null, now)).toBe("Chưa có Chủ trì.");
   });
 
-  it("đúng 7 ngày vẫn chờ đơn vị quản lý, quá 7 ngày thì Quản trị duyệt thay", () => {
-    const submittedAt = "2026-12-15T03:00:00.000Z";
-    const deadline = new Date("2026-12-22T03:00:00.000Z");
-    expect(parentReviewText("Đoàn trường", submittedAt, deadline)).toBe(
-      "Đang chờ Đoàn trường duyệt, tới 10:00, 22/12.",
-    );
-    expect(parentReviewText("Đoàn trường", submittedAt, new Date(deadline.getTime() + 1))).toBe(
-      "Đoàn trường chưa duyệt sau 7 ngày, bạn duyệt thay được.",
-    );
+  it("hộp thoại nói rõ hậu quả của tạm dừng và mở lại", () => {
+    expect(suspensionCopy(true, "Hội A")).toMatchObject({
+      title: "Tạm dừng Hội A?",
+      variant: "danger",
+    });
+    expect(suspensionCopy(true, "Hội A").consequence).toContain("Cuộc thi đã phát hành vẫn chạy");
+    expect(suspensionCopy(false, "Hội A").consequence).toContain("tính lại 15 ngày");
   });
 });
 

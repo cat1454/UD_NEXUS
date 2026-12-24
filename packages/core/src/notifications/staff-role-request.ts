@@ -1,4 +1,4 @@
-// Thông báo kết quả duyệt yêu cầu làm Cán bộ, giảng viên (API-207; ADR-57).
+// Thông báo kết quả duyệt yêu cầu làm Cán bộ, giảng viên (API-217; ADR-57).
 import { buildNotifyEvent, type NotifyOutboxEvent } from "./event";
 
 export interface StaffRoleRequestDecidedInput {

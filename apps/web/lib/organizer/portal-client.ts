@@ -26,6 +26,10 @@ export interface OrganizerUnitItem {
   reviewedAt: string | null;
   createdAt: string;
   submittedAt?: string;
+  /** `null`: hồ sơ không ở diện tự duyệt. */
+  autoApproveAt?: string | null;
+  suspendedAt?: string | null;
+  suspendedReason?: string | null;
   role: OrganizerMemberRole;
 }
 
@@ -140,7 +144,7 @@ export async function listMyOrganizerUnits(): Promise<OrganizerUnitItem[]> {
 
 export async function createOrganizerUnit(input: {
   universityId: string | null;
-  parentUnitId?: string | null;
+  parentUnitId: string;
   name: string;
   unitType: OrganizerUnitType;
   contactName: string;
@@ -157,7 +161,7 @@ export async function updateOrganizerUnit(
   unitId: string,
   input: Partial<{
     universityId: string | null;
-    parentUnitId: string | null;
+    parentUnitId: string;
     name: string;
     unitType: OrganizerUnitType;
     contactName: string;
@@ -249,6 +253,8 @@ export interface ChildUnitItem {
   status: OrganizerUnitStatus;
   reviewNote: string | null;
   submittedAt: string;
+  /** `null` khi hồ sơ không chờ, hoặc đơn vị quản lý đang bị tạm dừng. */
+  autoApproveAt: string | null;
 }
 
 export interface ChildUnitPage {

@@ -436,7 +436,7 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 
 ### ADR-55 · Cấp đơn vị cấp ĐHĐN và tự duyệt sau 15 ngày (24/12/2026)
 
-**Trạng thái:** TV1 đã chốt ngày 24/12/2026, gồm cả điều chỉnh `QT2`. Mã đang chạy vẫn theo ADR-44 cho tới khi các task hiện thực xong.
+**Trạng thái:** TV1 đã chốt ngày 24/12/2026, gồm cả điều chỉnh `QT2`. Hiện thực ở T-543.
 
 - **Bối cảnh:** Góp ý ngày 24/12/2026 cho rằng Quản trị ĐHĐN chỉ quản lý hệ thống, không phải cấp trên của Đoàn và Hội. Cây hiện tại cũng thiếu Ban/Đơn vị tương đương, Liên chi Đoàn và Liên chi Hội.
 - **Quyết định:**
@@ -471,7 +471,7 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Quyết định:**
   - Trang đăng nhập có hai lối Sinh viên và Giảng viên, dùng chung nút Google. Chọn lối chỉ đổi hướng dẫn và trang đích, không cấp quyền.
   - Tài khoản chuyển từ `UNVERIFIED` sang `DOMAIN_VERIFIED` bằng email có `account_type = STAFF` thì đổi `STUDENT` sang `STAFF` trong cùng giao dịch và ghi `audit_logs`. Áp dụng cho cả đăng nhập Google (`API-02`) và OTP (`API-134`).
-  - Email không đủ để tự cấp thì người dùng gửi yêu cầu (`API-205`), Quản trị duyệt ở trang Quyền hệ thống (`API-206`, `API-207`).
+  - Email không đủ để tự cấp thì người dùng gửi yêu cầu (`API-215`), Quản trị duyệt ở trang Quyền hệ thống (`API-216`, `API-217`).
   - Tài khoản còn đội thi hoặc đề tài đang mở thì không đổi vai trò.
   - Mọi `STAFF` có khu Giảng viên tại `/lecturer`, kể cả khi chưa hướng dẫn đề tài nào.
   - BTC, Giám khảo và Cố vấn không có lối riêng vì quyền theo từng đơn vị, cuộc thi và được cấp qua lời mời. Lối vào Quản trị không công khai.

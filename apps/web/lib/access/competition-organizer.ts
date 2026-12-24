@@ -85,6 +85,7 @@ export async function lockCompetitionOrganizerRole(
 
 export interface LockedOrganizerCompetition extends CompetitionRef {
   readonly unitStatus: string;
+  readonly unitSuspendedAt: Date | null;
   readonly role: OrganizerMemberRole;
 }
 
@@ -99,8 +100,9 @@ export async function lockCompetitionForOrganizer(
   roles: readonly OrganizerMemberRole[] = ORGANIZER_MEMBER_ROLES,
 ): Promise<LockedOrganizerCompetition> {
   const competition = await lockJudgingCompetition(tx, competitionId);
-  const [unit] = await tx.$queryRaw<{ status: string }[]>`
-    SELECT status FROM organizer_units WHERE id = ${competition.organizerUnitId}::uuid FOR UPDATE`;
+  const [unit] = await tx.$queryRaw<{ status: string; suspendedAt: Date | null }[]>`
+    SELECT status, suspended_at AS "suspendedAt" FROM organizer_units
+    WHERE id = ${competition.organizerUnitId}::uuid FOR UPDATE`;
   if (unit === undefined) throw new ApiError("NOT_FOUND");
   const role = await assertCompetitionOrganizer(tx, {
     principal,
@@ -108,5 +110,10 @@ export async function lockCompetitionForOrganizer(
     roles,
     lock: "UPDATE",
   });
-  return { ...competition, unitStatus: unit.status, role };
+  return {
+    ...competition,
+    unitStatus: unit.status,
+    unitSuspendedAt: unit.suspendedAt,
+    role,
+  };
 }

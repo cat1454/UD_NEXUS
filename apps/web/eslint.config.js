@@ -5,7 +5,6 @@ import config from "@ud-nexus/eslint-config/next";
 // Tệp dài có từ trước. Không thêm tệp mới vào đây; tách xong tệp nào thì xóa dòng đó.
 const LONG_FILES = [
   "components/admin/admin-email-domains-view.tsx",
-  "components/admin/admin-units-view.tsx",
   "components/competitions/competition-detail-view.tsx",
   "components/competitions/competition-portal.tsx",
   "components/drop/registration.tsx",

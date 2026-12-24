@@ -1,9 +1,9 @@
-// Đơn vị quản lý trực tiếp trong cây đơn vị (B10, N14, ADR-44, T-431).
+// Đơn vị quản lý trực tiếp trong cây đơn vị (B10, N14, ADR-44, ADR-55).
 import {
   ApiError,
-  MANAGING_UNIT_TYPES,
   assertParentUnit,
   isManagingUnitType,
+  parentUnitTypeOf,
   type UnitScope,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
@@ -12,6 +12,7 @@ interface ParentRow {
   readonly unitType: string;
   readonly universityId: string | null;
   readonly status: string;
+  readonly suspendedAt: Date | null;
 }
 
 /** Khóa cấp trên để trạng thái duyệt không đổi trong lúc ghi, rồi kiểm nhánh, trường và trạng thái. */
@@ -21,7 +22,8 @@ export async function assertSelectableParent(
   parentUnitId: string,
 ): Promise<void> {
   const [parent] = await tx.$queryRaw<ParentRow[]>`
-    SELECT unit_type AS "unitType", university_id AS "universityId", status
+    SELECT unit_type AS "unitType", university_id AS "universityId", status,
+      suspended_at AS "suspendedAt"
     FROM organizer_units WHERE id = ${parentUnitId}::uuid FOR SHARE`;
   if (parent === undefined)
     throw new ApiError("NOT_FOUND", {
@@ -29,6 +31,11 @@ export async function assertSelectableParent(
       hint: "Chọn đơn vị quản lý trong danh sách.",
     });
   assertParentUnit(unit, parent);
+  if (parent.suspendedAt !== null)
+    throw new ApiError("CONFLICT", {
+      message: "Đơn vị quản lý đang bị tạm dừng.",
+      hint: "Chọn đơn vị quản lý khác hoặc chờ đơn vị này được mở lại.",
+    });
 }
 
 /** `unitId` nằm bên dưới `ancestorId`, ở bất kỳ cấp nào. */
@@ -52,6 +59,7 @@ export async function attachParentUnit(
   tx: Prisma.TransactionClient,
   unitId: string,
   parentUnitId: string,
+  now: Date,
 ): Promise<void> {
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('organizer_unit_tree'))`;
   await tx.$queryRaw`SELECT id FROM organizer_units WHERE id = ${unitId}::uuid FOR UPDATE`;
@@ -73,7 +81,14 @@ export async function attachParentUnit(
       message: "Không thể chọn đơn vị cấp dưới làm đơn vị quản lý.",
       hint: "Chọn một đơn vị không nằm bên dưới đơn vị này.",
     });
-  await tx.organizerUnit.update({ where: { id: unitId }, data: { parentId: parentUnitId } });
+  await tx.organizerUnit.update({
+    where: { id: unitId },
+    data: {
+      parentId: parentUnitId,
+      // Cấp trên mới chưa từng thấy hồ sơ này, nên hạn duyệt tính từ lúc gắn.
+      ...(unit.status === "PENDING" ? { submittedAt: now } : {}),
+    },
+  });
 }
 
 /** Danh sách theo đúng quy tắc của `assertParentUnit`. */
@@ -81,13 +96,15 @@ export async function findParentUnitCandidates(
   prisma: PrismaClient,
   { unitType, universityId }: UnitScope,
 ) {
-  const isClub = unitType === "CLUB";
-  if ((!isClub && !isManagingUnitType(unitType)) || (isClub && universityId === null)) return [];
+  const parentType = parentUnitTypeOf(unitType);
+  const canUseUdnLevel = isManagingUnitType(unitType);
+  if (parentType === null || (!canUseUdnLevel && universityId === null)) return [];
   return prisma.organizerUnit.findMany({
     where: {
       status: "APPROVED",
-      unitType: isClub ? { in: [...MANAGING_UNIT_TYPES] } : unitType,
-      OR: isClub ? [{ universityId }] : [{ universityId }, { universityId: null }],
+      suspendedAt: null,
+      unitType: parentType,
+      OR: canUseUdnLevel ? [{ universityId }, { universityId: null }] : [{ universityId }],
     },
     select: { id: true, name: true, unitType: true, universityId: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],

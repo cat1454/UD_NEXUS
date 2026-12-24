@@ -28,7 +28,7 @@ export type StaffRoleRequestItem = z.output<typeof staffRoleRequestSchema>;
 export const listStaffRoleRequestsEndpoint = defineEndpoint({
   method: "get",
   path: "/api/v1/admin/staff-role-requests",
-  operationId: "API-206",
+  operationId: "API-216",
   summary: "Danh sách yêu cầu cấp vai trò Cán bộ, giảng viên",
   description:
     "Mặc định trả yêu cầu đang chờ, cũ nhất trước (A01, N14, ADR-57). Không trả tài khoản đã ẩn danh hóa.",
@@ -47,7 +47,7 @@ export const listStaffRoleRequestsEndpoint = defineEndpoint({
 export const decideStaffRoleRequestEndpoint = defineEndpoint({
   method: "patch",
   path: "/api/v1/admin/staff-role-requests/{requestId}",
-  operationId: "API-207",
+  operationId: "API-217",
   summary: "Duyệt hoặc từ chối yêu cầu cấp vai trò Cán bộ, giảng viên",
   description: [
     "Duyệt thì đổi `system_role` sang `STAFF` và ghi `audit_logs` trong cùng giao dịch, có hiệu lực ngay với phiên đang mở. Lý do bắt buộc cho cả hai quyết định; người gửi nhận thông báo kết quả, kèm lý do khi bị từ chối (A01, N14, QT12, ADR-57).",

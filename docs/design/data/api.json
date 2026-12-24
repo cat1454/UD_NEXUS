@@ -1605,8 +1605,8 @@
       "method": "POST",
       "path": "/api/v1/organizer/units",
       "roles": "Người dùng đã đăng nhập (đại diện đơn vị)",
-      "input": "Body: name, unitType (CLUB|YOUTH_UNION|STUDENT_ASSOCIATION|FACULTY|UNIVERSITY), universityId (null với Đoàn, Hội cấp ĐHĐN), parentUnitId (tùy chọn), contactName, contactEmail, evidenceUrl",
-      "responses": "201 status = PENDING, người gửi là LEAD / 400 VALIDATION_ERROR (cả khi cấp trên khác trường hoặc khác nhánh) / 404 NOT_FOUND (không có cấp trên) / 409 CONFLICT (trùng tên đơn vị trong cùng trường hoặc cùng cấp ĐHĐN; cấp trên chưa duyệt)"
+      "input": "Body: name, unitType (CLUB|STUDENT_ASSOC_BRANCH|YOUTH_UNION_BRANCH|STUDENT_ASSOCIATION|YOUTH_UNION), universityId (null với Đoàn, Hội thuộc cơ quan ĐHĐN), parentUnitId (bắt buộc), contactName, contactEmail, evidenceUrl",
+      "responses": "201 status = PENDING, autoApproveAt sau 15 ngày, người gửi là LEAD / 400 VALIDATION_ERROR (cả khi thiếu cấp trên, cấp trên khác trường hoặc khác nhánh, hoặc loại đơn vị do Quản trị cấp) / 404 NOT_FOUND (không có cấp trên) / 409 CONFLICT (trùng tên đơn vị trong cùng trường hoặc cùng cấp ĐHĐN; cấp trên chưa duyệt hoặc đang tạm dừng)"
     },
     {
       "id": "API-78",
@@ -1621,7 +1621,7 @@
       "path": "/api/v1/organizer/units[/{unitId}]",
       "roles": "Thành viên BTC của đơn vị",
       "input": "Path: unitId (PATCH) / Body (PATCH): các trường hồ sơ khi NEEDS_INFO, gồm parentUnitId",
-      "responses": "200 Danh sách đơn vị, trạng thái duyệt, lý do; PATCH khi NEEDS_INFO chuyển trạng thái về PENDING / 404 NOT_FOUND / 409 CONFLICT (đơn vị không ở NEEDS_INFO)"
+      "responses": "200 Danh sách đơn vị, trạng thái duyệt, lý do, autoApproveAt, suspendedAt, suspendedReason; PATCH khi NEEDS_INFO chuyển trạng thái về PENDING và tính lại 15 ngày / 400 VALIDATION_ERROR (hồ sơ chưa có cấp trên mà không chọn) / 404 NOT_FOUND / 409 CONFLICT (đơn vị không ở NEEDS_INFO)"
     },
     {
       "id": "API-79",
@@ -2219,28 +2219,12 @@
       "rules": [
         "QT2"
       ],
-      "title": "Hàng chờ thẩm định đơn vị",
+      "title": "Danh sách đơn vị tổ chức",
       "method": "GET",
       "path": "/api/v1/admin/organizer-units",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Query: status, universityId, page, size",
-      "responses": "200 {data, meta}; mỗi đơn vị có parentUnit {id, name} hoặc null"
-    },
-    {
-      "id": "API-119",
-      "functions": [
-        "A01"
-      ],
-      "rules": [
-        "QT2",
-        "QT12"
-      ],
-      "title": "Phê duyệt, từ chối hoặc yêu cầu bổ sung hồ sơ đơn vị",
-      "method": "PATCH",
-      "path": "/api/v1/admin/organizer-units/{unitId}/review",
-      "roles": "Quản trị viên ĐHĐN",
-      "input": "Path: unitId / Body: decision (APPROVE|REJECT|NEEDS_INFO), reason",
-      "responses": "200 Ghi audit_logs và thông báo contact cùng mọi thành viên đơn vị còn hiệu lực / 400 VALIDATION_ERROR (thiếu reason) / 403 FORBIDDEN (người duyệt là đại diện hoặc thành viên của đơn vị) / 404 NOT_FOUND / 409 CONFLICT (đơn vị không ở PENDING; REJECTED là trạng thái cuối, chỉ NEEDS_INFO được bổ sung theo API-78) / 409 CONFLICT cả khi cấp trên trực tiếp còn hoạt động và hồ sơ chờ chưa quá 7 ngày"
+      "responses": "200 {data, meta}; mỗi đơn vị có parentUnit {id, name} hoặc null, autoApproveAt, suspendedAt, suspendedReason, hasLead, leadInvitation {email, status, expiresAt} hoặc null"
     },
     {
       "id": "API-120",
@@ -3387,8 +3371,8 @@
       "method": "GET",
       "path": "/api/v1/organizer/parent-units",
       "roles": "Người dùng đã đăng nhập (đại diện đơn vị)",
-      "input": "Query: unitType (CLUB|YOUTH_UNION|STUDENT_ASSOCIATION|FACULTY|UNIVERSITY), universityId (bỏ trống với đơn vị cấp ĐHĐN)",
-      "responses": "200 {data: [{id, name, unitType, universityId}]} — chỉ Đoàn, Hội đã duyệt và đúng quy tắc chọn cấp trên / 400 VALIDATION_ERROR"
+      "input": "Query: unitType (CLUB|STUDENT_ASSOC_BRANCH|YOUTH_UNION_BRANCH|STUDENT_ASSOCIATION|YOUTH_UNION), universityId (bỏ trống với đơn vị cấp ĐHĐN)",
+      "responses": "200 {data: [{id, name, unitType, universityId}]} — chỉ Đoàn, Hội đã duyệt, không tạm dừng và đúng quy tắc chọn cấp trên / 400 VALIDATION_ERROR"
     },
     {
       "id": "API-198",
@@ -3405,7 +3389,7 @@
       "path": "/api/v1/admin/organizer-units/{unitId}/parent",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Path: unitId / Body: parentUnitId",
-      "responses": "200 đơn vị kèm parentUnit; ghi audit_logs cùng giao dịch / 400 VALIDATION_ERROR (khác trường, khác nhánh) / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã có cấp trên, cấp trên chưa duyệt, tạo vòng lặp)"
+      "responses": "200 đơn vị kèm parentUnit, hồ sơ PENDING tính 15 ngày từ lúc gắn; ghi audit_logs cùng giao dịch / 400 VALIDATION_ERROR (khác trường, khác nhánh) / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã có cấp trên, cấp trên chưa duyệt hoặc đang tạm dừng, tạo vòng lặp)"
     },
     {
       "id": "API-199",
@@ -3422,7 +3406,7 @@
       "path": "/api/v1/organizer/units/{unitId}/child-units",
       "roles": "Chủ trì của đơn vị quản lý trực tiếp",
       "input": "Path: unitId / Query: status, page, size",
-      "responses": "200 {data, meta} — chỉ đơn vị trực thuộc trực tiếp, gửi trước đứng trước / 403 FORBIDDEN (Cộng tác viên) / 403 UNIT_NOT_APPROVED / 404 NOT_FOUND"
+      "responses": "200 {data, meta}, mỗi hồ sơ PENDING có autoApproveAt — chỉ đơn vị trực thuộc trực tiếp, gửi trước đứng trước / 403 FORBIDDEN (Cộng tác viên) / 403 UNIT_NOT_APPROVED / 404 NOT_FOUND"
     },
     {
       "id": "API-200",
@@ -3439,7 +3423,7 @@
       "path": "/api/v1/organizer/units/{unitId}/child-units/{childUnitId}/review",
       "roles": "Chủ trì của đơn vị quản lý trực tiếp",
       "input": "Path: unitId, childUnitId / Body: decision (APPROVE|REJECT|NEEDS_INFO), reason",
-      "responses": "200 hồ sơ sau quyết định; ghi audit_logs và thông báo cùng giao dịch / 400 VALIDATION_ERROR (thiếu lý do) / 403 FORBIDDEN (không phải cấp trên trực tiếp, hoặc là đại diện, thành viên của đơn vị đang duyệt) / 404 NOT_FOUND (ngoài nhánh) / 409 CONFLICT (hồ sơ không còn PENDING)"
+      "responses": "200 hồ sơ sau quyết định; ghi audit_logs và thông báo cùng giao dịch / 400 VALIDATION_ERROR (thiếu lý do) / 403 FORBIDDEN (không phải cấp trên trực tiếp, hoặc là đại diện, thành viên của đơn vị đang duyệt, hoặc cấp trên đang tạm dừng) / 404 NOT_FOUND (ngoài nhánh) / 409 CONFLICT (hồ sơ không còn PENDING)"
     },
     {
       "id": "API-201",
@@ -3505,52 +3489,52 @@
     {
       "id": "API-205",
       "functions": [
-        "U02"
+        "A01",
+        "B10"
       ],
       "rules": [
-        "QT1",
+        "QT2",
         "QT12"
       ],
-      "title": "Gửi yêu cầu cấp vai trò Cán bộ, giảng viên",
+      "title": "Cấp đơn vị tổ chức cấp ĐHĐN",
       "method": "POST",
-      "path": "/api/v1/me/staff-role-requests",
-      "roles": "Tài khoản STUDENT đã xác minh email trường",
-      "input": "Header: X-CSRF-Token",
-      "responses": "201 {id, status: 'PENDING', createdAt} / 409 CONFLICT (chưa xác minh email trường; email sinh viên của trường có tên miền cán bộ riêng; đã có quyền; còn đội thi hoặc đề tài đang mở; đã có yêu cầu đang chờ)"
+      "path": "/api/v1/admin/organizer-units",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Body: name, unitType (YOUTH_UNION|STUDENT_ASSOCIATION|EQUIVALENT_UNIT), universityId (tùy chọn, chỉ với EQUIVALENT_UNIT), leadName, leadEmail",
+      "responses": "201 đơn vị APPROVED; lời mời Chủ trì và audit_logs ghi cùng giao dịch / 400 VALIDATION_ERROR / 403 FORBIDDEN (không phải Quản trị ĐHĐN) / 404 NOT_FOUND (không có trường) / 409 CONFLICT (trùng tên, hoặc đã có Đoàn hay Hội cấp ĐHĐN) / 429 RATE_LIMITED"
     },
     {
       "id": "API-206",
       "functions": [
         "A01",
-        "N14"
+        "B10"
       ],
       "rules": [
-        "QT1",
+        "QT2",
         "QT12"
       ],
-      "title": "Danh sách yêu cầu cấp vai trò Cán bộ, giảng viên",
-      "method": "GET",
-      "path": "/api/v1/admin/staff-role-requests",
+      "title": "Gửi lại hoặc đổi lời mời Chủ trì",
+      "method": "POST",
+      "path": "/api/v1/admin/organizer-units/{unitId}/lead-invitation",
       "roles": "Quản trị viên ĐHĐN",
-      "input": "Query: status (mặc định PENDING), page, size",
-      "responses": "200 {data: [...], meta} cũ nhất trước, không gồm tài khoản đã ẩn danh hóa / 403 FORBIDDEN"
+      "input": "Path: unitId / Body: leadName, leadEmail",
+      "responses": "201 đơn vị kèm lời mời mới, lời mời cũ hết hiệu lực / 400 VALIDATION_ERROR / 403 FORBIDDEN (không phải Quản trị ĐHĐN) / 404 NOT_FOUND / 409 CONFLICT (đơn vị đã có Chủ trì hoặc chưa duyệt; gửi lại cùng email trong 60 giây) / 429 RATE_LIMITED"
     },
     {
       "id": "API-207",
       "functions": [
-        "A01",
-        "N14"
+        "A01"
       ],
       "rules": [
-        "QT1",
+        "QT2",
         "QT12"
       ],
-      "title": "Duyệt hoặc từ chối yêu cầu cấp vai trò Cán bộ, giảng viên",
-      "method": "PATCH",
-      "path": "/api/v1/admin/staff-role-requests/{requestId}",
+      "title": "Tạm dừng hoặc mở lại đơn vị tổ chức",
+      "method": "PUT",
+      "path": "/api/v1/admin/organizer-units/{unitId}/suspension",
       "roles": "Quản trị viên ĐHĐN",
-      "input": "Header: X-CSRF-Token / Body: decision (APPROVE|REJECT), reason bắt buộc (1–500 ký tự sau khi trim)",
-      "responses": "200 yêu cầu sau khi xử lý; APPROVE đổi system_role sang STAFF và ghi audit_logs SYSTEM_ROLE_CHANGED trong cùng giao dịch; cả hai quyết định đều báo người gửi, từ chối thì kèm lý do / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã xử lý; tài khoản bị khóa; còn đội thi hoặc đề tài đang mở)"
+      "input": "Path: unitId / Body: suspended, reason (1 đến 500 ký tự)",
+      "responses": "200 đơn vị sau thay đổi; ghi audit_logs và thông báo thành viên cùng giao dịch; mở lại thì hồ sơ cấp dưới đang chờ tính lại 15 ngày / 400 VALIDATION_ERROR (thiếu lý do) / 403 FORBIDDEN (không phải Quản trị ĐHĐN) / 404 NOT_FOUND / 409 CONFLICT (đơn vị chưa duyệt hoặc đã ở trạng thái đó)"
     },
     {
       "id": "API-208",
@@ -3663,6 +3647,56 @@
       "roles": "Sinh viên gửi đơn",
       "input": "Header: X-CSRF-Token",
       "responses": "200 {id, status: WITHDRAWN}; gửi lại được nếu đề tài còn mở / 404 NOT_FOUND / 409 CONFLICT (đơn đã xử lý)"
+    },
+    {
+      "id": "API-215",
+      "functions": [
+        "U02"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Gửi yêu cầu cấp vai trò Cán bộ, giảng viên",
+      "method": "POST",
+      "path": "/api/v1/me/staff-role-requests",
+      "roles": "Tài khoản STUDENT đã xác minh email trường",
+      "input": "Header: X-CSRF-Token",
+      "responses": "201 {id, status: 'PENDING', createdAt} / 409 CONFLICT (chưa xác minh email trường; email sinh viên của trường có tên miền cán bộ riêng; đã có quyền; còn đội thi hoặc đề tài đang mở; đã có yêu cầu đang chờ)"
+    },
+    {
+      "id": "API-216",
+      "functions": [
+        "A01",
+        "N14"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Danh sách yêu cầu cấp vai trò Cán bộ, giảng viên",
+      "method": "GET",
+      "path": "/api/v1/admin/staff-role-requests",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query: status (mặc định PENDING), page, size",
+      "responses": "200 {data: [...], meta} cũ nhất trước, không gồm tài khoản đã ẩn danh hóa / 403 FORBIDDEN"
+    },
+    {
+      "id": "API-217",
+      "functions": [
+        "A01",
+        "N14"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Duyệt hoặc từ chối yêu cầu cấp vai trò Cán bộ, giảng viên",
+      "method": "PATCH",
+      "path": "/api/v1/admin/staff-role-requests/{requestId}",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Header: X-CSRF-Token / Body: decision (APPROVE|REJECT), reason bắt buộc (1–500 ký tự sau khi trim)",
+      "responses": "200 yêu cầu sau khi xử lý; APPROVE đổi system_role sang STAFF và ghi audit_logs SYSTEM_ROLE_CHANGED trong cùng giao dịch; cả hai quyết định đều báo người gửi, từ chối thì kèm lý do / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã xử lý; tài khoản bị khóa; còn đội thi hoặc đề tài đang mở)"
     }
   ],
   "socketEvents": [

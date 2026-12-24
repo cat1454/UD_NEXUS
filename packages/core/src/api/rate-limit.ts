@@ -27,7 +27,7 @@ export const RATE_LIMIT_RULES = {
    * trước và nộp bài gọi ra ngoài tới 20 liên kết mỗi lần nên dùng chung một bộ đếm.
    */
   submissionCheck: { name: "submission_check", limit: 10, windowSeconds: ONE_MINUTE_SECONDS },
-  /** Mời thành viên đơn vị: 10 lần/phút/tài khoản (API-79), mỗi lần gửi một email. */
+  /** Mời thành viên đơn vị: 10 lần/phút/tài khoản (API-79, API-205, API-206), mỗi lần gửi một email. */
   unitInvitation: { name: "unit_invitation", limit: 10, windowSeconds: ONE_MINUTE_SECONDS },
   /** Mức trần chung cho mọi request ghi đã đăng nhập: 300 lần/phút/tài khoản, cộng dồn với ngưỡng riêng. */
   accountWrite: { name: "account_write", limit: 300, windowSeconds: ONE_MINUTE_SECONDS },

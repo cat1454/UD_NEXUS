@@ -129,25 +129,28 @@ Yêu cầu cấp vai trò Cán bộ, giảng viên chờ Quản trị viên duy�
 
 ### `organizer_units`
 
-Đơn vị tổ chức (CLB, Đoàn – Hội, Khoa, Trường) và trạng thái thẩm định lần đầu (QT2, B10, A01). contact_name/contact_email lưu thông tin liên hệ từ API-77; contact_user_id vẫn xác định người đại diện gửi hồ sơ.
+Đơn vị tổ chức trong cây Đoàn – Hội và trạng thái thẩm định lần đầu (QT2, B10, A01, ADR-55). contact_name/contact_email lưu thông tin liên hệ từ API-77; contact_user_id vẫn xác định người đại diện gửi hồ sơ.
 
 | Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
 |---|---|---|---|---|---|
 | `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
-| `university_id` | UUID | NULL với đơn vị cấp ĐHĐN; CHECK chỉ YOUTH_UNION, STUDENT_ASSOCIATION được NULL | INDEX idx_org_units_university (university_id) | universities.id | RESTRICT |
+| `university_id` | UUID | NULL với đơn vị cấp ĐHĐN; CHECK chỉ YOUTH_UNION, STUDENT_ASSOCIATION, EQUIVALENT_UNIT được NULL | INDEX idx_org_units_university (university_id) | universities.id | RESTRICT |
 | `parent_id` | UUID | NULL = chưa gắn cấp trên; CHECK parent_id <> id; vòng lặp do API-198 chặn | INDEX idx_org_units_parent (parent_id) | organizer_units.id | RESTRICT |
 | `name` | VARCHAR(255) | NOT NULL; UNIQUE (university_id, LOWER(name)); UNIQUE (LOWER(name)) WHERE university_id IS NULL | UNIQUE (university_id, LOWER(name)); UNIQUE ux_organizer_units_udn_name (LOWER(name)) WHERE university_id IS NULL | — | — |
-| `unit_type` | VARCHAR(20) | NOT NULL; CHECK IN ('CLUB','YOUTH_UNION','STUDENT_ASSOCIATION','FACULTY','UNIVERSITY') | — | — | — |
-| `contact_user_id` | UUID | NOT NULL; người đại diện gửi hồ sơ | — | users.id | RESTRICT |
+| `unit_type` | VARCHAR(20) | NOT NULL; CHECK IN ('CLUB','YOUTH_UNION','STUDENT_ASSOCIATION','FACULTY','UNIVERSITY','YOUTH_UNION_BRANCH','STUDENT_ASSOC_BRANCH','EQUIVALENT_UNIT') | UNIQUE ux_organizer_units_udn_root (unit_type) WHERE university_id IS NULL AND parent_id IS NULL AND status = 'APPROVED' AND unit_type IN ('YOUTH_UNION','STUDENT_ASSOCIATION') | — | — |
+| `contact_user_id` | UUID | NULL khi đơn vị vừa được cấp và Chủ trì đầu tiên chưa nhận lời mời; người đại diện của đơn vị | — | users.id | RESTRICT |
 | `evidence_url` | TEXT | NULL; minh chứng thành lập | — | — | — |
 | `status` | VARCHAR(12) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','NEEDS_INFO','APPROVED','REJECTED') | INDEX idx_org_units_status (status, created_at) | — | — |
 | `review_note` | TEXT | NULL; bắt buộc khi NEEDS_INFO/REJECTED (CHECK) | — | — | — |
 | `reviewed_by_id` | UUID | NULL | — | users.id | SET NULL |
 | `reviewed_at` | TIMESTAMPTZ | NULL | — | — | — |
-| `submitted_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now(); lần gửi hồ sơ gần nhất, mốc 7 ngày để Quản trị ĐHĐN duyệt thay | — | — | — |
+| `submitted_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now(); lần gửi hồ sơ gần nhất, mốc tính 15 ngày tự duyệt; tính lại khi gửi lại, gắn cấp trên hoặc cấp trên được mở lại | — | — | — |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 | `contact_name` | VARCHAR(120) | NOT NULL; contactName tại API-77 | — | — | — |
 | `contact_email` | VARCHAR(255) | NOT NULL; contactEmail tại API-77 | — | — | — |
+| `suspended_at` | TIMESTAMPTZ | NULL = đang hoạt động; có giá trị thì status phải APPROVED và có suspended_reason (CHECK) | — | — | — |
+| `suspended_reason` | TEXT | NULL; bắt buộc khi đang tạm dừng | — | — | — |
+| `suspended_by_id` | UUID | NULL; Quản trị ĐHĐN tạm dừng đơn vị | — | users.id | SET NULL |
 
 ### `organizer_members`
 

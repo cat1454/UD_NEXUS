@@ -38,6 +38,11 @@ async function actorFixture(role: "LEAD" | "COLLABORATOR" = "LEAD") {
   const university = await factories.university();
   const user = await factories.user();
   const headers = await sessionHeaders(user);
+  const association = await factories.organizerUnit({
+    universityId: university.id,
+    unitType: "STUDENT_ASSOCIATION",
+    status: "APPROVED",
+  });
   const unitResponse = await apiRoute(
     createOrganizerUnitEndpoint,
     createCreateOrganizerUnitHandler({ prisma: () => db.prisma, now: () => now }),
@@ -49,6 +54,7 @@ async function actorFixture(role: "LEAD" | "COLLABORATOR" = "LEAD") {
         universityId: university.id,
         name: "Test Unit",
         unitType: "CLUB",
+        parentUnitId: association.id,
         contactName: "Contact",
         contactEmail: "contact@example.test",
         evidenceUrl: "https://example.test/proof",

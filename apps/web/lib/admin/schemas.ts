@@ -1,15 +1,13 @@
 import {
   EMAIL_DOMAIN_ACCOUNT_TYPES,
   EMAIL_DOMAIN_PROVIDERS,
+  GRANTABLE_UNIT_TYPES,
   STUDENT_VERIFICATION_REASON_MAX_LENGTH,
   emailDomainNameSchema,
   tenantIdSchema,
 } from "@ud-nexus/core";
 import "@ud-nexus/core/zod-locale";
 import { z } from "zod";
-
-export const UNIT_REVIEW_DECISIONS = ["APPROVE", "NEEDS_INFO", "REJECT"] as const;
-export type UnitReviewDecision = (typeof UNIT_REVIEW_DECISIONS)[number];
 
 export const ADMIN_USER_DECISIONS = ["VERIFY", "REJECT"] as const;
 export type AdminUserDecision = (typeof ADMIN_USER_DECISIONS)[number];
@@ -46,18 +44,35 @@ export const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   MICROSOFT: "Microsoft 365",
 };
 
-/**
- * Schema thẩm định hồ sơ đơn vị tổ chức (API-119).
- * Mọi quyết định đều yêu cầu lý do không rỗng, đặc biệt bắt buộc khi Từ chối hoặc Yêu cầu bổ sung.
- */
-export const adminUnitReviewFormSchema = z.object({
-  decision: z.enum(UNIT_REVIEW_DECISIONS),
-  reason: z
+const unitLeadShape = {
+  leadName: z
     .string()
     .trim()
-    .min(1, "Vui lòng nhập lý do thẩm định (bắt buộc cho mọi quyết định, đặc biệt khi từ chối).")
-    .max(2_000, "Lý do thẩm định không được vượt quá 2.000 ký tự."),
-});
+    .min(1, "Nhập họ tên người phụ trách.")
+    .max(120, "Họ tên tối đa 120 ký tự."),
+  leadEmail: z.email("Nhập email hợp lệ.").max(255, "Email tối đa 255 ký tự.").toLowerCase(),
+};
+
+/** Mời, gửi lại hoặc đổi người nhận lời mời Chủ trì (API-206). */
+export const unitLeadSchema = z.strictObject(unitLeadShape);
+
+/** Quản trị ĐHĐN cấp đơn vị (API-205); biểu mẫu và API dùng chung. */
+export const grantUnitSchema = z
+  .strictObject({
+    name: z.string().trim().min(1, "Nhập tên đơn vị.").max(255, "Tên đơn vị tối đa 255 ký tự."),
+    unitType: z.enum(GRANTABLE_UNIT_TYPES),
+    universityId: z
+      .uuid()
+      .transform((value) => value.toLowerCase())
+      .nullable()
+      .optional()
+      .meta({ description: "Chỉ dùng với EQUIVALENT_UNIT; bỏ trống là đơn vị cấp ĐHĐN." }),
+    ...unitLeadShape,
+  })
+  .refine(({ unitType, universityId }) => unitType === "EQUIVALENT_UNIT" || !universityId, {
+    path: ["universityId"],
+    message: "Đoàn và Hội Sinh viên ĐHĐN không thuộc riêng trường nào.",
+  });
 
 /**
  * Schema xác minh tài khoản sinh viên bởi Admin (API-120-PATCH).

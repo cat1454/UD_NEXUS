@@ -95,6 +95,9 @@ const ORGANIZER_UNIT_TYPE_LABELS: Record<OrganizerUnitType, string> = {
   CLUB: "Câu lạc bộ",
   YOUTH_UNION: "Đoàn Thanh niên",
   STUDENT_ASSOCIATION: "Hội Sinh viên",
+  YOUTH_UNION_BRANCH: "Liên chi Đoàn",
+  STUDENT_ASSOC_BRANCH: "Liên chi Hội",
+  EQUIVALENT_UNIT: "Ban / Đơn vị tương đương",
   FACULTY: "Khoa",
   UNIVERSITY: "Trường thành viên",
 };

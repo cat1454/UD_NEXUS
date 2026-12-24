@@ -1,5 +1,5 @@
 "use client";
-// Yêu cầu vai trò Cán bộ, giảng viên đang chờ, đặt đầu trang Quyền hệ thống (API-206, API-207, ADR-57).
+// Yêu cầu vai trò Cán bộ, giảng viên đang chờ, đặt đầu trang Quyền hệ thống (API-216, API-217, ADR-57).
 import { useEffect, useId, useState } from "react";
 
 import { Button, Dialog, ErrorAlert } from "@/components/ui";

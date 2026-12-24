@@ -3,8 +3,10 @@ import {
   assertAccess,
   NO_SCOPED_GRANTS,
   assertOrganizerResubmission,
+  assertSelfRegistered,
   assertUnitScope,
   pageMeta,
+  pendingUnitAutoApproveAt,
   toSkipTake,
   ORGANIZER_MEMBER_ROLES,
 } from "@ud-nexus/core";
@@ -28,7 +30,7 @@ const select = {
   id: true,
   universityId: true,
   parentId: true,
-  parent: { select: { id: true, name: true } },
+  parent: { select: { id: true, name: true, suspendedAt: true } },
   submittedAt: true,
   name: true,
   unitType: true,
@@ -38,17 +40,21 @@ const select = {
   status: true,
   reviewNote: true,
   reviewedAt: true,
+  suspendedAt: true,
+  suspendedReason: true,
   createdAt: true,
 } as const satisfies Prisma.OrganizerUnitSelect;
 type Unit = Prisma.OrganizerUnitGetPayload<{ select: typeof select }>;
 const serialize = ({ parentId, parent, ...unit }: Unit, role: string) => ({
   ...unit,
   parentUnitId: parentId,
-  parentUnit: parent,
+  parentUnit: parent === null ? null : { id: parent.id, name: parent.name },
+  autoApproveAt: pendingUnitAutoApproveAt({ ...unit, parent })?.toISOString() ?? null,
   submittedAt: unit.submittedAt.toISOString(),
   role,
   createdAt: unit.createdAt.toISOString(),
   reviewedAt: unit.reviewedAt?.toISOString() ?? null,
+  suspendedAt: unit.suspendedAt?.toISOString() ?? null,
 });
 
 async function authenticate(deps: OrganizerUnitDeps, request: Request) {
@@ -95,10 +101,10 @@ export function createCreateOrganizerUnitHandler(
     const { prisma, session } = await authenticate(deps, request);
     try {
       const unit = await prisma.$transaction(async (tx) => {
-        const { parentUnitId = null, ...profile } = body;
+        const { parentUnitId, ...profile } = body;
         assertUnitScope(profile);
         if (profile.universityId !== null) await lockUniversity(tx, profile.universityId);
-        if (parentUnitId !== null) await assertSelectableParent(tx, profile, parentUnitId);
+        await assertSelectableParent(tx, profile, parentUnitId);
         return tx.organizerUnit.create({
           data: {
             ...profile,
@@ -188,11 +194,17 @@ export function createUpdateOrganizerUnitHandler(
           universityId:
             profile.universityId === undefined ? current.universityId : profile.universityId,
         };
-        const nextParentId = parentUnitId === undefined ? current.parentId : parentUnitId;
+        const nextParentId = parentUnitId ?? current.parentId;
         assertUnitScope(next);
+        assertSelfRegistered(next.unitType, nextParentId);
         if (profile.universityId) await lockUniversity(tx, profile.universityId);
         // Hồ sơ chưa từng được duyệt nên chưa có đơn vị dưới, đổi cấp trên không tạo được vòng lặp.
-        if (nextParentId !== null) await assertSelectableParent(tx, next, nextParentId);
+        // Giữ nguyên cấp trên cũ thì không kiểm lại: CLB thuộc Đoàn trường có từ trước ADR-55.
+        const isParentKept =
+          nextParentId === current.parentId &&
+          next.unitType === current.unitType &&
+          next.universityId === current.universityId;
+        if (!isParentKept) await assertSelectableParent(tx, next, nextParentId);
         const updated = await tx.organizerUnit.updateMany({
           where: { id: params.unitId, status: "NEEDS_INFO" },
           data: {
