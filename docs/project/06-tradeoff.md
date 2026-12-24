@@ -78,7 +78,7 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 
 - **Bối cảnh:** Rà soát DNS MX thực tế các trường thành viên ĐHĐN cho thấy đa số (6–8/9 đơn vị như DUT, DUE, UTE, UED, UFLS, SMP, `sv.kontum.udn.vn`…) dùng Microsoft 365, chỉ ít đơn vị (như VKU) dùng Google Workspace cho sinh viên. Nếu ở v1.0 chỉ cấp `DOMAIN_VERIFIED` tự động qua Google OIDC như ADR-13, khoảng 80–90% sinh viên phải khai báo MSSV và chờ BTC/Admin duyệt tay ở B12/A01.
 - **Phương án:** (a) Giữ nguyên ADR-13 (duyệt tay MSSV cho toàn bộ trường Microsoft 365) · (b) Triển khai ngay Microsoft 365 OIDC multi-tenant trong W1 · (c) Giữ đăng nhập Google OIDC duy nhất ở v1.0, bổ sung luồng xác minh nhanh email trường ĐHĐN bằng **mã OTP 6 số** (áp dụng cho cả tên miền Microsoft 365 lẫn Google Workspace), đồng thời giữ khai báo Trường + MSSV (U02) làm đường dự phòng.
-- **Chọn (c).** Được: 100% sinh viên mọi trường ĐHĐN tự nhận huy hiệu `DOMAIN_VERIFIED` trong ~30 giây mà không cần xin đăng ký Entra ID/tenant của từng trường; dùng OTP 6 số lưu hash trên Redis (TTL 10 phút, sai tối đa 5 lần, giới hạn 60 giây/lần và 5 lần/giờ) tránh lỗi Microsoft Safe Links tự bấm trước magic link 1 chạm; ràng buộc `UNIQUE (LOWER(school_email))` trên `users` chống dùng 1 email trường xác minh nhiều tài khoản Gmail và không tự nâng `system_role` sang `STAFF`/`ADMIN`. Mất: thêm 2 endpoint (`API-133`, `API-134`) và phụ thuộc cấu hình SPF/DKIM/DMARC chuẩn (`T-044`) để email OTP không rơi vào thư mục Spam của Outlook ĐHĐN.
+- **Chọn (c).** Được: 100% sinh viên mọi trường ĐHĐN tự nhận huy hiệu `DOMAIN_VERIFIED` trong ~30 giây mà không cần xin đăng ký Entra ID/tenant của từng trường; dùng OTP 6 số lưu hash trên Redis (TTL 10 phút, sai tối đa 5 lần, giới hạn 60 giây/lần và 5 lần/giờ) tránh lỗi Microsoft Safe Links tự bấm trước magic link 1 chạm; ràng buộc `UNIQUE (LOWER(school_email))` trên `users` chống dùng 1 email trường xác minh nhiều tài khoản Gmail và không tự nâng `system_role` sang `STAFF`/`ADMIN` (phần `STAFF` được ADR-57 thay). Mất: thêm 2 endpoint (`API-133`, `API-134`) và phụ thuộc cấu hình SPF/DKIM/DMARC chuẩn (`T-044`) để email OTP không rơi vào thư mục Spam của Outlook ĐHĐN.
 
 ### ADR-16 · Tách vòng đời đề tài NCKH độc lập và chuyển tiếp Lab-to-Market tạo bản nháp giữ quyền tại nguồn
 
@@ -450,6 +450,47 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Được:** không hồ sơ nào kẹt vì cấp trên quên duyệt; người đứng đầu nhánh do Quản trị chọn. **Mất:** hồ sơ giả vẫn được duyệt nếu cấp trên bỏ quên 15 ngày; lời nhắc và tạm dừng đơn vị chỉ giảm bớt rủi ro này.
 - **Điều chỉnh `QT2`, `A01`:** đặc tả gốc ghi hồ sơ đơn vị do Quản trị viên cấp ĐHĐN phê duyệt lần đầu. Nay đơn vị được tạo và phát hành cuộc thi khi do Quản trị cấp, được Chủ trì cấp trên trực tiếp duyệt, hoặc được hệ thống tự duyệt sau 15 ngày. Ý còn lại của `QT2` về phạm vi quyền Ban Tổ Chức giữ nguyên. Tệp đặc tả gốc không sửa; phần này theo ADR-55.
 - **Hệ quả:** Cần thêm loại đơn vị, API cấp và tạm dừng đơn vị, job nhắc hạn và tự duyệt. Hợp đồng đích, dữ liệu cũ và ca kiểm thử nằm ở [10 · Phân quyền toàn hệ thống](../design/10-phan-quyen-toan-he-thong.md#9-hợp-đồng-đích-của-adr-55).
+
+### ADR-56 · Giới hạn đề tài của giảng viên hướng dẫn và số sinh viên mỗi đề tài (24/12/2026)
+
+**Trạng thái:** TV1 đã chốt ngày 24/12/2026.
+
+- **Bối cảnh:** Quyết định 3226/QĐ-ĐHĐN ngày 21/9/2020 quy định mỗi người hướng dẫn tối đa 2 đề tài sinh viên trong cùng thời gian (Điều 21) và mỗi đề tài không quá 5 sinh viên (Chương II). Hệ thống chưa chặn cả hai.
+- **Quyết định:**
+  - Đề tài tính vào giới hạn của GVHD từ khi GVHD đồng ý (`AWAITING_UNIT`) tới khi nghiệm thu xong. Kiểm lúc chủ nhiệm gửi (`API-139`) và lúc GVHD đồng ý (`API-140`).
+  - Mỗi đề tài tối đa 5 sinh viên, tính cả chủ nhiệm. Kiểm lúc mời (`API-137`) và lúc nhận lời (`API-138`). Lời mời đang chờ không giữ chỗ.
+  - Hai con số là tham số môi trường, vì trường thành viên có thể có quy định riêng.
+- **Đã cân nhắc:** Tính cả đề tài đang chờ GVHD xác nhận thì sinh viên gửi thử cũng chiếm hết chỗ của giảng viên. Cho lời mời giữ chỗ thì một người không trả lời làm kẹt cả đề tài.
+- **Hệ quả:** Dữ liệu cũ vượt giới hạn vẫn giữ nguyên, chỉ chặn nhận thêm. Người nhận lời muộn có thể gặp lỗi đề tài đã đủ người.
+
+### ADR-57 · Lối đăng nhập và khu làm việc riêng cho giảng viên (24/12/2026)
+
+**Trạng thái:** TV1 đã chốt ngày 24/12/2026. Thay phần "không tự nâng `system_role` sang `STAFF`" của ADR-15; phần không tự cấp `ADMIN` giữ nguyên.
+
+- **Bối cảnh:** Giảng viên đăng nhập lần đầu bị ghi là sinh viên và phải chờ Quản trị đổi vai trò bằng tay. 7/9 đơn vị có tên miền cán bộ riêng trong `email_domains`; VKU và ĐH Sư phạm dùng chung một tên miền cho sinh viên và giảng viên.
+- **Quyết định:**
+  - Trang đăng nhập có hai lối Sinh viên và Giảng viên, dùng chung nút Google. Chọn lối chỉ đổi hướng dẫn và trang đích, không cấp quyền.
+  - Tài khoản chuyển từ `UNVERIFIED` sang `DOMAIN_VERIFIED` bằng email có `account_type = STAFF` thì đổi `STUDENT` sang `STAFF` trong cùng giao dịch và ghi `audit_logs`. Áp dụng cho cả đăng nhập Google (`API-02`) và OTP (`API-134`).
+  - Email không đủ để tự cấp thì người dùng gửi yêu cầu (`API-205`), Quản trị duyệt ở trang Quyền hệ thống (`API-206`, `API-207`).
+  - Tài khoản còn đội thi hoặc đề tài đang mở thì không đổi vai trò.
+  - Mọi `STAFF` có khu Giảng viên tại `/lecturer`, kể cả khi chưa hướng dẫn đề tài nào.
+  - BTC, Giám khảo và Cố vấn không có lối riêng vì quyền theo từng đơn vị, cuộc thi và được cấp qua lời mời. Lối vào Quản trị không công khai.
+- **Đã cân nhắc:** Tài khoản và mật khẩu riêng cho giảng viên thì phải làm thêm đổi, quên, chống dò mật khẩu. Cho người dùng tự chọn vai trò mà không xác minh thì sinh viên tự nhận được là giảng viên. Tự cấp lại mỗi lần đăng nhập thì người bị Quản trị thu hồi quyền sẽ tự lấy lại được.
+- **Hệ quả:** `email_domains.account_type` nay quyết định quyền, nên Quản trị phải chắc chắn trước khi đặt một tên miền là Cán bộ, giảng viên. Tài khoản giảng viên cũ đang ghi là sinh viên gửi yêu cầu ở `/lecturer/link`. Người gửi chưa nhận thông báo khi được duyệt, phải mở lại trang để xem.
+
+### ADR-58 · Giảng viên đăng đề tài gợi ý, sinh viên ứng tuyển (24/12/2026)
+
+**Trạng thái:** TV1 đã chốt làm ngày 24/12/2026. Giữ nguyên ADR-17: chỉ sinh viên làm chủ nhiệm.
+
+- **Bối cảnh:** Luồng cũ chỉ đi một chiều, sinh viên tự nghĩ đề tài rồi chọn giảng viên. Giảng viên có hướng nghiên cứu nhưng không có chỗ đăng để tìm sinh viên.
+- **Quyết định:**
+  - Giảng viên đăng đề tài gợi ý (`API-209`), sinh viên có định danh trường gửi đơn kèm lời nhắn (`API-212`).
+  - Giảng viên nhận một sinh viên (`API-213`) thì hệ thống tạo bản nháp do sinh viên làm chủ nhiệm, chọn sẵn giảng viên hướng dẫn, đóng đề tài gợi ý và từ chối các đơn còn lại. Chủ nhiệm tự mời cộng sự. Sau đó đi đúng luồng duyệt hiện có, giảng viên vẫn phải xác nhận thuyết minh.
+  - Giảng viên đang hướng dẫn đủ giới hạn của ADR-56 thì chưa nhận được đơn. Bản nháp không tính vào giới hạn; khi chủ nhiệm gửi thuyết minh, giới hạn được kiểm lại.
+  - Rút đơn thì gửi lại được, bị từ chối thì không gửi lại vào cùng đề tài. Đề tài đã đóng không mở lại.
+  - Giảng viên chỉ thấy họ tên, trường và lời nhắn của người ứng tuyển.
+- **Đã cân nhắc:** Cho giảng viên làm chủ nhiệm thì một người vừa đứng đề tài vừa duyệt, trái ADR-17. Nhận nhiều sinh viên trên một đề tài gợi ý thì phải thêm bước chọn chủ nhiệm, trong khi chủ nhiệm đã mời được cộng sự.
+- **Hệ quả:** Thêm hai bảng `research_topics`, `research_topic_applications` và hai màn `SC-52`, `SC-53`. Giảng viên có thể nhận nhiều bản nháp hơn số đề tài hướng dẫn được; chủ nhiệm gửi sau khi giảng viên đủ chỗ thì phải chờ hoặc chọn người khác.
 
 ## Sổ rủi ro
 

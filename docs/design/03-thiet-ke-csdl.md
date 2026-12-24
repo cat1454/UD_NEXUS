@@ -2,7 +2,7 @@
 
 # Tab 3 · Thiết kế CSDL
 
-64 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
+67 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
 
 ## 3.1. Bảng dữ liệu
 
@@ -46,7 +46,7 @@ Tài khoản người dùng; vai trò hệ thống, trạng thái xác minh và 
 | `full_name` | VARCHAR(150) | NOT NULL; khi ẩn danh hóa (QT12) đổi thành 'Người dùng đã xóa' | — | — | — |
 | `auth_provider` | VARCHAR(10) | NOT NULL; CHECK IN ('GOOGLE','MICROSOFT') — v1.0 dùng GOOGLE, giữ sẵn mở rộng | — | — | — |
 | `provider_subject` | VARCHAR(255) | NOT NULL; claim sub của OIDC; UNIQUE (auth_provider, provider_subject); khi ẩn danh hóa đổi thành 'deleted:' \|\| id để người dùng có thể đăng ký lại sau này | UNIQUE (auth_provider, provider_subject) | — | — |
-| `system_role` | VARCHAR(10) | NOT NULL; DEFAULT 'STUDENT'; CHECK IN ('STUDENT','STAFF','ADMIN') | — | — | — |
+| `system_role` | VARCHAR(10) | NOT NULL; DEFAULT 'STUDENT'; CHECK IN ('STUDENT','STAFF','ADMIN'); tự đổi STUDENT sang STAFF một lần khi xác minh email có account_type = STAFF (ADR-57), còn lại do Quản trị viên cấp | — | — | — |
 | `university_id` | UUID | NULL; bắt buộc trước khi lập/gia nhập đội (U02) | INDEX idx_users_university (university_id) | universities.id | RESTRICT |
 | `student_code` | VARCHAR(20) | NULL; UNIQUE (university_id, student_code) WHERE student_code IS NOT NULL; khi ẩn danh hóa (QT12) đặt về NULL | UNIQUE ux_users_student_code (university_id, student_code) WHERE student_code IS NOT NULL | — | — |
 | `verification_status` | VARCHAR(20) | NOT NULL; CHECK IN ('DOMAIN_VERIFIED','UNVERIFIED','MANUALLY_VERIFIED'); v1.0 cấp DOMAIN_VERIFIED khi Google email_verified = true khớp email_domains hoặc xác minh OTP 6 số thành công tới school_email thuộc email_domains đang kích hoạt (ADR-15) | — | — | — |
@@ -112,6 +112,20 @@ Yêu cầu trích xuất hoặc xóa/ẩn danh hóa dữ liệu cá nhân (U04, 
 | `export_file_key` | VARCHAR(255) | NULL; khóa tệp xuất trên kho lưu trữ đối tượng | — | — | — |
 | `export_expires_at` | TIMESTAMPTZ | NULL; hạn lưu tệp xuất tối đa 7 ngày; URL tải có chữ ký tối đa 24 giờ và không vượt quá mốc này (API-14) | — | — | — |
 | `reject_reason` | TEXT | NULL; bắt buộc khi REJECTED (CHECK) | — | — | — |
+
+### `staff_role_requests`
+
+Yêu cầu cấp vai trò Cán bộ, giảng viên chờ Quản trị viên duyệt, khi email trường không đủ để tự cấp (QT1, ADR-57). Không chép email; màn duyệt đọc từ users nên ẩn danh hóa không phải xử lý thêm. CHECK: PENDING khi và chỉ khi decided_at NULL.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
+| `user_id` | UUID | NOT NULL; UNIQUE (user_id) WHERE status = 'PENDING' | UNIQUE ux_staff_role_requests_pending (user_id) WHERE status = 'PENDING'; INDEX idx_staff_role_requests_user (user_id, created_at) | users.id | RESTRICT |
+| `status` | VARCHAR(10) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','APPROVED','REJECTED') | INDEX idx_staff_role_requests_status (status, created_at) | — | — |
+| `decision_reason` | VARCHAR(500) | NULL; bắt buộc khi REJECTED (CHECK) | — | — | — |
+| `decided_by_id` | UUID | NULL; Quản trị viên xử lý | — | users.id | SET NULL |
+| `decided_at` | TIMESTAMPTZ | NULL; khác NULL khi APPROVED hoặc REJECTED (CHECK) | — | — | — |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ### `organizer_units`
 
@@ -1068,6 +1082,36 @@ Quan hệ có hướng giữa đề tài và hồ sơ đội thi; chỉ hiển t
 | `team_id` | UUID | NOT NULL; FK (team_id, competition_id) → teams(id, competition_id) MATCH SIMPLE ON DELETE RESTRICT; thay FK đơn team_id; ô Khóa ngoại chỉ dẫn đích, không tạo thêm FK đơn tại dòng này | INDEX idx_research_links_team (team_id) | teams.id | RESTRICT — áp dụng cho FK ghép tại dòng này |
 | `competition_id` | UUID | NOT NULL | INDEX idx_research_links_competition (competition_id) | competitions.id | RESTRICT |
 | `direction` | VARCHAR(20) | NOT NULL; CHECK IN (TO_COMPETITION, TO_RESEARCH) | UNIQUE ux_research_links_to_competition (project_id, competition_id) WHERE direction = 'TO_COMPETITION'; UNIQUE ux_research_links_to_research (team_id) WHERE direction = 'TO_RESEARCH' | — | — |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+
+### `research_topics`
+
+Đề tài gợi ý do giảng viên đăng để sinh viên ứng tuyển (ADR-58). Không phải hồ sơ NCKH: chỉ khi giảng viên nhận một sinh viên mới có dòng research_projects. Mỗi đề tài nhận tối đa một người và không mở lại sau khi đóng.
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
+| `advisor_id` | UUID | NOT NULL; người đăng, tài khoản STAFF | INDEX idx_research_topics_advisor (advisor_id, created_at) | users.id | RESTRICT |
+| `title` | VARCHAR(255) | NOT NULL | — | — | — |
+| `summary` | TEXT | NOT NULL | — | — | — |
+| `status` | VARCHAR(10) | NOT NULL; DEFAULT 'OPEN'; CHECK IN ('OPEN','CLOSED') | INDEX idx_research_topics_status (status, created_at) | — | — |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+| `updated_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
+
+### `research_topic_applications`
+
+Đơn ứng tuyển đề tài gợi ý (ADR-58). CHECK: PENDING khi và chỉ khi decided_at NULL; ACCEPTED khi và chỉ khi có project_id. Xóa tài khoản thì message về NULL (QT12).
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL) | PK | — | — |
+| `topic_id` | UUID | NOT NULL; một đơn chưa rút cho mỗi sinh viên; tối đa một đơn ACCEPTED | UNIQUE ux_research_topic_applications_active (topic_id, applicant_id) WHERE status <> 'WITHDRAWN'; UNIQUE ux_research_topic_applications_accepted (topic_id) WHERE status = 'ACCEPTED' | research_topics.id | RESTRICT |
+| `applicant_id` | UUID | NOT NULL; tài khoản STUDENT có định danh trường | INDEX idx_research_topic_applications_applicant (applicant_id, created_at) | users.id | RESTRICT |
+| `message` | VARCHAR(1000) | NULL; bắt buộc khi gửi đơn, NULL sau khi xóa tài khoản | — | — | — |
+| `status` | VARCHAR(12) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','DECLINED','WITHDRAWN') | — | — | — |
+| `decision_reason` | VARCHAR(500) | NULL; lời nhắn của giảng viên hoặc lý do hệ thống từ chối khi đề tài đóng | — | — | — |
+| `decided_at` | TIMESTAMPTZ | NULL; khác NULL khi đã trả lời hoặc đã rút (CHECK) | — | — | — |
+| `project_id` | UUID | NULL; bản nháp đề tài tạo khi được nhận (CHECK) | UNIQUE ux_research_topic_applications_project (project_id) | research_projects.id | RESTRICT |
 | `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ## 3.2. Quyết định thiết kế

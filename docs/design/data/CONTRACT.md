@@ -8,12 +8,12 @@ Hệ thống KHÔNG dùng AI/LLM. Phiên ghép đội chỉ có phòng 1-1 và �
 - API JSON: `camelCase`. Tiền tố `/api/v1`. Sự kiện Socket.IO: `snake_case`.
 - Mã endpoint: `API-01`, `API-02`… Mã sự kiện realtime: `WS-01`… Mã màn hình: `SC-01`…
 
-## Danh sách 64 bảng (tên cố định — API và UI phải dùng đúng tên này)
-universities, email_domains, users, auth_sessions, consent_records, data_requests,
+## Danh sách 67 bảng (tên cố định — API và UI phải dùng đúng tên này)
+universities, email_domains, users, auth_sessions, consent_records, data_requests, staff_role_requests,
 organizer_units, organizer_members, competition_organizers, invitations,
 competitions, rounds, rubric_criteria,
 teams, team_members, team_recruitments, team_applications, research_projects, research_members, research_decisions,
-research_reports, research_acceptances, research_competition_links,
+research_reports, research_acceptances, research_competition_links, research_topics, research_topic_applications,
 submissions, submission_versions, submission_links, submission_files,
 judge_assignments, judge_conflicts, judge_faculty_reviews, scores, score_items, competition_results,
 mentor_slots, mentor_bookings, mentor_feedbacks,
@@ -37,7 +37,7 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 - competitions.template: HACKATHON_48H, STARTUP_3_ROUNDS, DIGITAL_TRANSFORMATION · competitions.status: DRAFT, PUBLISHED, JUDGING, RESULTS_STAGED, RESULTS_PUBLISHED, ARCHIVED
 - rounds.status: UPCOMING, OPEN, CLOSED, JUDGING, DONE
 - teams.status: RECRUITING, ELIGIBLE, WITHDRAWN · teams.source: DIRECT, DROP_SESSION, FEED, RESEARCH · teams.needed_axis: TECH_DATA, BUSINESS_MODEL, PEOPLE_EXPERIENCE, OPERATIONS_POLICY · team_members.role: LEADER, MEMBER · team_recruitments.needed_axis: TECH_DATA, BUSINESS_MODEL, PEOPLE_EXPERIENCE, OPERATIONS_POLICY · team_recruitments.status: OPEN, CLOSED · team_recruitments.closed_reason: CLOSED_BY_LEADER, SLOTS_FILLED, TEAM_FULL, TEAM_WITHDRAWN, REGISTRATION_CLOSED, APPLY_DEADLINE_PASSED · team_applications.status: PENDING, ACCEPTED, REJECTED, WITHDRAWN, CANCELLED
-- research_projects.status: DRAFT, AWAITING_ADVISOR, AWAITING_UNIT, ACTIVE, AWAITING_ACCEPTANCE, CLOSED · research_members.status: PENDING, ACCEPTED, DECLINED, EXPIRED · research_decisions.stage: ADVISOR, UNIT · research_acceptances.outcome: PASS, FAIL · research_competition_links.direction: TO_COMPETITION, TO_RESEARCH
+- research_projects.status: DRAFT, AWAITING_ADVISOR, AWAITING_UNIT, ACTIVE, AWAITING_ACCEPTANCE, CLOSED · research_members.status: PENDING, ACCEPTED, DECLINED, EXPIRED · research_decisions.stage: ADVISOR, UNIT · research_acceptances.outcome: PASS, FAIL · research_competition_links.direction: TO_COMPETITION, TO_RESEARCH · research_topics.status: OPEN, CLOSED · research_topic_applications.status: PENDING, ACCEPTED, DECLINED, WITHDRAWN
 - submissions.status: DRAFT, SUBMITTED, LINK_FIX_REQUIRED, UNDER_REVIEW · submissions.review_verdict: OK, NEEDS_ATTENTION · submissions.first_review_snapshot_status: PENDING, SNAPSHOTTED, LEGACY_UNKNOWN, UNOBSERVABLE · submissions.first_review_verdict: OK, NEEDS_ATTENTION · submission_versions.source: AUTOSAVE, MANUAL, LOCAL_RECOVERY, OFFICIAL, LINK_FIX, DROP_TAKEAWAY · submission_links.check_status: PENDING, PUBLIC_OK, PRIVATE, BLOCKED_DOMAIN, UNREACHABLE · submission_files.scan_status: PENDING, CLEAN, INFECTED
 - judge_assignments.status: ASSIGNED, IN_PROGRESS, LOCKED, REPLACED · judge_conflicts.kind: SAME_FACULTY, SUPERVISOR, OTHER · judge_faculty_reviews.status: CONFLICT, CLEARED · scores.status: DRAFT, LOCKED, UNLOCKED
 - competition_results.status: STAGED, PUBLISHED · competition_results.outcome: AWARDED, ADVANCED, ELIMINATED · competition_results.medal: GOLD, SILVER, BRONZE (NULL khi không xếp hạng) · competition_results.post_choice: NONE, POST_TO_FEED, ARCHIVE_PRIVATE
@@ -49,7 +49,7 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 - saved_connections.status: OPEN, EXPIRED, CLOSED · pbl_projects.source: MANUAL, SUGGESTED
 - feed_posts.source: DIRECT, ELIMINATED_TEAM · feed_posts.status: VISIBLE, AUTO_HIDDEN, REMOVED · feed_comments.direction_tag: TECH_CONTRIBUTION, BUSINESS_CRITIQUE, RISK, JOIN_TEAM · feed_comments.status: VISIBLE, AUTO_HIDDEN, REMOVED · feed_reactions.kind: CREATIVE, FEASIBLE, IMPACTFUL, NEEDS_WORK · feed_connections.status: REQUESTED, REQUEST_EXPIRED, OPEN, EXPIRED, CLOSED, REVEALED
 - moderation_reports.target_type: FEED_POST, FEED_COMMENT, DROP_MESSAGE, SAVED_CONNECTION_MESSAGE, FEED_CONNECTION_MESSAGE · moderation_reports.reason_code: SPAM, HARASSMENT, PERSONAL_INFO, IDEA_THEFT, INAPPROPRIATE, OTHER · moderation_reports.status: OPEN, AUTO_HIDDEN, RESOLVED_VIOLATION, RESOLVED_DISMISSED · sanctions.level: WARNING, ANON_RESTRICT_7D, ACCOUNT_LOCK · appeals.status: PENDING, ACCEPTED, REJECTED · alias_blocks.context_type: FEED_POST, DROP_ROOM, FEED_CONNECTION, SAVED_CONNECTION
-- data_requests.kind: EXPORT, DELETE · data_requests.status: PENDING, PROCESSING, DONE, REJECTED
+- data_requests.kind: EXPORT, DELETE · data_requests.status: PENDING, PROCESSING, DONE, REJECTED · staff_role_requests.status: PENDING, APPROVED, REJECTED
 - outbox_events.status: PENDING, PROCESSING, DONE, FAILED · notifications.channel: IN_APP, EMAIL, WEB_PUSH, ZALO · notification_preferences.channel: IN_APP, EMAIL, WEB_PUSH, ZALO · notification_preferences.event_group: DROP_REMINDER, REVEAL_ACCEPTED, DEADLINE, RESULTS, ROLE_EVENTS
 
 ## Quy ước API
@@ -57,7 +57,7 @@ Khóa chỉnh sửa theo trường (QT7), mã OTP 6 số xác minh email trườ
 - Lỗi: `{ statusCode, errorCode, message, hint, details?, timestamp, path, correlationId }` — `hint` là hướng dẫn khắc phục; `details` (tùy chọn) chứa dữ liệu có cấu trúc hỗ trợ xử lý phía client (ví dụ danh sách trường lỗi cho `VALIDATION_ERROR`, từng mục kiểm tra cho `PREFLIGHT_FAILED`, lý do lọc cho `STATEMENT_REJECTED`, `retryAfterSeconds` cho `RATE_LIMITED`, hoặc `publishAt` cho `RESULTS_NOT_PUBLISHED` khi đã hẹn giờ).
 - Phân trang: `page` từ 1, `size` mặc định 20, tối đa 100. Sắp xếp `sort=<trường>,<asc|desc>`.
 - Xác thực: cookie phiên HTTP-only (`ud_session`) + header `X-CSRF-Token` cho request thay đổi dữ liệu. Socket.IO xác thực bằng cookie phiên khi bắt tay. Tài khoản `SUSPENDED` đăng nhập lại chỉ nhận phiên hạn chế `SUSPENDED_APPEAL_ONLY` (chỉ mở `API-04`, `API-05`, `API-71`, `API-72` để khiếu nại theo `QT11`; mọi route khác trả `403 ACCOUNT_SUSPENDED` và chặn Socket.IO).
-- Nhóm đường dẫn: `/rounds`, `/auth`, `/me`, `/universities`, `/competitions` (công khai), `/public` (số liệu và kết quả cho trang chủ khách), `/teams`, `/team-recruitments` (tin tuyển thành viên), `/team-applications` (đơn vào đội), `/research-projects`, `/submissions`, `/drop-sessions`, `/drop-rooms`, `/saved-connections`, `/feed`, `/connections`, `/reports`, `/stats` (thống kê cho Quản trị viên và BTC), `/alias-blocks`, `/sanctions`, `/invitations`, `/notifications`, `/organizer/...` (BTC), `/judge/...`, `/mentor/...`, `/admin/...`, `/moderation/...`, `/health/live`, `/health/ready`.
+- Nhóm đường dẫn: `/rounds`, `/auth`, `/me`, `/universities`, `/competitions` (công khai), `/public` (số liệu và kết quả cho trang chủ khách), `/teams`, `/team-recruitments` (tin tuyển thành viên), `/team-applications` (đơn vào đội), `/research-projects`, `/research-topics` (đề tài gợi ý của giảng viên), `/submissions`, `/drop-sessions`, `/drop-rooms`, `/saved-connections`, `/feed`, `/connections`, `/reports`, `/stats` (thống kê cho Quản trị viên và BTC), `/alias-blocks`, `/sanctions`, `/invitations`, `/notifications`, `/organizer/...` (BTC), `/judge/...`, `/mentor/...`, `/admin/...`, `/moderation/...`, `/health/live`, `/health/ready`.
 - Quy ước tham số đường dẫn: tài nguyên công khai dùng `slug` (`/competitions/[slug]`); tài nguyên định danh theo ID dùng **UUIDv7** (validate bằng Zod `uuid()`, kết hợp phân quyền 2 lớp trả `404 NOT_FOUND` chống IDOR); đường dẫn mời bí mật dùng token ngẫu nhiên ≥ 128-bit lưu SHA-256 (`token_hash`); tham số `returnTo` chỉ nhận đường dẫn tương đối nội bộ (chống Open Redirect).
 - Lỗi chung: 400 VALIDATION_ERROR, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FOUND (cả khi truy cập tài nguyên của đội khác), 409 CONFLICT/các mã nghiệp vụ, 429 RATE_LIMITED.
 

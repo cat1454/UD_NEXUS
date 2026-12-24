@@ -58,6 +58,9 @@ Không ai duyệt đơn vị mà mình là đại diện hoặc thành viên.
 | Vai trò | Phạm vi | Ai cấp | Ai thu hồi | Lưu ở đâu |
 |---|---|---|---|---|
 | Khách | Công khai | – | – | Không có tài khoản |
+| Sinh viên | Tài khoản cá nhân | Mặc định khi đăng nhập lần đầu | Quản trị ĐHĐN đổi vai trò | `users.system_role = STUDENT` |
+| Giảng viên, cán bộ | Tài khoản cá nhân | Tự cấp một lần khi xác minh email có tên miền cán bộ; tên miền dùng chung hoặc tài khoản đã xác minh từ trước thì Quản trị ĐHĐN duyệt (ADR-57) | Quản trị ĐHĐN, khi không còn hướng dẫn đề tài chưa đóng | `users.system_role = STAFF` |
+| Giảng viên hướng dẫn | Một đề tài NCKH; tối đa 2 đề tài cùng lúc (ADR-56) | Chủ nhiệm chọn, giảng viên đồng ý | Trả lại thuyết minh khi còn chờ xác nhận | `research_projects.advisor_id` |
 | Quản trị ĐHĐN | Toàn hệ thống | Quản trị ĐHĐN khác *(T-434)* | Quản trị ĐHĐN khác *(T-434)* | `users.system_role = ADMIN` |
 | Chủ trì đơn vị | Đơn vị và mọi cuộc thi của đơn vị | Người đăng ký đơn vị tự có; Chủ trì khác mời; Quản trị ĐHĐN mời Chủ trì đầu tiên của đơn vị được cấp *(ADR-55)* | Chủ trì khác; luôn còn ít nhất một | `organizer_members.role = LEAD` |
 | Cộng tác viên đơn vị | Cuộc thi được giao | Chủ trì đơn vị | Chủ trì đơn vị | `organizer_members.role = COLLABORATOR` |
@@ -69,6 +72,8 @@ Không ai duyệt đơn vị mà mình là đại diện hoặc thành viên.
 | Cố vấn | Một cuộc thi, đội đã đặt lịch | BTC mời, người được mời nhận | BTC | `invitations` loại `MENTOR`, `ACCEPTED` |
 | Trưởng nhóm | Một đội | Người tạo đội; Trưởng nhóm cũ chuyển giao | Chuyển giao hoặc rút đội | `team_members.role = LEADER` |
 | Thành viên | Một đội | Trưởng nhóm, qua mã mời hoặc các luồng ghép đội | Tự rời hoặc Trưởng nhóm loại | `team_members.role = MEMBER` |
+
+**Giảng viên không có sẵn quyền duyệt hay chấm.** `STAFF` chỉ cho phép được chọn làm giảng viên hướng dẫn. Muốn làm giám khảo, cố vấn hoặc BTC thì phải nhận lời mời của cuộc thi, đơn vị đó như mọi người khác. Giảng viên không tạo đội và không làm chủ nhiệm đề tài (ADR-17).
 
 ## 4. Ma trận quyền mục tiêu
 

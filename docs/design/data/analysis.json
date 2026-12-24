@@ -183,7 +183,7 @@
     [
       "QT1",
       "G05, U01, U02, A01, A02, B12",
-      "Cấp university_id và verification_status = DOMAIN_VERIFIED khi: (a) email đăng nhập Google OIDC (email_verified = true) khớp email_domains đang kích hoạt, hoặc (b) tài khoản email cá nhân xác minh thành công mã OTP 6 số (Redis TTL 10 phút, tối đa 5 lần sai) gửi tới school_email thuộc email_domains đang kích hoạt (UNIQUE theo LOWER(school_email), không tự nâng system_role). Trường hợp dự phòng không dùng email trường bắt buộc khai báo Trường + MSSV (U02) ở trạng thái UNVERIFIED cho tới khi BTC (B12) hoặc Admin (A01) xác minh. Khi áp chế tài ACCOUNT_LOCK: account_status = SUSPENDED, thu hồi mọi auth_sessions đang mở trong cùng transaction và phát sự kiện Redis Pub/Sub user:suspended để tiến trình Realtime ngắt ngay các kết nối Socket.IO; tài khoản SUSPENDED đăng nhập lại chỉ nhận phiên hạn chế SUSPENDED_APPEAL_ONLY (chỉ mở API-04, API-05, API-71, API-72 để thực hiện quyền khiếu nại 1 lần theo QT11; mọi route khác trả 403 ACCOUNT_SUSPENDED và chặn Socket.IO). ANON_RESTRICTED chặn các thao tác ẩn danh.",
+      "Cấp university_id và verification_status = DOMAIN_VERIFIED khi: (a) email đăng nhập Google OIDC (email_verified = true) khớp email_domains đang kích hoạt, hoặc (b) tài khoản email cá nhân xác minh thành công mã OTP 6 số (Redis TTL 10 phút, tối đa 5 lần sai) gửi tới school_email thuộc email_domains đang kích hoạt (UNIQUE theo LOWER(school_email)). Email có account_type = STAFF đổi system_role STUDENT sang STAFF một lần ở bước này nếu tài khoản không còn đội thi, đề tài đang mở; không bao giờ tự cấp ADMIN (ADR-57). Trường hợp dự phòng không dùng email trường bắt buộc khai báo Trường + MSSV (U02) ở trạng thái UNVERIFIED cho tới khi BTC (B12) hoặc Admin (A01) xác minh. Khi áp chế tài ACCOUNT_LOCK: account_status = SUSPENDED, thu hồi mọi auth_sessions đang mở trong cùng transaction và phát sự kiện Redis Pub/Sub user:suspended để tiến trình Realtime ngắt ngay các kết nối Socket.IO; tài khoản SUSPENDED đăng nhập lại chỉ nhận phiên hạn chế SUSPENDED_APPEAL_ONLY (chỉ mở API-04, API-05, API-71, API-72 để thực hiện quyền khiếu nại 1 lần theo QT11; mọi route khác trả 403 ACCOUNT_SUSPENDED và chặn Socket.IO). ANON_RESTRICTED chặn các thao tác ẩn danh.",
       "Callback đăng nhập OIDC; xác minh OTP email trường (U02); tạo/gia nhập đội; mọi request qua hàm bảo vệ (đọc account_status)",
       "Email cá nhân chưa xác minh OTP và chưa khai báo MSSV tham gia đội → 403 STUDENT_IDENTITY_REQUIRED; email_verified = false nhưng đúng tên miền → không cấp huy hiệu; dùng 1 school_email xác minh cho tài khoản thứ 2 → 409 SCHOOL_EMAIL_TAKEN; nhập sai OTP 5 lần → 400 OTP_MAX_ATTEMPTS; tài khoản SUSPENDED gọi API → 403 ACCOUNT_SUSPENDED; ANON_RESTRICTED gửi bình luận → 403 ANON_RESTRICTED"
     ],
@@ -267,16 +267,16 @@
     [
       "QT13",
       "R01, R02, R08",
-      "Chủ nhiệm là sinh viên (system_role = STUDENT). Chủ nhiệm và cộng sự phải có tài khoản ACTIVE đã có định danh trường (đồng bộ QT1). Một chủ nhiệm, một GVHD và một đơn vị khi gửi. Thành viên chỉ tham gia sau khi nhận lời mời riêng (ACCEPTED); lời mời còn PENDING hết hiệu lực (EXPIRED) khi gửi thuyết minh; người đã từ chối được mời lại sau 24 giờ. GVHD chỉ xem đề tài đã từng gửi, cán bộ đơn vị chỉ xem đề tài GVHD đã từng đồng ý.",
+      "Chủ nhiệm là sinh viên (system_role = STUDENT). Chủ nhiệm và cộng sự phải có tài khoản ACTIVE đã có định danh trường (đồng bộ QT1). Một chủ nhiệm, một GVHD và một đơn vị khi gửi. Thành viên chỉ tham gia sau khi nhận lời mời riêng (ACCEPTED); lời mời còn PENDING hết hiệu lực (EXPIRED) khi gửi thuyết minh; người đã từ chối được mời lại sau 24 giờ. Mỗi đề tài tối đa 5 sinh viên, tính cả chủ nhiệm (ADR-56). GVHD chỉ xem đề tài đã từng gửi, cán bộ đơn vị chỉ xem đề tài GVHD đã từng đồng ý.",
       "Tạo, sửa, mời và xem",
-      "Tài khoản chưa định danh trường tạo đề tài → 403 STUDENT_IDENTITY_REQUIRED; tài khoản STAFF tạo đề tài → 403 FORBIDDEN; người ngoài đọc hồ sơ hoặc trả lời lời mời của người khác → 404 NOT_FOUND; trả lời lời mời EXPIRED hoặc mời lại trước 24 giờ → 409 CONFLICT."
+      "Tài khoản chưa định danh trường tạo đề tài → 403 STUDENT_IDENTITY_REQUIRED; tài khoản STAFF tạo đề tài → 403 FORBIDDEN; người ngoài đọc hồ sơ hoặc trả lời lời mời của người khác → 404 NOT_FOUND; trả lời lời mời EXPIRED, mời lại trước 24 giờ, mời hoặc nhận lời khi đề tài đã đủ người → 409 CONFLICT."
     ],
     [
       "QT14",
       "R03, R04, R05",
-      "GVHD được chọn xác nhận trước đơn vị. Trả về DRAFT kèm lý do; gửi lại qua GVHD.",
+      "GVHD được chọn xác nhận trước đơn vị. Trả về DRAFT kèm lý do; gửi lại qua GVHD. Mỗi GVHD tối đa 2 đề tài cùng lúc, tính từ khi đồng ý tới khi nghiệm thu xong (ADR-56).",
       "Gửi và xét duyệt",
-      "Đơn vị duyệt trước GVHD hoặc GVHD khác nhận hướng dẫn."
+      "Đơn vị duyệt trước GVHD hoặc GVHD khác nhận hướng dẫn; GVHD đã đủ 2 đề tài: gửi thuyết minh → 400 VALIDATION_ERROR, đồng ý → 409 CONFLICT."
     ],
     [
       "QT15",
