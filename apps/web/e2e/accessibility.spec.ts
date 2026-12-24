@@ -7,7 +7,7 @@ import { createPrismaClient } from "@ud-nexus/db";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 
 import { createSession, SESSION_COOKIE } from "../lib/auth/session";
-import { analyzeWcag, expectNoWcagViolations } from "./axe";
+import { analyzeWcag, expectNoWcagViolations, expectNoWcagViolationsFullPage } from "./axe";
 import { mockJoin } from "./m3-student";
 
 async function expectMainLandmarkAndNoOverflow(page: Page) {
@@ -37,7 +37,7 @@ async function auditRoute(
     await expect(page.getByText(options.readyText).locator("visible=true").first()).toBeVisible();
   }
   await expectMainLandmarkAndNoOverflow(page);
-  await expectNoWcagViolations(page, testInfo);
+  await expectNoWcagViolationsFullPage(page, testInfo);
 }
 
 async function safeCleanup(tasks: Array<() => Promise<unknown>>) {

@@ -2,7 +2,7 @@ import { ACCOUNT_DELETION_CONFIRM_TEXT, CONSENT_POLICY_VERSION } from "@ud-nexus
 import { createPrismaClient, processAccountDeletion } from "@ud-nexus/db";
 import type { Page, TestInfo } from "@playwright/test";
 
-import { expectNoWcagViolations } from "./axe";
+import { expectNoWcagViolations, expectNoWcagViolationsFullPage } from "./axe";
 import { expect, test } from "./m3-student";
 
 // T-187 (SC-07): chạy với API và PostgreSQL thử nghiệm thật.
@@ -35,17 +35,11 @@ function grantAll(userId: string) {
   );
 }
 
-/** Nới khung cao bằng cả trang để thanh trên và thanh dưới không che dở nút khi axe đo vùng chạm. */
+/** Trang không tràn ngang và không vi phạm WCAG A/AA khi quét cả trang. */
 async function expectAccessible(page: Page, testInfo: TestInfo) {
-  const viewport = page.viewportSize()!;
-  const { height, width } = await page.evaluate(() => ({
-    height: document.documentElement.scrollHeight,
-    width: document.documentElement.scrollWidth,
-  }));
-  expect(width).toBeLessThanOrEqual(viewport.width);
-  await page.setViewportSize({ width: viewport.width, height: Math.max(height, viewport.height) });
-  await expectNoWcagViolations(page, testInfo);
-  await page.setViewportSize(viewport);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expectNoWcagViolationsFullPage(page, testInfo);
 }
 
 test("thu hồi rồi đồng ý lại từng mục đích, mục bắt buộc không có nút thu hồi", async ({

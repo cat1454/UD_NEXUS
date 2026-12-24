@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { expectNoWcagViolations } from "./axe";
+import { expectNoWcagViolationsFullPage } from "./axe";
 
 async function devLogin(page: Page, account: "sv-dut" | "sv-bi-khoa" | "btc") {
   await page.goto("/");
@@ -74,7 +74,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
     await expect(contactsSection).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
-    await expectNoWcagViolations(page, info);
+    await expectNoWcagViolationsFullPage(page, info);
   });
 
   test("cập nhật bio, readyForTeaming, axisChartPublic giữ nguyên sau reload rồi khôi phục", async ({
