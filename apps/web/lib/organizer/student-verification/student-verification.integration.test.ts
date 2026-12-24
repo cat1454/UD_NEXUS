@@ -3,7 +3,13 @@
 // kiểm tra phạm vi cuộc thi/đơn vị (chống IDOR), JUDGE/MENTOR nhận 403, chặn tự duyệt (ADR-24),
 // trạng thái cuộc thi/tài khoản/trường, điều kiện đồng thời (API-106 vs API-08, VERIFY vs REJECT, VERIFY vs VERIFY)
 // và rollback giao dịch nguyên tử.
-import { CONSENT_POLICY_VERSION, CORRELATION_ID_HEADER, type ErrorBody } from "@ud-nexus/core";
+import {
+  CONSENT_POLICY_VERSION,
+  CORRELATION_ID_HEADER,
+  NOTIFY_EVENT_TYPE,
+  notifyPayloadSchema,
+  type ErrorBody,
+} from "@ud-nexus/core";
 import { verifyAuditLogIntegrity } from "@ud-nexus/db";
 import {
   createIsolatedTestDatabase,
@@ -17,6 +23,7 @@ import { apiRoute } from "@/lib/api/route";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
 import { updateStudentIdentityEndpoint } from "@/lib/me/endpoints";
 import { createUpdateStudentIdentityHandler } from "@/lib/me/handlers";
+import { notifyStudentVerification } from "@/lib/notifications/student-verification";
 
 import { recordStudentVerificationAudit, type OrganizerStudentVerificationDeps } from "./deps";
 import {
@@ -52,6 +59,7 @@ function buildRoutes(overrides: Partial<OrganizerStudentVerificationDeps> = {}) 
     prisma: () => db.prisma,
     now: () => NOW,
     recordAudit: recordStudentVerificationAudit,
+    notifyStudent: notifyStudentVerification,
     ...overrides,
   };
   return {
@@ -91,6 +99,14 @@ async function loginAs(user: { id: string; systemRole: string }, now: Date = NOW
       "content-type": "application/json",
     },
   };
+}
+
+async function notificationsFor(userId: string) {
+  const events = await db.prisma.outboxEvent.findMany({
+    where: { aggregateType: "USER", aggregateId: userId, eventType: NOTIFY_EVENT_TYPE },
+    orderBy: { id: "asc" },
+  });
+  return events.map((event) => notifyPayloadSchema.parse(event.payload));
 }
 
 let fixtureSeq = 0;
@@ -664,6 +680,7 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
       { params: Promise.resolve({ competitionId: scope.competition.id, userId: student.id }) },
     );
     expect(nulRes.status).toBe(400);
+    expect(await notificationsFor(student.id)).toEqual([]);
 
     // 2. REJECT hợp lệ với X-Correlation-Id không phải UUID -> 200, không đụng updated_at của users, ghi audit_logs với correlationId = null.
     const beforeRejectUser = await db.prisma.user.findUniqueOrThrow({ where: { id: student.id } });
@@ -752,6 +769,20 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
 
     const integrity = await verifyAuditLogIntegrity(db.prisma);
     expect(integrity).toEqual({ valid: true, checkedCount: 2, firstBrokenId: null });
+
+    // Mỗi quyết định báo đúng một lần; ghi chú khi xác minh là nội bộ nên không gửi (T-527).
+    const notifications = await notificationsFor(student.id);
+    expect(notifications.map(({ type }) => type)).toEqual([
+      "STUDENT_VERIFICATION_REJECTED",
+      "STUDENT_VERIFIED",
+    ]);
+    expect(notifications.every(({ recipientIds }) => recipientIds.join() === student.id)).toBe(
+      true,
+    );
+    expect(notifications[0]?.body).toContain(`cuộc thi “${scope.competition.title}”`);
+    expect(notifications[0]?.body).toContain("Lý do: MSSV chưa khớp danh sách lớp sinh hoạt");
+    expect(notifications[1]?.body).toContain(`cuộc thi “${scope.competition.title}”`);
+    expect(JSON.stringify(notifications)).not.toMatch(/thẻ sinh viên bản gốc|102240555|@gmail/);
   });
 
   it("chặn gọi API-106 khi cuộc thi đang DRAFT/ARCHIVED, sinh viên đang SUSPENDED hoặc trường khai báo đã tắt (409 CONFLICT)", async () => {
@@ -1135,5 +1166,31 @@ describe("Tích hợp PostgreSQL — API-105 & API-106 BTC xác minh sinh viên 
     expect(rolledBackUser.verificationStatus).toBe("UNVERIFIED");
     expect(rolledBackUser.verifiedById).toBeNull();
     expect(rolledBackUser.verifiedAt).toBeNull();
+    expect(await notificationsFor(studentRollback.id)).toEqual([]);
+
+    // 5. Không ghi được thông báo thì quyết định và nhật ký cũng rollback (T-527).
+    const auditsBefore = await db.prisma.auditLog.count();
+    const silentRoutes = buildRoutes({
+      notifyStudent: () => Promise.reject(new Error("Simulated outbox failure")),
+    });
+    for (const body of [{ decision: "VERIFY" }, { decision: "REJECT", reason: "Sai MSSV" }]) {
+      const silentRes = await silentRoutes.verifyStudent(
+        new Request(
+          `${ORIGIN}/api/v1/organizer/competitions/${scope.competition.id}/students/${studentRollback.id}/verification`,
+          { method: "PATCH", headers: leadAuth.writeHeaders, body: JSON.stringify(body) },
+        ),
+        {
+          params: Promise.resolve({
+            competitionId: scope.competition.id,
+            userId: studentRollback.id,
+          }),
+        },
+      );
+      expect(silentRes.status).toBe(500);
+    }
+    expect(await db.prisma.auditLog.count()).toBe(auditsBefore);
+    expect(
+      await db.prisma.user.findUniqueOrThrow({ where: { id: studentRollback.id } }),
+    ).toMatchObject({ verificationStatus: "UNVERIFIED", verifiedById: null });
   });
 });

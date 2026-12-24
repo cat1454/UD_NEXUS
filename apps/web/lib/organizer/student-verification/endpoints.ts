@@ -87,7 +87,7 @@ export const verifyOrganizerStudentEndpoint = defineEndpoint({
   description: [
     "Cho phép thành viên Ban Tổ Chức (`LEAD` hoặc `COLLABORATOR`) của đơn vị sở hữu cuộc thi xác nhận (`VERIFY` → `MANUALLY_VERIFIED`) hoặc từ chối kèm lý do bắt buộc (`REJECT` → giữ `UNVERIFIED`) đối với sinh viên thuộc đội đang hoạt động của cuộc thi đó (B12, QT1, QT12). Thành viên BTC không được tự xác minh tài khoản của chính mình (`403 FORBIDDEN`).",
     "Nếu sinh viên không thuộc đội đang hoạt động của cuộc thi này hoặc người gọi không thuộc phạm vi cuộc thi, trả `404 NOT_FOUND` (Giám khảo/Cố vấn của cuộc thi nhận `403 FORBIDDEN`). Nếu cuộc thi đang ở `DRAFT` hoặc `ARCHIVED`, tài khoản sinh viên đã xác minh hoặc đang bị `SUSPENDED`, hoặc trường đã ngừng hoạt động, trả `409 CONFLICT`.",
-    "Tuần tự hóa đồng thời theo `lockUserIdentityForUpdate` với `API-08`/`API-134` và ghi bản ghi chuỗi băm `audit_logs` tối thiểu hóa dữ liệu cá nhân (`STUDENT_VERIFIED` / `STUDENT_VERIFICATION_REJECTED`) trong cùng giao dịch CSDL.",
+    "Tuần tự hóa đồng thời theo `lockUserIdentityForUpdate` với `API-08`/`API-134` và ghi bản ghi chuỗi băm `audit_logs` tối thiểu hóa dữ liệu cá nhân (`STUDENT_VERIFIED` / `STUDENT_VERIFICATION_REJECTED`) trong cùng giao dịch CSDL. Sinh viên nhận thông báo kết quả trong ứng dụng, kèm tên cuộc thi và lý do khi bị từ chối (ADR-52).",
   ].join("\n\n"),
   tags: ORGANIZER_TAGS,
   params: z.object({

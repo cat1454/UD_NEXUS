@@ -6,6 +6,10 @@ import type {
 import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import { getPrisma } from "@/lib/db";
+import {
+  notifyStudentVerification,
+  type StudentVerificationNotifier,
+} from "@/lib/notifications/student-verification";
 
 export interface StudentVerificationAuditEntry {
   readonly actorId: string;
@@ -23,7 +27,7 @@ export interface StudentVerificationAuditEntry {
 export type StudentVerificationAuditRecorder = (
   tx: Prisma.TransactionClient,
   entry: StudentVerificationAuditEntry,
-) => void | Promise<void>;
+) => Promise<{ readonly id: bigint }>;
 
 export interface OrganizerStudentVerificationDeps {
   readonly prisma: () => PrismaClient;
@@ -33,6 +37,8 @@ export interface OrganizerStudentVerificationDeps {
    * Mặc định nối trực tiếp vào bộ ghi chuỗi băm tuần tự `appendAuditLog` của T-028.
    */
   readonly recordAudit: StudentVerificationAuditRecorder;
+  /** Báo kết quả cho sinh viên trong cùng giao dịch (ADR-52). */
+  readonly notifyStudent: StudentVerificationNotifier;
 }
 
 /**
@@ -44,7 +50,7 @@ export const recordStudentVerificationAudit: StudentVerificationAuditRecorder = 
   tx,
   entry,
 ) => {
-  await appendAuditLog(tx, {
+  const row = await appendAuditLog(tx, {
     actorId: entry.actorId,
     actorRole: entry.actorRole,
     action: entry.action,
@@ -56,10 +62,12 @@ export const recordStudentVerificationAudit: StudentVerificationAuditRecorder = 
     afterData: { ...entry.afterData },
     createdAt: entry.createdAt,
   });
+  return { id: row.id };
 };
 
 export const defaultOrganizerStudentVerificationDeps: OrganizerStudentVerificationDeps = {
   prisma: getPrisma,
   now: () => new Date(),
   recordAudit: recordStudentVerificationAudit,
+  notifyStudent: notifyStudentVerification,
 };
