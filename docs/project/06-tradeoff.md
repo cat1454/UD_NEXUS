@@ -394,6 +394,13 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Đã cân nhắc:** `limit_req` ở nginx hoặc ngưỡng thấp theo IP thì chặn nhầm cả trường dùng chung một IP. Đếm kết nối trong Redis thì chính xác khi có nhiều tiến trình, nhưng thêm lượt gọi vào mỗi lần bắt tay và phải dọn số đếm khi tiến trình chết.
 - **Hệ quả:** Thêm một lượt gọi Redis cho mỗi request ghi. Redis lỗi thì cho qua như ADR-28. Chạy N tiến trình Realtime thì số kết nối tối đa mỗi tài khoản gấp N lần.
 
+### ADR-51 · Gửi lý do từ chối xác minh cho sinh viên (24/12/2026)
+
+- **Bối cảnh:** Trang Thẩm định ghi là người nhận có thông báo kèm lý do, nhưng API-120 chỉ ghi nhật ký. Sinh viên bị từ chối không được báo, lại không xem được lý do ở màn nào, trong khi bị chặn tạo và vào đội (ADR-48).
+- **Quyết định:** API-120 báo kết quả cho sinh viên trong cùng giao dịch. Khi từ chối, thông báo kèm nguyên văn lý do và cách xử lý. Khi xác minh, ghi chú đối chiếu chỉ nằm trong nhật ký. Hộp thoại từ chối nói rõ là lý do sẽ gửi cho sinh viên.
+- **Đã cân nhắc:** Không chép lý do như thông báo NCKH ở ADR-48. Ở NCKH người nhận mở hồ sơ là thấy lý do, còn ở đây không có màn nào để xem.
+- **Hệ quả:** Thông báo thuộc nhóm `ROLE_EVENTS` nên sinh viên chỉ nhận trong ứng dụng, không có email. Quản trị viên không ghi thông tin của người khác vào ô lý do. API-106 của Ban tổ chức vẫn chưa báo cho sinh viên.
+
 ## Sổ rủi ro
 
 Khả năng (K) và Ảnh hưởng (A) chấm từ 1 đến 3. Rà lại ở mỗi buổi review tuần.

@@ -67,7 +67,7 @@ export const verifyAdminUserEndpoint = defineEndpoint({
   operationId: "API-120-PATCH",
   summary: "Đối chiếu danh tính tài khoản sinh viên",
   description: [
-    "Quản trị viên toàn Đại học Đà Nẵng xác nhận tài khoản `STUDENT` đang `UNVERIFIED` theo trường và MSSV đã khai báo; `VERIFY` thành `MANUALLY_VERIFIED`, `REJECT` giữ `UNVERIFIED` (QT1, QT12). Cả hai quyết định đều phải ghi lý do vào audit. Sau khi từ chối, chỉ xét lại khi trường hoặc MSSV thay đổi.",
+    "Quản trị viên toàn Đại học Đà Nẵng xác nhận tài khoản `STUDENT` đang `UNVERIFIED` theo trường và MSSV đã khai báo; `VERIFY` thành `MANUALLY_VERIFIED`, `REJECT` giữ `UNVERIFIED` (QT1, QT12). Cả hai quyết định đều phải ghi lý do vào audit. Sinh viên nhận thông báo kết quả; khi từ chối, thông báo kèm nguyên văn lý do (ADR-51). Sau khi từ chối, chỉ xét lại khi trường hoặc MSSV thay đổi.",
     "Giữ khóa danh tính dùng chung với API-08, API-106 và OTP; hồ sơ không có consent `STUDENT_CODE` hiện hành được ẩn như không tồn tại.",
   ].join("\n\n"),
   tags: ADMIN_TAGS,
