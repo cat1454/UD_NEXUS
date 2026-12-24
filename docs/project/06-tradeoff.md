@@ -345,6 +345,8 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 
 ### ADR-44 · Cây đơn vị Đoàn – Hội và phân quyền theo phạm vi (T-430)
 
+> [ADR-55](#adr-55--cấp-đơn-vị-cấp-đhđn-và-tự-duyệt-sau-15-ngày-24122026) thay phần: Quản trị duyệt hồ sơ, mốc 7 ngày, đơn vị quản lý của CLB, để tạm dừng đơn vị sau demo. Phần còn lại giữ nguyên.
+
 - **Bối cảnh:** Mọi hồ sơ đơn vị dồn về Quản trị ĐHĐN và quyền BTC áp cho cả đơn vị. Thực tế ĐHĐN có Đoàn và Hội Sinh viên song song ở hai cấp; CLB thuộc Đoàn hoặc Hội tùy nơi.
 - **Quyết định:** Mỗi đơn vị lưu tối đa một cấp trên trực tiếp bằng khóa ngoại tới chính bảng `organizer_units`, không cố định số cấp. CLB tự chọn Đoàn trường hoặc Hội Sinh viên trường. Duyệt một cấp, xem nhiều cấp, cấp trên không sửa cuộc thi hay kết quả. Quản trị ĐHĐN nằm ngoài cây, duyệt khi không có cấp trên hoạt động hoặc hồ sơ chờ quá 7 ngày. Quyền BTC chuyển dần sang từng cuộc thi, gắn với tài khoản cá nhân. Người trong BTC của một cuộc thi không làm giám khảo cho chính cuộc thi đó.
 - **Đã cân nhắc:** Vai trò "Quản trị trường" thì không khớp hai nhánh Đoàn và Hội. Cố định ba cấp thì không chứa được Đoàn Trường Y Dược, đơn vị nằm dưới Đoàn Cơ quan ĐHĐN. Dùng email chung làm tài khoản Chủ trì thì nhật ký không chỉ ra người thao tác và khó thu hồi. Cấm cả đơn vị làm giám khảo thì Đoàn trường hoặc CLB nhỏ khó mời đủ hai giám khảo mỗi bài, nên chỉ loại người thuộc BTC của cuộc thi. Cho cấp trên duyệt từng cuộc thi thì thêm một bước chờ dù đơn vị đã được duyệt.
@@ -431,6 +433,23 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Đã cân nhắc:** Nhiều container `web` sau nginx thì không cần mã, nhưng production publish một cổng cố định cho proxy của ĐHĐN nên phải thêm lớp chia tải. Dùng chung bộ giám sát của Realtime thì phải biên dịch thêm một gói vào image Web, trong khi phần trùng chỉ vài chục dòng.
 - **Kết quả đo ở máy phát triển (Web được dùng 8 luồng CPU):** 1, 2, 3, 4 tiến trình đạt 36, 76, 114, 142 trang/giây. Với 3 tiến trình, 1.000 người có p95 0,23 giây và không lỗi; RAM cao nhất khoảng 1 GB. Staging có ít nhân hơn nên phải đo lại sau khi triển khai.
 - **Hệ quả:** Trạng thái dùng chung giữa các request phải nằm ở PostgreSQL hoặc Redis, không giữ trong bộ nhớ của Web. Ba tiến trình dùng tối đa 30 kết nối PostgreSQL; cộng Realtime và Worker vẫn dưới mức 100. Khi Web hết nghẽn, chỗ nghẽn tiếp theo là CPU của cả máy.
+
+### ADR-55 · Cấp đơn vị cấp ĐHĐN và tự duyệt sau 15 ngày (24/12/2026)
+
+**Trạng thái:** TV1 đã chốt ngày 24/12/2026, gồm cả điều chỉnh `QT2`. Mã đang chạy vẫn theo ADR-44 cho tới khi các task hiện thực xong.
+
+- **Bối cảnh:** Góp ý ngày 24/12/2026 cho rằng Quản trị ĐHĐN chỉ quản lý hệ thống, không phải cấp trên của Đoàn và Hội. Cây hiện tại cũng thiếu Ban/Đơn vị tương đương, Liên chi Đoàn và Liên chi Hội.
+- **Quyết định:**
+  - Quản trị ĐHĐN **cấp** Đoàn Thanh niên ĐHĐN, Hội Sinh viên ĐHĐN và Ban/Đơn vị tương đương. Các đơn vị này có hiệu lực ngay, không tự đăng ký. Ban/Đơn vị tương đương không có cấp dưới.
+  - Đơn vị từ cấp trường trở xuống tự đăng ký và bắt buộc chọn cấp trên. Liên chi Đoàn thuộc Đoàn trường. Liên chi Hội và CLB/Đội/Nhóm thuộc Hội Sinh viên trường.
+  - Chủ trì cấp trên trực tiếp duyệt. Hệ thống nhắc một lần khi còn 3 ngày; chờ quá 15 ngày thì tự duyệt. Quản trị không duyệt thay.
+  - Quản trị ĐHĐN tạm dừng và mở lại được đơn vị, có lý do. Việc này làm cùng đợt với tự duyệt, không để sau demo như ADR-44.
+  - Khoa và Trường thành viên gộp vào Ban/Đơn vị tương đương.
+  - Khi cấp đơn vị, Quản trị nhập email người phụ trách. Người đó nhận lời mời, đăng nhập Google và thành Chủ trì. Không thêm mật khẩu.
+- **Đã cân nhắc:** Cho đơn vị cấp ĐHĐN tự đăng ký và duyệt ngay thì ai cũng mạo danh được Đoàn ĐHĐN rồi duyệt cấp dưới. Cấp tài khoản kèm mật khẩu thì phải làm thêm đổi, quên, chống dò mật khẩu, và tài khoản dễ bị dùng chung nên nhật ký không chỉ ra người thao tác. Giữ Quản trị duyệt thay thì không khớp vai trò chỉ quản lý hệ thống.
+- **Được:** không hồ sơ nào kẹt vì cấp trên quên duyệt; người đứng đầu nhánh do Quản trị chọn. **Mất:** hồ sơ giả vẫn được duyệt nếu cấp trên bỏ quên 15 ngày; lời nhắc và tạm dừng đơn vị chỉ giảm bớt rủi ro này.
+- **Điều chỉnh `QT2`, `A01`:** đặc tả gốc ghi hồ sơ đơn vị do Quản trị viên cấp ĐHĐN phê duyệt lần đầu. Nay đơn vị được tạo và phát hành cuộc thi khi do Quản trị cấp, được Chủ trì cấp trên trực tiếp duyệt, hoặc được hệ thống tự duyệt sau 15 ngày. Ý còn lại của `QT2` về phạm vi quyền Ban Tổ Chức giữ nguyên. Tệp đặc tả gốc không sửa; phần này theo ADR-55.
+- **Hệ quả:** Cần thêm loại đơn vị, API cấp và tạm dừng đơn vị, job nhắc hạn và tự duyệt. Hợp đồng đích, dữ liệu cũ và ca kiểm thử nằm ở [10 · Phân quyền toàn hệ thống](../design/10-phan-quyen-toan-he-thong.md#9-hợp-đồng-đích-của-adr-55).
 
 ## Sổ rủi ro
 

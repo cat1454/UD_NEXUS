@@ -167,9 +167,16 @@
     [
       "19",
       "Cây đơn vị và phân quyền toàn hệ thống (T-430)",
-      "Chốt: Đoàn và Hội Sinh viên là hai nhánh ngang cấp; CLB tự chọn Đoàn trường hoặc Hội Sinh viên trường làm đơn vị quản lý trực tiếp; duyệt một cấp, xem nhiều cấp, cấp trên không sửa cuộc thi hay kết quả; Quản trị ĐHĐN nằm ngoài cây, duyệt khi không có cấp trên hoạt động hoặc hồ sơ chờ quá 7 ngày; không ai tự duyệt đơn vị của mình; quyền BTC chuyển sang từng cuộc thi; người trong BTC của một cuộc thi không làm giám khảo cho chính cuộc thi đó. Tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo. Danh sách đơn vị đang dùng dữ liệu tạm, chờ Đoàn – Hội ĐHĐN xác nhận.",
+      "Chốt: Đoàn và Hội Sinh viên là hai nhánh ngang cấp; CLB tự chọn Đoàn trường hoặc Hội Sinh viên trường làm đơn vị quản lý trực tiếp; duyệt một cấp, xem nhiều cấp, cấp trên không sửa cuộc thi hay kết quả; Quản trị ĐHĐN nằm ngoài cây, duyệt khi không có cấp trên hoạt động hoặc hồ sơ chờ quá 7 ngày; không ai tự duyệt đơn vị của mình; quyền BTC chuyển sang từng cuộc thi; người trong BTC của một cuộc thi không làm giám khảo cho chính cuộc thi đó. Tạm dừng đơn vị và chuyển đơn vị quản lý để sau demo. Danh sách đơn vị đang dùng dữ liệu tạm, chờ Đoàn – Hội ĐHĐN xác nhận. Quyết định 20 đổi cách cấp, duyệt, tạm dừng đơn vị và đơn vị quản lý của CLB.",
       "Đã chốt quy tắc (TV1 · 22/12/2026); danh sách đơn vị chờ Đoàn – Hội ĐHĐN",
       "QT2, QT9, QT10; ADR-44; docs/design/10-phan-quyen-toan-he-thong.md; hiện thực ở T-431–T-439"
+    ],
+    [
+      "20",
+      "Cấp đơn vị cấp ĐHĐN và tự duyệt sau 15 ngày",
+      "Chốt: Quản trị ĐHĐN cấp Đoàn Thanh niên ĐHĐN, Hội Sinh viên ĐHĐN và Ban/Đơn vị tương đương, mời Chủ trì qua email, không dùng mật khẩu; đơn vị từ cấp trường trở xuống tự đăng ký và bắt buộc chọn cấp trên; Liên chi Đoàn thuộc Đoàn trường, Liên chi Hội và CLB/Đội/Nhóm thuộc Hội Sinh viên trường; Chủ trì cấp trên trực tiếp duyệt, nhắc một lần khi còn 3 ngày, quá 15 ngày thì hệ thống tự duyệt, Quản trị không duyệt thay; Quản trị tạm dừng và mở lại được đơn vị kèm lý do; Khoa và Trường thành viên gộp vào Ban/Đơn vị tương đương. Điều chỉnh QT2 và A01 của đặc tả gốc, vốn ghi Quản trị viên phê duyệt lần đầu.",
+      "Đã chốt (TV1 · 24/12/2026)",
+      "QT2, B10, A01; ADR-55; docs/design/10-phan-quyen-toan-he-thong.md mục 9; chưa có task"
     ]
   ],
   "rules": [
@@ -183,7 +190,7 @@
     [
       "QT2",
       "B10, A01, B01, B02, B11",
-      "organizer_units.status phải là APPROVED mới tạo/phát hành cuộc thi; hàm bảo vệ kiểm người gọi là organizer_members của đơn vị sở hữu cuộc thi (LEAD được mời/thu hồi thành viên, COLLABORATOR chỉ thao tác nghiệp vụ, không tạo cuộc thi hay công bố kết quả). Quyền trên từng cuộc thi lưu ở competition_organizers: LEAD của đơn vị có quyền trên mọi cuộc thi của đơn vị, COLLABORATOR của đơn vị chỉ có quyền ở cuộc thi được giao; API cấu hình, vòng, đội, lời mời đã dùng quy tắc này (T-436); API phân công chấm, kết quả và xuất dữ liệu chuyển ở T-437. LEAD của cuộc thi hoặc của đơn vị mời, giao, đổi vai trò và thu hồi BTC của cuộc thi (API-193…196); cuộc thi luôn còn ít nhất một LEAD khi thao tác qua các API này. Người thuộc BTC của một đơn vị hoặc một cuộc thi nhận phiên 30 phút không hoạt động, tối đa 12 giờ.",
+      "organizer_units.status phải là APPROVED mới tạo/phát hành cuộc thi; hàm bảo vệ kiểm người gọi là organizer_members của đơn vị sở hữu cuộc thi (LEAD được mời/thu hồi thành viên, COLLABORATOR chỉ thao tác nghiệp vụ, không tạo cuộc thi hay công bố kết quả). Quyền trên từng cuộc thi lưu ở competition_organizers: LEAD của đơn vị có quyền trên mọi cuộc thi của đơn vị, COLLABORATOR của đơn vị chỉ có quyền ở cuộc thi được giao; API cấu hình, vòng, đội, lời mời đã dùng quy tắc này (T-436); API phân công chấm, kết quả và xuất dữ liệu chuyển ở T-437. LEAD của cuộc thi hoặc của đơn vị mời, giao, đổi vai trò và thu hồi BTC của cuộc thi (API-193…196); cuộc thi luôn còn ít nhất một LEAD khi thao tác qua các API này. Người thuộc BTC của một đơn vị hoặc một cuộc thi nhận phiên 30 phút không hoạt động, tối đa 12 giờ. ADR-55 (đã chốt, chưa có trong mã): đơn vị thành APPROVED khi do Quản trị ĐHĐN cấp, được Chủ trì cấp trên trực tiếp duyệt, hoặc được hệ thống tự duyệt sau 15 ngày.",
       "Tạo cuộc thi (B01); mọi API /organizer/*",
       "Đơn vị PENDING tạo cuộc thi → 403 UNIT_NOT_APPROVED; BTC đơn vị A sửa cuộc thi đơn vị B → 404 NOT_FOUND; COLLABORATOR mời thành viên → 403 FORBIDDEN; COLLABORATOR tạo cuộc thi → 403 FORBIDDEN; COLLABORATOR của cuộc thi A gọi API cuộc thi B cùng đơn vị → 404 NOT_FOUND; COLLABORATOR phát hành cuộc thi được giao → 403 FORBIDDEN; gỡ hoặc hạ LEAD cuối cùng của cuộc thi → 409 CONFLICT; Admin duyệt đơn vị của chính mình → 403 FORBIDDEN"
     ],
