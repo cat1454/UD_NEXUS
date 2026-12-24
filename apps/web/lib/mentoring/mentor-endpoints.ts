@@ -275,8 +275,8 @@ export const createMentorFeedbackEndpoint = defineEndpoint({
     content: z
       .string()
       .trim()
-      .min(1, "Nội dung biên bản góp ý không được để trống.")
-      .max(5000, "Nội dung biên bản góp ý tối đa 5.000 ký tự."),
+      .min(1, "Nội dung ghi chú góp ý không được để trống.")
+      .max(5000, "Nội dung ghi chú góp ý tối đa 5.000 ký tự."),
   }),
   response: {
     status: 201,

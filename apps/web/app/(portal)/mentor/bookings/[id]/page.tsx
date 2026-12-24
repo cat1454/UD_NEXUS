@@ -6,7 +6,7 @@ import { getShellContext } from "@/lib/shell/current";
 import { isUuidString } from "@/lib/teams/view-models";
 
 export const metadata: Metadata = {
-  title: "Hồ sơ đội và biên bản góp ý",
+  title: "Hồ sơ đội và ghi chú góp ý",
 };
 
 interface MentorBookingPageProps {

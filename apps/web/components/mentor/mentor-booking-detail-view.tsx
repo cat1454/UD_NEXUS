@@ -265,7 +265,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
         {!submission ? (
           <EmptyState
             title="Đội chưa tạo bản nháp hồ sơ"
-            description="Đội thi chưa lưu bản nháp nào ở vòng này. Bạn vẫn có thể ghi ghi chú góp ý sau buổi trao đổi."
+            description="Đội thi chưa lưu bản nháp nào ở vòng này. Bạn vẫn viết được ghi chú góp ý sau buổi trao đổi."
           />
         ) : (
           <div className="space-y-4">

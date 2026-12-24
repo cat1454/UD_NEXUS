@@ -358,8 +358,8 @@ function Fact({ label, children }: { readonly label: string; readonly children: 
 export function RecruitmentVersusDropNote() {
   return (
     <p className="max-w-3xl text-sm text-muted">
-      Tin tuyển là công khai: ai cũng thấy tên đội và trường của các thành viên. Muốn làm quen ẩn
-      danh trước, hãy dùng{" "}
+      Tin tuyển là công khai: người đã đăng nhập đều thấy tên đội và trường của các thành viên. Muốn
+      làm quen ẩn danh trước, hãy dùng{" "}
       <Link href={{ pathname: "/drop" }} className="text-primary underline underline-offset-4">
         Phiên ghép đội
       </Link>

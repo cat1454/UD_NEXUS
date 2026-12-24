@@ -315,9 +315,8 @@ export function InvitationUnavailable({
         title="Lời mời này không còn hiệu lực"
         description={
           <>
-            Lời mời có thể đã hết hạn, đã được dùng, đã bị thu hồi hoặc đường dẫn bị thiếu ký tự.
-            Hãy mở lại đường dẫn trong email, hoặc nhờ Ban tổ chức gửi lời mời mới tới đúng email
-            của bạn.
+            Lời mời đã hết hạn, đã dùng, bị thu hồi hoặc đường dẫn thiếu ký tự. Hãy mở lại đường dẫn
+            trong email, hoặc nhờ Ban tổ chức gửi lời mời mới.
           </>
         }
         backHref="/"

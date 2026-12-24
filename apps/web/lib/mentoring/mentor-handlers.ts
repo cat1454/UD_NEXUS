@@ -860,7 +860,7 @@ export function createCreateMentorFeedbackHandler(
 
       if (booking.status !== "BOOKED") {
         throw new ApiError("CONFLICT", {
-          message: "Chỉ có thể ghi ghi chú góp ý cho lịch hẹn đang ở trạng thái Đã đặt.",
+          message: "Chỉ viết được ghi chú góp ý cho lịch hẹn đang ở trạng thái Đã đặt.",
           hint: "Kiểm tra lại trạng thái lịch hẹn trước khi gửi góp ý.",
         });
       }

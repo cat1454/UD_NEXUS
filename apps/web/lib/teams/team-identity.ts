@@ -17,7 +17,7 @@ export function requireTeamIdentity(user: TeamIdentity): string {
   if (isStudentVerificationRejected(user)) {
     throw new ApiError("STUDENT_IDENTITY_REQUIRED", {
       message: "Trường và MSSV của bạn bị từ chối xác minh.",
-      hint: "Xác minh bằng email trường, hoặc sửa trường và MSSV rồi chờ Ban tổ chức hoặc Quản trị viên xác minh lại.",
+      hint: "Xác minh bằng email trường, hoặc sửa trường và MSSV rồi chờ Quản trị viên xác minh lại.",
       details: { reason: VERIFICATION_REJECTED_REASON },
     });
   }

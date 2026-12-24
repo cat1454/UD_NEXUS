@@ -104,7 +104,7 @@ test("đường dẫn lời mời thiếu ký tự báo dễ hiểu và chỉ c�
   await expect(
     main.getByRole("heading", { level: 1, name: "Lời mời này không còn hiệu lực" }),
   ).toBeVisible();
-  await expect(main).toContainText("đường dẫn bị thiếu ký tự");
+  await expect(main).toContainText("đường dẫn thiếu ký tự");
   await expect(main).not.toContainText("details");
   await expectNoWcagViolations(page, info);
 });
