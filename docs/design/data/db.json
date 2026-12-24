@@ -651,7 +651,7 @@
         {
           "name": "submitted_at",
           "type": "TIMESTAMPTZ",
-          "constraints": "NOT NULL; DEFAULT now(); lần gửi hồ sơ gần nhất, mốc 7 ngày để Quản trị ĐHĐN duyệt thay",
+          "constraints": "NOT NULL; DEFAULT now(); lần gửi hồ sơ gần nhất, mốc tính 15 ngày tự duyệt; tính lại khi gửi lại, gắn cấp trên hoặc cấp trên được mở lại",
           "index": "—",
           "fk": "—",
           "onDelete": "—"

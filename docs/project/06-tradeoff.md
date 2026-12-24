@@ -436,7 +436,7 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 
 ### ADR-55 · Cấp đơn vị cấp ĐHĐN và tự duyệt sau 15 ngày (24/12/2026)
 
-**Trạng thái:** TV1 đã chốt ngày 24/12/2026, gồm cả điều chỉnh `QT2`. Mã đang chạy vẫn theo ADR-44 cho tới khi các task hiện thực xong.
+**Trạng thái:** TV1 đã chốt ngày 24/12/2026, gồm cả điều chỉnh `QT2`. Hiện thực ở T-543.
 
 - **Bối cảnh:** Góp ý ngày 24/12/2026 cho rằng Quản trị ĐHĐN chỉ quản lý hệ thống, không phải cấp trên của Đoàn và Hội. Cây hiện tại cũng thiếu Ban/Đơn vị tương đương, Liên chi Đoàn và Liên chi Hội.
 - **Quyết định:**

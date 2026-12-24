@@ -49,19 +49,19 @@ Nguyên tắc: **duyệt một cấp, xem nhiều cấp, không sửa hộ.**
 
 | Việc | Cấp trên trực tiếp | Cấp cao hơn | Quản trị ĐHĐN |
 |---|---|---|---|
-| Duyệt, trả lại hồ sơ đơn vị | Có | Không | Khi không có cấp trên hoặc hồ sơ quá hạn |
+| Duyệt, trả lại hồ sơ đơn vị | Có | Không | Không |
 | Xem cuộc thi và thống kê | Có | Có | Có |
 | Duyệt từng cuộc thi | Không, chỉ nhận thông báo | Không | Không |
 | Sửa cuộc thi, điểm, kết quả | Không | Không | Không |
 
 | Tình huống | Cách xử lý | Khi nào làm |
 |---|---|---|
-| Cấp trên để hồ sơ quá 7 ngày | Quản trị ĐHĐN được duyệt | T-432 |
-| Cấp trên ngừng hoạt động | Quản trị ĐHĐN tạm duyệt, đơn vị bên dưới không bị khóa theo | T-432 |
-| Tạm dừng một đơn vị | Cấp trên trực tiếp hoặc Quản trị ĐHĐN thực hiện, có lý do. Không tạo hay phát hành cuộc thi mới; cuộc thi đang chạy vẫn tiếp tục | Sau demo |
+| Cấp trên chưa xử lý hồ sơ | Nhắc Chủ trì cấp trên một lần khi còn 3 ngày; quá 15 ngày thì hệ thống tự duyệt | T-543 |
+| Cấp trên bị tạm dừng | Hồ sơ đang chờ không tự duyệt; mở lại thì tính lại 15 ngày. Đơn vị bên dưới không bị khóa theo | T-543 |
+| Tạm dừng một đơn vị | Quản trị ĐHĐN thực hiện, có lý do. Không tạo hay phát hành cuộc thi mới; cuộc thi đang chạy vẫn tiếp tục | T-543 |
 | CLB chuyển từ Đoàn sang Hội hoặc ngược lại | Đơn vị mới đồng ý, Quản trị ĐHĐN xác nhận. Cuộc thi cũ vẫn thuộc CLB | Sau demo |
 
-Hạn duyệt 7 ngày tính từ lần gửi hồ sơ gần nhất. Danh sách đơn vị cấp ĐHĐN và cấp trường chờ đại diện Đoàn – Hội ĐHĐN xác nhận ở T-431.
+Hạn 15 ngày tính từ lần gửi hồ sơ gần nhất. Danh sách đơn vị cấp ĐHĐN và cấp trường chờ đại diện Đoàn – Hội ĐHĐN xác nhận ở T-431.
 
 **Hiện tại** hệ thống chưa có quan hệ cấp trên – cấp dưới và chưa có loại đơn vị "Hội Sinh viên". Mọi hồ sơ đều do Quản trị ĐHĐN duyệt.
 
@@ -119,21 +119,21 @@ Phiên đăng nhập của sinh viên kéo dài 7 ngày kể từ lần dùng g�
 
 ### 4.2. Mở đơn vị tổ chức
 
-1. Người đại diện gửi hồ sơ: trường, loại đơn vị, đầu mối, minh chứng. Khi có cây đơn vị, CLB chọn thêm đơn vị quản lý trực tiếp.
-2. Người duyệt xem hồ sơ và chọn một trong ba quyết định, luôn kèm lý do:
+1. Đoàn, Hội cấp ĐHĐN và Ban/Đơn vị tương đương do Quản trị ĐHĐN cấp, có hiệu lực ngay; người phụ trách nhận lời mời qua email rồi thành Chủ trì. Đơn vị từ cấp trường trở xuống tự gửi hồ sơ: trường, loại đơn vị, đơn vị quản lý trực tiếp, đầu mối, minh chứng.
+2. Chủ trì đơn vị quản lý trực tiếp xem hồ sơ và chọn một trong ba quyết định, luôn kèm lý do:
    - **Duyệt:** đơn vị được tạo cuộc thi.
    - **Yêu cầu bổ sung:** đơn vị sửa rồi gửi lại.
    - **Từ chối:** hồ sơ kết thúc.
 3. Quyết định được ghi nhật ký và báo cho người đại diện.
 4. Chủ trì mời thêm thành viên BTC.
 
-| | Hiện tại | Kế hoạch (T-432) |
-|---|---|---|
-| Người duyệt CLB | Quản trị ĐHĐN | Chủ trì của đơn vị quản lý trực tiếp |
-| Không có cấp trên hoạt động, hoặc quá 7 ngày | – | Quản trị ĐHĐN duyệt |
-| Tránh tự duyệt | – | Không duyệt đơn vị mà mình là đại diện hoặc thành viên |
+| Tình huống | Cách xử lý |
+|---|---|
+| Hồ sơ chờ quá 15 ngày | Hệ thống tự duyệt, nhật ký ghi hệ thống thực hiện |
+| Hồ sơ cũ chưa có đơn vị quản lý | Quản trị ĐHĐN gắn đơn vị quản lý; hạn 15 ngày tính từ lúc gắn |
+| Tránh tự duyệt | Không duyệt đơn vị mà mình là đại diện hoặc thành viên |
 
-**Tình trạng:** Có luồng duyệt một cấp. Duyệt theo cây đơn vị là kế hoạch.
+**Tình trạng:** Đã có duyệt theo cây đơn vị (T-432) và tự duyệt sau 15 ngày (T-543).
 
 ### 4.3. Tạo và phát hành cuộc thi
 
