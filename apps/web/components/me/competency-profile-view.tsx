@@ -93,12 +93,12 @@ function ToggleSwitch({
     >
       <span
         aria-hidden="true"
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-(--duration-fast) ${
+        className={`ui-switch-track relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-(--duration-fast) ${
           checked ? "border-primary bg-primary" : "border-border-control bg-surface-sunken"
         }`}
       >
         <span
-          className={`inline-block size-4 rounded-full bg-white shadow-sm transition-transform duration-(--duration-fast) ${
+          className={`ui-switch-knob inline-block size-4 rounded-full bg-white shadow-sm transition-transform duration-(--duration-fast) ${
             checked ? "translate-x-6" : "translate-x-0.5"
           }`}
         />

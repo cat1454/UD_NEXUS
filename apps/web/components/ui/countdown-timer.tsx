@@ -322,13 +322,13 @@ export function CountdownTimer({
               <span
                 aria-hidden="true"
                 className={cx(
-                  "block h-1.5 w-full overflow-hidden rounded-full",
+                  "ui-bar-track block h-1.5 w-full overflow-hidden rounded-full",
                   snapshot.tone === "warning" ? "bg-warning-subtle" : "bg-surface-sunken",
                 )}
               >
                 <span
                   className={cx(
-                    "block h-full rounded-full transition-[width] duration-(--duration-base) motion-reduce:transition-none",
+                    "ui-bar-fill block h-full rounded-full transition-[width] duration-(--duration-base) motion-reduce:transition-none",
                     snapshot.tone === "warning" ? "bg-warning-strong" : "bg-muted",
                   )}
                   style={{ width: `${progressPercent}%` }}

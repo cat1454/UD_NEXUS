@@ -169,6 +169,65 @@ h4 {
 }
 
 /*
+ * Tương phản cao của hệ điều hành (forced colors) thay mọi màu nền bằng một màu, nên trạng thái chỉ
+ * thể hiện bằng nền sẽ mất. Khối này vẽ lại bằng màu hệ thống người dùng đã chọn:
+ * - mục đang chọn (tab, nút bật, mục điều hướng hiện tại, lựa chọn trong nhóm);
+ * - công tắc: ui-switch-track, ui-switch-knob nằm trong phần tử role="switch";
+ * - thanh tiến độ và cột biểu đồ: ui-bar-track, ui-bar-fill.
+ */
+@media (forced-colors: active) {
+  :is(
+    [role="tab"][aria-selected="true"],
+    [role="radio"][aria-checked="true"],
+    button[aria-pressed="true"],
+    :is(a, button)[aria-current]:not([aria-current="false"])
+  ) {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+    outline-color: CanvasText;
+
+    * {
+      background-color: transparent;
+      border-color: currentColor;
+      color: inherit;
+    }
+  }
+
+  [aria-current="step"] {
+    outline: 2px solid Highlight;
+  }
+
+  .ui-switch-track {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    background-color: ButtonFace;
+  }
+
+  .ui-switch-knob {
+    background-color: ButtonText;
+  }
+
+  [aria-checked="true"] > .ui-switch-track {
+    border-color: Highlight;
+    background-color: Highlight;
+
+    .ui-switch-knob {
+      background-color: HighlightText;
+    }
+  }
+
+  .ui-bar-track {
+    outline: 1px solid CanvasText;
+  }
+
+  .ui-bar-fill {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+}
+
+/*
  * Khung trò chuyện nổi (#360) đang hiện: chân trang chừa 96 px phía dưới để nút "Tin nhắn" và các
  * bong bóng ở góc phải dưới không che chữ khi cuộn tới cuối trang. Khung chat mở ra vẫn nổi trên
  * nội dung như ứng dụng nhắn tin, và thu nhỏ được bằng Esc.

@@ -73,9 +73,9 @@ export function Button({
   );
   if (!isDisabled) return button;
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
+    <span data-button-with-reason="" className="inline-flex flex-wrap items-center gap-2">
       {button}
-      <span id={reasonId} className="text-sm text-muted">
+      <span id={reasonId} data-button-reason="" className="text-sm text-muted">
         {disabledReason}
       </span>
     </span>
