@@ -1,10 +1,17 @@
-// Cây đơn vị Đoàn - Hội - CLB dùng tạm cho T-430, T-431. Chưa ghi vào CSDL vì đại diện Đoàn - Hội ĐHĐN
+// Cây đơn vị Đoàn - Hội - CLB dùng tạm cho T-430, T-431, T-543. Chưa ghi vào CSDL vì đại diện Đoàn - Hội ĐHĐN
 // chưa xác nhận danh sách. Nguồn duy nhất: organizer-unit-tree-mock.json.
 import rawTree from "./organizer-unit-tree-mock.json" with { type: "json" };
 
 import { REFERENCE_DATA } from "./reference-data";
 
-export const UNIT_TREE_TYPES = ["YOUTH_UNION", "STUDENT_ASSOCIATION", "CLUB"] as const;
+export const UNIT_TREE_TYPES = [
+  "YOUTH_UNION",
+  "STUDENT_ASSOCIATION",
+  "YOUTH_UNION_BRANCH",
+  "STUDENT_ASSOC_BRANCH",
+  "CLUB",
+  "EQUIVALENT_UNIT",
+] as const;
 export type UnitTreeType = (typeof UNIT_TREE_TYPES)[number];
 
 export interface OrganizerUnitNode {
@@ -57,10 +64,21 @@ function parseNode(input: unknown, index: number): OrganizerUnitNode {
   };
 }
 
+/** CLB có từ trước ADR-55 còn thuộc Đoàn trường nên nhận cả hai nhánh. */
+const PARENT_TYPES: Readonly<Record<UnitTreeType, readonly UnitTreeType[]>> = {
+  YOUTH_UNION: ["YOUTH_UNION"],
+  STUDENT_ASSOCIATION: ["STUDENT_ASSOCIATION"],
+  YOUTH_UNION_BRANCH: ["YOUTH_UNION"],
+  STUDENT_ASSOC_BRANCH: ["STUDENT_ASSOCIATION"],
+  CLUB: ["STUDENT_ASSOCIATION", "YOUTH_UNION"],
+  EQUIVALENT_UNIT: [],
+};
+
 function assertParent(node: OrganizerUnitNode, byKey: ReadonlyMap<string, OrganizerUnitNode>) {
-  const isClub = node.unitType === "CLUB";
+  const isRootType = node.unitType === "EQUIVALENT_UNIT";
+  const isSchoolBranch = !isRootType && node.unitType !== PARENT_TYPES[node.unitType][0];
   if (node.parentKey === null) {
-    if (isClub || node.universityCode !== null) {
+    if (isSchoolBranch || (!isRootType && node.universityCode !== null)) {
       throw new OrganizerUnitTreeError(`${node.key}: thiếu đơn vị quản lý trực tiếp.`);
     }
     return;
@@ -69,15 +87,15 @@ function assertParent(node: OrganizerUnitNode, byKey: ReadonlyMap<string, Organi
   if (!parent) {
     throw new OrganizerUnitTreeError(`${node.key}: không tìm thấy cấp trên "${node.parentKey}".`);
   }
-  if (parent.unitType === "CLUB") {
-    throw new OrganizerUnitTreeError(`${node.key}: CLB không được làm cấp trên.`);
+  if (parent.unitType !== "YOUTH_UNION" && parent.unitType !== "STUDENT_ASSOCIATION") {
+    throw new OrganizerUnitTreeError(`${node.key}: chỉ Đoàn và Hội được làm cấp trên.`);
   }
-  if (!isClub && parent.unitType !== node.unitType) {
-    throw new OrganizerUnitTreeError(`${node.key}: Đoàn và Hội là hai nhánh riêng.`);
+  if (!PARENT_TYPES[node.unitType].includes(parent.unitType)) {
+    throw new OrganizerUnitTreeError(`${node.key}: cấp trên không đúng nhánh Đoàn, Hội.`);
   }
   const isSameSchool = parent.universityCode === node.universityCode;
   if (
-    isClub
+    isSchoolBranch
       ? !isSameSchool || node.universityCode === null
       : !isSameSchool && parent.universityCode !== null
   ) {

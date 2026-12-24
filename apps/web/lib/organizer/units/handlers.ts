@@ -192,7 +192,13 @@ export function createUpdateOrganizerUnitHandler(
         assertUnitScope(next);
         if (profile.universityId) await lockUniversity(tx, profile.universityId);
         // Hồ sơ chưa từng được duyệt nên chưa có đơn vị dưới, đổi cấp trên không tạo được vòng lặp.
-        if (nextParentId !== null) await assertSelectableParent(tx, next, nextParentId);
+        // Giữ nguyên cấp trên cũ thì không kiểm lại: CLB thuộc Đoàn trường có từ trước ADR-55.
+        const isParentKept =
+          nextParentId === current.parentId &&
+          next.unitType === current.unitType &&
+          next.universityId === current.universityId;
+        if (nextParentId !== null && !isParentKept)
+          await assertSelectableParent(tx, next, nextParentId);
         const updated = await tx.organizerUnit.updateMany({
           where: { id: params.unitId, status: "NEEDS_INFO" },
           data: {

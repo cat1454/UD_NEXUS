@@ -119,6 +119,7 @@ async function setup() {
     dutUnion: await unit("YOUTH_UNION", dut.id),
     dutAssociation: await unit("STUDENT_ASSOCIATION", dut.id),
     dueUnion: await unit("YOUTH_UNION", due.id),
+    dueAssociation: await unit("STUDENT_ASSOCIATION", due.id),
     pendingUnion: await unit("YOUTH_UNION", dut.id, "PENDING"),
   };
 }
@@ -133,13 +134,13 @@ const profile = (universityId: string | null, unitType = "CLUB") => ({
 });
 
 describe("API-77 chọn đơn vị quản lý khi đăng ký", () => {
-  it("CLB gắn được Đoàn trường mình; bỏ trống thì hồ sơ vẫn được nhận", async () => {
+  it("CLB gắn được Hội trường mình; bỏ trống thì hồ sơ vẫn được nhận", async () => {
     const f = await setup();
     const headers = await loginAs("STUDENT");
     const withParent = await send(post, "POST", headers, {
-      body: { ...profile(f.dut.id), parentUnitId: f.dutUnion.id },
+      body: { ...profile(f.dut.id), parentUnitId: f.dutAssociation.id },
     });
-    expect(withParent).toMatchObject({ status: 201, body: { parentUnitId: f.dutUnion.id } });
+    expect(withParent).toMatchObject({ status: 201, body: { parentUnitId: f.dutAssociation.id } });
 
     const without = await send(post, "POST", headers, { body: profile(f.due.id) });
     expect(without).toMatchObject({ status: 201, body: { parentUnitId: null } });
@@ -151,8 +152,10 @@ describe("API-77 chọn đơn vị quản lý khi đăng ký", () => {
     const submit = (parentUnitId: string) =>
       send(post, "POST", headers, { body: { ...profile(f.dut.id), parentUnitId } });
 
-    expect((await submit(f.dueUnion.id)).body).toMatchObject({ errorCode: "VALIDATION_ERROR" });
-    expect((await submit(f.pendingUnion.id)).body).toMatchObject({ errorCode: "CONFLICT" });
+    const pendingAssociation = await f.unit("STUDENT_ASSOCIATION", f.dut.id, "PENDING");
+    for (const wrong of [f.dueAssociation, f.dutUnion])
+      expect((await submit(wrong.id)).body).toMatchObject({ errorCode: "VALIDATION_ERROR" });
+    expect((await submit(pendingAssociation.id)).body).toMatchObject({ errorCode: "CONFLICT" });
     expect((await submit(f.dut.id)).body).toMatchObject({ errorCode: "NOT_FOUND" });
     expect(await db.prisma.organizerUnit.count({ where: { name: "Đơn vị mới" } })).toBe(0);
   });
@@ -179,11 +182,31 @@ describe("API-77 chọn đơn vị quản lý khi đăng ký", () => {
 });
 
 describe("API-78 bổ sung hồ sơ", () => {
+  it("CLB cũ thuộc Đoàn trường giữ được cấp trên khi bổ sung hồ sơ", async () => {
+    const f = await setup();
+    const headers = await loginAs("STUDENT");
+    const created = await send(post, "POST", headers, {
+      body: { ...profile(f.dut.id), parentUnitId: f.dutAssociation.id },
+    });
+    const unitId = String(created.body.id);
+    await db.prisma.organizerUnit.update({
+      where: { id: unitId },
+      data: { status: "NEEDS_INFO", reviewNote: "Bổ sung", parentId: f.dutUnion.id },
+    });
+
+    expect(
+      await send(patch, "PATCH", headers, {
+        params: { unitId },
+        body: { contactName: "Người mới", parentUnitId: f.dutUnion.id },
+      }),
+    ).toMatchObject({ status: 200, body: { status: "PENDING", parentUnitId: f.dutUnion.id } });
+  });
+
   it("đổi trường làm cấp trên cũ sai trường thì bị chặn; đổi cả hai thì được", async () => {
     const f = await setup();
     const headers = await loginAs("STUDENT");
     const created = await send(post, "POST", headers, {
-      body: { ...profile(f.dut.id), parentUnitId: f.dutUnion.id },
+      body: { ...profile(f.dut.id), parentUnitId: f.dutAssociation.id },
     });
     const unitId = String(created.body.id);
     await db.prisma.organizerUnit.update({
@@ -195,9 +218,11 @@ describe("API-78 bổ sung hồ sơ", () => {
     expect((await update({ universityId: f.due.id })).body).toMatchObject({
       errorCode: "VALIDATION_ERROR",
     });
-    expect(await update({ universityId: f.due.id, parentUnitId: f.dueUnion.id })).toMatchObject({
+    expect(
+      await update({ universityId: f.due.id, parentUnitId: f.dueAssociation.id }),
+    ).toMatchObject({
       status: 200,
-      body: { status: "PENDING", universityId: f.due.id, parentUnitId: f.dueUnion.id },
+      body: { status: "PENDING", universityId: f.due.id, parentUnitId: f.dueAssociation.id },
     });
   });
 });
@@ -214,9 +239,11 @@ describe("API-197 danh sách đơn vị quản lý chọn được", () => {
     };
     const sorted = (...units: { id: string }[]) => units.map(({ id }) => id).sort();
 
-    expect(await ids(`?unitType=CLUB&universityId=${f.dut.id}`)).toEqual(
-      sorted(f.dutUnion, f.dutAssociation),
+    expect(await ids(`?unitType=CLUB&universityId=${f.dut.id}`)).toEqual(sorted(f.dutAssociation));
+    expect(await ids(`?unitType=YOUTH_UNION_BRANCH&universityId=${f.dut.id}`)).toEqual(
+      sorted(f.dutUnion),
     );
+    expect(await ids(`?unitType=EQUIVALENT_UNIT&universityId=${f.dut.id}`)).toEqual([]);
     expect(await ids(`?unitType=YOUTH_UNION&universityId=${f.due.id}`)).toEqual(
       sorted(f.udnUnion, f.dueUnion),
     );
@@ -254,9 +281,9 @@ describe("API-198 Quản trị gắn cấp trên lần đầu", () => {
     const f = await setup();
     const admin = await loginAs("ADMIN");
     const [top, middle, bottom] = [
-      f.udnUnion,
-      await f.unit("YOUTH_UNION", null),
-      await f.unit("YOUTH_UNION", null),
+      f.dutUnion,
+      await f.unit("YOUTH_UNION", f.dut.id),
+      await f.unit("YOUTH_UNION", f.dut.id),
     ];
     expect((await attachTo(admin, bottom.id, middle.id)).status).toBe(200);
     expect((await attachTo(admin, middle.id, top.id)).status).toBe(200);
@@ -270,10 +297,10 @@ describe("API-198 Quản trị gắn cấp trên lần đầu", () => {
   it("hai lượt gắn ngược chiều cùng lúc chỉ một lượt được", async () => {
     const f = await setup();
     const admin = await loginAs("ADMIN");
-    const other = await f.unit("YOUTH_UNION", null);
+    const other = await f.unit("YOUTH_UNION", f.dut.id);
     const results = await Promise.all([
-      attachTo(admin, f.udnUnion.id, other.id),
-      attachTo(admin, other.id, f.udnUnion.id),
+      attachTo(admin, f.dutUnion.id, other.id),
+      attachTo(admin, other.id, f.dutUnion.id),
     ]);
     expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
   });

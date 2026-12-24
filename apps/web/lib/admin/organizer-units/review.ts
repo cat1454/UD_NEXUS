@@ -64,7 +64,7 @@ export async function reviewOrganizerUnit(
     orderBy: { userId: "asc" },
   });
   const recipientIds = [
-    ...new Set([current.contactUserId, ...members.map(({ userId }) => userId)]),
+    ...new Set([current.contactUserId ?? [], ...members.map(({ userId }) => userId)].flat()),
   ];
   if (recipientIds.includes(reviewer.userId)) {
     throw new ApiError("FORBIDDEN", {

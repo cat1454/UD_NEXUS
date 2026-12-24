@@ -161,7 +161,7 @@ Ngoài phạm vi trả `404` để không lộ tài nguyên; trong phạm vi nh�
 
 ## 7. Danh sách đơn vị
 
-Dữ liệu tạm nằm ở `packages/db/src/seed/organizer-unit-tree-mock.json`: 40 đơn vị, 9 mục là giả định (`source_url` trống). Danh sách này **chưa được Đoàn – Hội ĐHĐN xác nhận**. Khi có bản chính thức, thay mảng `units` và giữ nguyên `key` của đơn vị không đổi.
+Dữ liệu tạm nằm ở `packages/db/src/seed/organizer-unit-tree-mock.json`: 43 đơn vị, 12 mục là giả định (`source_url` trống). Danh sách này **chưa được Đoàn – Hội ĐHĐN xác nhận**. Khi có bản chính thức, thay mảng `units` và giữ nguyên `key` của đơn vị không đổi.
 
 ## 8. Còn mở
 

@@ -28,6 +28,9 @@ describe("nhãn đơn vị tổ chức", () => {
     expect(unitTypeText("CLUB")).toBe("Câu lạc bộ / Đội / Nhóm");
     expect(unitTypeText("YOUTH_UNION")).toBe("Đoàn Thanh niên");
     expect(unitTypeText("STUDENT_ASSOCIATION")).toBe("Hội Sinh viên");
+    expect(unitTypeText("YOUTH_UNION_BRANCH")).toBe("Liên chi Đoàn");
+    expect(unitTypeText("STUDENT_ASSOC_BRANCH")).toBe("Liên chi Hội");
+    expect(unitTypeText("EQUIVALENT_UNIT")).toBe("Ban / Đơn vị tương đương");
     expect(unitTypeText("X")).toBe("Đơn vị khác");
     expect(invitationStatusText("PENDING")).toBe("Chờ nhận lời");
     expect(invitationStatusText("EXPIRED")).toBe("Đã hết hạn");

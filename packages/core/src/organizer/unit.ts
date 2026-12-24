@@ -19,7 +19,8 @@ export const organizerEvidenceUrlSchema = z
 
 export const organizerUnitFieldsSchema = z.strictObject({
   name: z.string().trim().min(1).max(255),
-  unitType: z.enum(ORGANIZER_UNIT_TYPES),
+  /** Ban/Đơn vị tương đương do Quản trị ĐHĐN cấp, không tự đăng ký (ADR-55). */
+  unitType: z.enum(ORGANIZER_UNIT_TYPES).exclude(["EQUIVALENT_UNIT"]),
   /** `null`: đơn vị cấp ĐHĐN; chỉ dùng cho Đoàn và Hội Sinh viên (ADR-44). */
   universityId: lowerUuid.nullable(),
   /** Đơn vị quản lý trực tiếp; bỏ qua hoặc `null` là chưa chọn. */

@@ -2,8 +2,8 @@
 // và nhãn tab có số việc đang chờ. Tách khỏi component để kiểm thử không cần trình duyệt.
 import {
   PARENT_REVIEW_DAYS,
-  isManagingUnitType,
   isUnitReviewOverdue,
+  parentUnitTypeOf,
 } from "@ud-nexus/core/organizer";
 
 import { UNIT_STATUS_TEXT, formatVnDateTime } from "@/components/organizer/unit-labels";
@@ -144,9 +144,7 @@ export function canAttachParentUnit(unit: {
   readonly unitType: string;
   readonly status: string;
 }): boolean {
-  return (
-    unit.status !== "REJECTED" && (unit.unitType === "CLUB" || isManagingUnitType(unit.unitType))
-  );
+  return unit.status !== "REJECTED" && parentUnitTypeOf(unit.unitType) !== null;
 }
 
 /** Hồ sơ có đơn vị quản lý thì đơn vị đó duyệt trước, Quản trị duyệt thay khi quá hạn (ADR-44). */

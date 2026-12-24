@@ -1,7 +1,7 @@
 "use client";
 // Ô chọn đơn vị quản lý trực tiếp (T-433, ADR-44): tải lại khi đổi loại đơn vị hoặc trường. Không bắt buộc,
 // bỏ trống thì Quản trị ĐHĐN duyệt hồ sơ.
-import { isManagingUnitType } from "@ud-nexus/core/organizer";
+import { parentUnitTypeOf } from "@ud-nexus/core/organizer";
 import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { listParentUnits, type ParentUnitOption } from "@/lib/organizer/portal-client";
@@ -65,7 +65,7 @@ export function ParentUnitField({
 }: ParentUnitFieldProps) {
   const id = useId();
   const [loaded, setLoaded] = useState<LoadedOptions | null>(null);
-  const hasParent = unitType === "CLUB" || isManagingUnitType(unitType);
+  const hasParent = parentUnitTypeOf(unitType) !== null;
   const isReady = hasParent && universityId !== undefined;
   const key = `${unitType}:${universityId ?? "UDN"}`;
 

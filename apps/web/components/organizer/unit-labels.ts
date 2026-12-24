@@ -1,9 +1,9 @@
 // Nhãn tiếng Việt dùng chung cho hồ sơ đơn vị tổ chức ở cả hai phía (Ban tổ chức và Quản trị),
 // để cùng một trạng thái luôn được gọi bằng một tên và không lộ mã nội bộ (LEAD, CLUB, NEEDS_INFO…).
 
+import type { OrganizerUnitType } from "@ud-nexus/core/organizer";
+
 export type UnitStatusCode = "PENDING" | "NEEDS_INFO" | "APPROVED" | "REJECTED";
-export type UnitTypeCode =
-  "CLUB" | "YOUTH_UNION" | "STUDENT_ASSOCIATION" | "FACULTY" | "UNIVERSITY";
 export type MemberRoleCode = "LEAD" | "COLLABORATOR";
 
 export const UNIT_STATUS_TEXT: Readonly<Record<UnitStatusCode, string>> = {
@@ -20,17 +20,36 @@ export function unitStatusText(status: string): string {
     : "Chưa rõ trạng thái";
 }
 
+const UNIT_TYPE_TEXT: Readonly<Record<OrganizerUnitType, string>> = {
+  CLUB: "Câu lạc bộ / Đội / Nhóm",
+  YOUTH_UNION: "Đoàn Thanh niên",
+  STUDENT_ASSOCIATION: "Hội Sinh viên",
+  YOUTH_UNION_BRANCH: "Liên chi Đoàn",
+  STUDENT_ASSOC_BRANCH: "Liên chi Hội",
+  EQUIVALENT_UNIT: "Ban / Đơn vị tương đương",
+  FACULTY: "Khoa / Bộ môn",
+  UNIVERSITY: "Trường thành viên",
+};
+
+function unitTypeOptions<Type extends OrganizerUnitType>(types: readonly Type[]) {
+  return types.map((value) => ({ value, label: UNIT_TYPE_TEXT[value] }));
+}
+
 /** Lựa chọn loại đơn vị của biểu mẫu đăng ký; thẻ trạng thái dùng cùng nhãn này. */
-export const UNIT_TYPE_OPTIONS: readonly { value: UnitTypeCode; label: string }[] = [
-  { value: "CLUB", label: "Câu lạc bộ / Đội / Nhóm" },
-  { value: "YOUTH_UNION", label: "Đoàn Thanh niên" },
-  { value: "STUDENT_ASSOCIATION", label: "Hội Sinh viên" },
-  { value: "FACULTY", label: "Khoa / Bộ môn" },
-  { value: "UNIVERSITY", label: "Trường thành viên" },
-];
+export const UNIT_TYPE_OPTIONS = unitTypeOptions([
+  "CLUB",
+  "STUDENT_ASSOC_BRANCH",
+  "YOUTH_UNION_BRANCH",
+  "STUDENT_ASSOCIATION",
+  "YOUTH_UNION",
+  "FACULTY",
+  "UNIVERSITY",
+]);
 
 export function unitTypeText(unitType: string): string {
-  return UNIT_TYPE_OPTIONS.find((option) => option.value === unitType)?.label ?? "Đơn vị khác";
+  return Object.hasOwn(UNIT_TYPE_TEXT, unitType)
+    ? UNIT_TYPE_TEXT[unitType as OrganizerUnitType]
+    : "Đơn vị khác";
 }
 
 export const MEMBER_ROLE_TEXT: Readonly<Record<MemberRoleCode, string>> = {

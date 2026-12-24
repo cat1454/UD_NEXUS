@@ -1,9 +1,9 @@
-// Đơn vị quản lý trực tiếp trong cây đơn vị (B10, N14, ADR-44, T-431).
+// Đơn vị quản lý trực tiếp trong cây đơn vị (B10, N14, ADR-44, ADR-55).
 import {
   ApiError,
-  MANAGING_UNIT_TYPES,
   assertParentUnit,
   isManagingUnitType,
+  parentUnitTypeOf,
   type UnitScope,
 } from "@ud-nexus/core";
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
@@ -81,13 +81,14 @@ export async function findParentUnitCandidates(
   prisma: PrismaClient,
   { unitType, universityId }: UnitScope,
 ) {
-  const isClub = unitType === "CLUB";
-  if ((!isClub && !isManagingUnitType(unitType)) || (isClub && universityId === null)) return [];
+  const parentType = parentUnitTypeOf(unitType);
+  const canUseUdnLevel = isManagingUnitType(unitType);
+  if (parentType === null || (!canUseUdnLevel && universityId === null)) return [];
   return prisma.organizerUnit.findMany({
     where: {
       status: "APPROVED",
-      unitType: isClub ? { in: [...MANAGING_UNIT_TYPES] } : unitType,
-      OR: isClub ? [{ universityId }] : [{ universityId }, { universityId: null }],
+      unitType: parentType,
+      OR: canUseUdnLevel ? [{ universityId }, { universityId: null }] : [{ universityId }],
     },
     select: { id: true, name: true, unitType: true, universityId: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],

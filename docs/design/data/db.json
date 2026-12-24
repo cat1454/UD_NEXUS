@@ -558,7 +558,7 @@
     },
     {
       "name": "organizer_units",
-      "purpose": "Đơn vị tổ chức (CLB, Đoàn – Hội, Khoa, Trường) và trạng thái thẩm định lần đầu (QT2, B10, A01). contact_name/contact_email lưu thông tin liên hệ từ API-77; contact_user_id vẫn xác định người đại diện gửi hồ sơ.",
+      "purpose": "Đơn vị tổ chức trong cây Đoàn – Hội và trạng thái thẩm định lần đầu (QT2, B10, A01, ADR-55). contact_name/contact_email lưu thông tin liên hệ từ API-77; contact_user_id vẫn xác định người đại diện gửi hồ sơ.",
       "columns": [
         {
           "name": "id",
@@ -571,7 +571,7 @@
         {
           "name": "university_id",
           "type": "UUID",
-          "constraints": "NULL với đơn vị cấp ĐHĐN; CHECK chỉ YOUTH_UNION, STUDENT_ASSOCIATION được NULL",
+          "constraints": "NULL với đơn vị cấp ĐHĐN; CHECK chỉ YOUTH_UNION, STUDENT_ASSOCIATION, EQUIVALENT_UNIT được NULL",
           "index": "INDEX idx_org_units_university (university_id)",
           "fk": "universities.id",
           "onDelete": "RESTRICT"
@@ -595,15 +595,15 @@
         {
           "name": "unit_type",
           "type": "VARCHAR(20)",
-          "constraints": "NOT NULL; CHECK IN ('CLUB','YOUTH_UNION','STUDENT_ASSOCIATION','FACULTY','UNIVERSITY')",
-          "index": "—",
+          "constraints": "NOT NULL; CHECK IN ('CLUB','YOUTH_UNION','STUDENT_ASSOCIATION','FACULTY','UNIVERSITY','YOUTH_UNION_BRANCH','STUDENT_ASSOC_BRANCH','EQUIVALENT_UNIT')",
+          "index": "UNIQUE ux_organizer_units_udn_root (unit_type) WHERE university_id IS NULL AND parent_id IS NULL AND status = 'APPROVED' AND unit_type IN ('YOUTH_UNION','STUDENT_ASSOCIATION')",
           "fk": "—",
           "onDelete": "—"
         },
         {
           "name": "contact_user_id",
           "type": "UUID",
-          "constraints": "NOT NULL; người đại diện gửi hồ sơ",
+          "constraints": "NULL khi đơn vị vừa được cấp và Chủ trì đầu tiên chưa nhận lời mời; người đại diện của đơn vị",
           "index": "—",
           "fk": "users.id",
           "onDelete": "RESTRICT"
@@ -679,6 +679,30 @@
           "index": "—",
           "fk": "—",
           "onDelete": "—"
+        },
+        {
+          "name": "suspended_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL = đang hoạt động; có giá trị thì status phải APPROVED và có suspended_reason (CHECK)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "suspended_reason",
+          "type": "TEXT",
+          "constraints": "NULL; bắt buộc khi đang tạm dừng",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "suspended_by_id",
+          "type": "UUID",
+          "constraints": "NULL; Quản trị ĐHĐN tạm dừng đơn vị",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
         }
       ]
     },

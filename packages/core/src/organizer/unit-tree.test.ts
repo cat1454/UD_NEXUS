@@ -26,9 +26,10 @@ function errorCodeOf(run: () => void): string | null {
   }
 }
 
-describe("assertParentUnit (ADR-44)", () => {
+describe("assertParentUnit (ADR-44, ADR-55)", () => {
   it.each([
-    ["CLB chọn Đoàn trường mình", ["CLUB", DUT], ["YOUTH_UNION", DUT]],
+    ["Liên chi Đoàn thuộc Đoàn trường", ["YOUTH_UNION_BRANCH", DUT], ["YOUTH_UNION", DUT]],
+    ["Liên chi Hội thuộc Hội trường", ["STUDENT_ASSOC_BRANCH", DUT], ["STUDENT_ASSOCIATION", DUT]],
     ["CLB chọn Hội trường mình", ["CLUB", DUT], ["STUDENT_ASSOCIATION", DUT]],
     ["Đoàn trường thuộc Đoàn ĐHĐN", ["YOUTH_UNION", DUT], ["YOUTH_UNION", null]],
     ["Hội trường thuộc Hội ĐHĐN", ["STUDENT_ASSOCIATION", DUT], ["STUDENT_ASSOCIATION", null]],
@@ -39,8 +40,15 @@ describe("assertParentUnit (ADR-44)", () => {
   });
 
   it.each([
-    ["CLB chọn Đoàn trường khác", ["CLUB", DUT], ["YOUTH_UNION", DUE]],
-    ["CLB chọn thẳng Đoàn ĐHĐN", ["CLUB", DUT], ["YOUTH_UNION", null]],
+    ["CLB chọn Đoàn trường mình", ["CLUB", DUT], ["YOUTH_UNION", DUT]],
+    ["CLB chọn Hội trường khác", ["CLUB", DUT], ["STUDENT_ASSOCIATION", DUE]],
+    ["CLB chọn thẳng Hội ĐHĐN", ["CLUB", DUT], ["STUDENT_ASSOCIATION", null]],
+    ["Liên chi Đoàn chọn Hội trường", ["YOUTH_UNION_BRANCH", DUT], ["STUDENT_ASSOCIATION", DUT]],
+    ["Liên chi Đoàn chọn thẳng Đoàn ĐHĐN", ["YOUTH_UNION_BRANCH", DUT], ["YOUTH_UNION", null]],
+    ["Liên chi Hội chọn Đoàn trường", ["STUDENT_ASSOC_BRANCH", DUT], ["YOUTH_UNION", DUT]],
+    ["Liên chi Đoàn làm cấp trên", ["YOUTH_UNION_BRANCH", DUT], ["YOUTH_UNION_BRANCH", DUT]],
+    ["Ban/Đơn vị tương đương làm cấp trên", ["YOUTH_UNION", DUT], ["EQUIVALENT_UNIT", null]],
+    ["Ban/Đơn vị tương đương có cấp trên", ["EQUIVALENT_UNIT", null], ["YOUTH_UNION", null]],
     ["CLB làm cấp trên", ["CLUB", DUT], ["CLUB", DUT]],
     ["Đoàn trường thuộc Hội", ["YOUTH_UNION", DUT], ["STUDENT_ASSOCIATION", null]],
     ["Đoàn trường thuộc Đoàn trường khác", ["YOUTH_UNION", DUT], ["YOUTH_UNION", DUE]],
@@ -54,7 +62,7 @@ describe("assertParentUnit (ADR-44)", () => {
   });
 
   it("chặn cấp trên chưa được duyệt", () => {
-    const parent = { unitType: "YOUTH_UNION", universityId: DUT, status: "PENDING" };
+    const parent = { unitType: "STUDENT_ASSOCIATION", universityId: DUT, status: "PENDING" };
     expect(
       errorCodeOf(() => assertParentUnit({ unitType: "CLUB", universityId: DUT }, parent)),
     ).toBe("CONFLICT");
@@ -62,11 +70,15 @@ describe("assertParentUnit (ADR-44)", () => {
 });
 
 describe("đơn vị cấp ĐHĐN", () => {
-  it("chỉ Đoàn và Hội được bỏ trống trường", () => {
+  it("chỉ Đoàn, Hội và Ban/Đơn vị tương đương được bỏ trống trường", () => {
     const run = (unitType: string) =>
       errorCodeOf(() => assertUnitScope({ unitType, universityId: null }));
-    expect(["YOUTH_UNION", "STUDENT_ASSOCIATION"].map(run)).toEqual([null, null]);
-    expect(["CLUB", "FACULTY", "UNIVERSITY"].map(run)).toEqual(Array(3).fill("VALIDATION_ERROR"));
+    expect(["YOUTH_UNION", "STUDENT_ASSOCIATION", "EQUIVALENT_UNIT"].map(run)).toEqual(
+      Array(3).fill(null),
+    );
+    expect(
+      ["CLUB", "FACULTY", "UNIVERSITY", "YOUTH_UNION_BRANCH", "STUDENT_ASSOC_BRANCH"].map(run),
+    ).toEqual(Array(5).fill("VALIDATION_ERROR"));
   });
 
   it("hiện Đại học Đà Nẵng khi không thuộc trường nào", () => {

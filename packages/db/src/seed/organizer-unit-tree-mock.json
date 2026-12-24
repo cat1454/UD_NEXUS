@@ -321,6 +321,30 @@
       "university_code": "UDCK",
       "parent_key": "udck-doan",
       "source_url": null
+    },
+    {
+      "key": "udn-ban-mau",
+      "name": "Ban Mẫu Đại học Đà Nẵng",
+      "unit_type": "EQUIVALENT_UNIT",
+      "university_code": null,
+      "parent_key": null,
+      "source_url": null
+    },
+    {
+      "key": "dut-lcd-mau",
+      "name": "Liên chi Đoàn Mẫu DUT",
+      "unit_type": "YOUTH_UNION_BRANCH",
+      "university_code": "DUT",
+      "parent_key": "dut-doan",
+      "source_url": null
+    },
+    {
+      "key": "dut-lch-mau",
+      "name": "Liên chi Hội Mẫu DUT",
+      "unit_type": "STUDENT_ASSOC_BRANCH",
+      "university_code": "DUT",
+      "parent_key": "dut-hoi",
+      "source_url": null
     }
   ]
 }

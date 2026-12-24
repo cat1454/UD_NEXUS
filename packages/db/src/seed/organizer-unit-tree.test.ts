@@ -31,7 +31,7 @@ describe("parseOrganizerUnitTree", () => {
     [
       "CLB làm cấp trên",
       [root, school, club, { ...club, key: "clb2", parent_key: "clb" }],
-      /CLB không/,
+      /chỉ Đoàn và Hội/,
     ],
     [
       "CLB khác trường với cấp trên",
@@ -39,7 +39,17 @@ describe("parseOrganizerUnitTree", () => {
       /cùng trường/,
     ],
     ["CLB thuộc thẳng cấp ĐHĐN", [root, { ...club, parent_key: "doan" }], /cùng trường/],
-    ["Hội nằm dưới Đoàn", [root, { ...school, unit_type: "STUDENT_ASSOCIATION" }], /hai nhánh/],
+    ["Hội nằm dưới Đoàn", [root, { ...school, unit_type: "STUDENT_ASSOCIATION" }], /đúng nhánh/],
+    [
+      "Liên chi Hội nằm dưới Đoàn trường",
+      [root, school, { ...club, unit_type: "STUDENT_ASSOC_BRANCH" }],
+      /đúng nhánh/,
+    ],
+    [
+      "Ban/Đơn vị tương đương có cấp trên",
+      [root, unit("ban", { unit_type: "EQUIVALENT_UNIT", parent_key: "doan" })],
+      /đúng nhánh/,
+    ],
     ["vòng lặp", [unit("a", { parent_key: "b" }), unit("b", { parent_key: "a" })], /vòng lặp/],
   ])("báo lỗi khi %s", (_name, units, message) => {
     expect(() => parse(...units)).toThrow(message);
@@ -47,9 +57,15 @@ describe("parseOrganizerUnitTree", () => {
 });
 
 describe("MOCK_ORGANIZER_UNIT_TREE", () => {
-  it("có hai gốc Đoàn và Hội cấp ĐHĐN", () => {
+  it("có ba đơn vị mức 2: Đoàn, Hội và Ban/Đơn vị tương đương", () => {
     const roots = MOCK_ORGANIZER_UNIT_TREE.filter((node) => node.parentKey === null);
-    expect(roots.map((node) => node.key)).toEqual(["udn-doan", "udn-hoi"]);
+    expect(roots.map((node) => node.key)).toEqual(["udn-doan", "udn-hoi", "udn-ban-mau"]);
+  });
+
+  it("có Liên chi Đoàn và Liên chi Hội để thao tác thử", () => {
+    const types = new Set(MOCK_ORGANIZER_UNIT_TREE.map((node) => node.unitType));
+    expect(types).toContain("YOUTH_UNION_BRANCH");
+    expect(types).toContain("STUDENT_ASSOC_BRANCH");
   });
 
   it("mỗi trường có dữ liệu đều đủ Đoàn, Hội và ít nhất một CLB để thao tác thử", () => {
@@ -61,7 +77,7 @@ describe("MOCK_ORGANIZER_UNIT_TREE", () => {
           (node) => node.unitType,
         ),
       );
-      expect(types.size, code).toBe(3);
+      expect(types.size, code).toBeGreaterThanOrEqual(3);
     }
   });
 });

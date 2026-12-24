@@ -33,6 +33,7 @@ export {
   PARENT_REVIEW_DAYS,
   isManagingUnitType,
   isUnitReviewOverdue,
+  parentUnitTypeOf,
   unitUniversity,
   type OrganizerUnitType,
   type ParentUnit,
