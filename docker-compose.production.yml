@@ -89,10 +89,12 @@ services:
     # Cổng Docker publish đi vòng qua ufw: chỉ bind vào IP nội bộ mà proxy gọi tới, không dùng 0.0.0.0.
     ports: !override
       - "${PROXY_BIND_IP:?Thiếu PROXY_BIND_IP (IP nội bộ của VM mà proxy ĐHĐN gọi tới; proxy cùng máy thì 127.0.0.1)}:3000:3000"
-    mem_limit: 1g
+    mem_limit: ${WEB_MEM_LIMIT:-1536m}
     logging: *logging
     environment:
       <<: [*production-storage, *production-mail]
+      # Ba tiến trình trên máy 4 vCPU, giống staging (ADR-54).
+      WEB_PROCESSES: ${WEB_PROCESSES:-3}
       WEB_ORIGIN: *web-origin
       LOG_HMAC_KEY: *log-hmac-key
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Thiếu GOOGLE_CLIENT_ID (client OAuth "UD_NEXUS production")}

@@ -269,7 +269,7 @@ describe("staging (T-048)", () => {
     assert.equal(staging.services.web.build.args.NEXT_PUBLIC_REALTIME_URL, "");
   });
 
-  test("T-532: tổng giới hạn container staging để trống ít nhất nửa máy 8 GB", async () => {
+  test("tổng giới hạn container staging chừa ít nhất 3 GB cho máy 8 GB", async () => {
     const { services } = await stagingJson();
     let total = 0;
     for (const [name, service] of Object.entries(services)) {
@@ -277,7 +277,17 @@ describe("staging (T-048)", () => {
       assert.ok(limit > 0, `${name} cần mem_limit`);
       total += limit;
     }
-    assert.ok(total <= 4 * 1024 ** 3, `Tổng mem_limit: ${total} byte`);
+    assert.ok(total <= 5 * 1024 ** 3, `Tổng mem_limit: ${total} byte`);
+  });
+
+  test("Web chạy một tiến trình ở máy, ba tiến trình trên staging và đổi được bằng biến", async () => {
+    const { services: local } = await configJson();
+    assert.equal(local.web.environment.WEB_PROCESSES, "1");
+    const { services: staging } = await stagingJson();
+    assert.equal(staging.web.environment.WEB_PROCESSES, "3");
+    const { services: changed } = await stagingJson({ WEB_PROCESSES: "2", WEB_MEM_LIMIT: "1g" });
+    assert.equal(changed.web.environment.WEB_PROCESSES, "2");
+    assert.equal(Number(changed.web.mem_limit), 1024 ** 3);
   });
 
   test("thư mặc định vào Mailpit; đặt SMTP_* thì Web và Worker đổi sang nhà cung cấp thật (T-044)", async () => {

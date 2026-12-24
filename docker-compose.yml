@@ -146,6 +146,8 @@ services:
       LOG_HMAC_KEY: ${LOG_HMAC_KEY:-}
       HOSTNAME: 0.0.0.0
       PORT: "3000"
+      # Số tiến trình cùng nghe cổng 3000; xem .env.example.
+      WEB_PROCESSES: ${WEB_PROCESSES:-1}
       # Client OAuth Google local (T-190). Để trống thì dùng đăng nhập giả lập. Chỉ web xử lý
       # callback OIDC nên Realtime và Worker không nhận secret này.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

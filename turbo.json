@@ -42,6 +42,7 @@
     "VAPID_PUBLIC_KEY",
     "VAPID_SUBJECT",
     "WEB_ORIGIN",
+    "WEB_PROCESSES",
     "WORKER_HEALTH_PORT"
   ],
   "tasks": {

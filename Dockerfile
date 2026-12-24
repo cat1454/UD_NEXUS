@@ -40,9 +40,11 @@ WORKDIR /app
 COPY --from=web-build --chown=node:node /repo/apps/web/.next/standalone ./
 COPY --from=web-build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
 COPY --from=web-build --chown=node:node /repo/apps/web/public ./apps/web/public
+COPY --chown=node:node apps/web/cluster.mjs ./apps/web/cluster.mjs
 USER node
 EXPOSE 3000
-CMD ["node", "apps/web/server.js"]
+# Mặc định một tiến trình, đặt WEB_PROCESSES để chạy nhiều tiến trình trên cùng cổng.
+CMD ["node", "apps/web/cluster.mjs"]
 
 # ---------- Realtime / Worker ----------
 FROM deps AS node-app-build
