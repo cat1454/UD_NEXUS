@@ -111,6 +111,8 @@ export function createCreateAdminEmailDomainHandler(
           throw new ApiError("DOMAIN_EXISTS");
         }
 
+        if (body.accountType === "STAFF") await assertNoVerifiedStudents(tx, body.domain);
+
         const row = await tx.emailDomain.create({
           data: {
             domain: body.domain,
@@ -216,6 +218,10 @@ export function createUpdateAdminEmailDomainHandler(
           return existing;
         }
 
+        if (beforeData.accountType !== "STAFF" && plannedAfterData.accountType === "STAFF") {
+          await assertNoVerifiedStudents(tx, existing.domain);
+        }
+
         const row = await tx.emailDomain.update({
           where: { id: existing.id },
           data: {
@@ -252,6 +258,30 @@ export function createUpdateAdminEmailDomainHandler(
       throw error;
     }
   };
+}
+
+/**
+ * Tên miền STAFF tự cấp vai trò giảng viên (ADR-57), nên không nhận tên miền đang có sinh viên dùng.
+ * Trường dùng chung một tên miền giữ STUDENT, giảng viên gửi yêu cầu để Quản trị viên duyệt.
+ */
+async function assertNoVerifiedStudents(
+  tx: Prisma.TransactionClient,
+  domain: string,
+): Promise<void> {
+  const onDomain = { endsWith: `@${domain}`, mode: "insensitive" } as const;
+  const studentCount = await tx.user.count({
+    where: {
+      systemRole: "STUDENT",
+      verificationStatus: "DOMAIN_VERIFIED",
+      anonymizedAt: null,
+      OR: [{ schoolEmail: onDomain }, { email: onDomain }],
+    },
+  });
+  if (studentCount === 0) return;
+  throw new ApiError("CONFLICT", {
+    message: `Đang có ${studentCount} tài khoản sinh viên xác minh bằng email @${domain} nên không đặt được tên miền này cho Cán bộ, giảng viên.`,
+    hint: "Nếu trường dùng chung tên miền, giữ loại Sinh viên và duyệt từng giảng viên. Nếu các tài khoản này thật ra là giảng viên, đổi vai trò của họ ở trang Quyền hệ thống trước.",
+  });
 }
 
 function buildEmailDomainWhere(query: {

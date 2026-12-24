@@ -98,6 +98,11 @@ export function disableDomainConsequence(domain: {
   return `Người dùng có email @${domain.domain} sẽ không được tự xác thực là ${who} ${domain.university.name} cho tới khi bạn bật lại. Tài khoản cũ không đổi, không ai bị đăng xuất.`;
 }
 
+/** Câu hậu quả khi đặt tên miền cho Cán bộ, giảng viên: từ đó email tự cấp vai trò (ADR-57). */
+export function staffDomainConsequence(domain: string): string {
+  return `Ai xác minh email @${domain} lần đầu sẽ tự thành giảng viên, không cần duyệt. Chỉ tiếp tục nếu trường không cấp email này cho sinh viên.`;
+}
+
 /** Đếm tên miền đang bật / đã tắt cho chip lọc: chỉ cần tổng số nên hỏi trang 1 với 1 dòng. */
 export function domainCountUrl(isActive: Exclude<DomainActiveFilter, "">): string {
   return buildDomainsUrl({

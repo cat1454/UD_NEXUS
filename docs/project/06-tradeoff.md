@@ -476,7 +476,7 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
   - Mọi `STAFF` có khu Giảng viên tại `/lecturer`, kể cả khi chưa hướng dẫn đề tài nào.
   - BTC, Giám khảo và Cố vấn không có lối riêng vì quyền theo từng đơn vị, cuộc thi và được cấp qua lời mời. Lối vào Quản trị không công khai.
 - **Đã cân nhắc:** Tài khoản và mật khẩu riêng cho giảng viên thì phải làm thêm đổi, quên, chống dò mật khẩu. Cho người dùng tự chọn vai trò mà không xác minh thì sinh viên tự nhận được là giảng viên. Tự cấp lại mỗi lần đăng nhập thì người bị Quản trị thu hồi quyền sẽ tự lấy lại được.
-- **Hệ quả:** `email_domains.account_type` nay quyết định quyền, nên Quản trị phải chắc chắn trước khi đặt một tên miền là Cán bộ, giảng viên. Tài khoản giảng viên cũ đang ghi là sinh viên gửi yêu cầu ở `/lecturer/link`. Người gửi chưa nhận thông báo khi được duyệt, phải mở lại trang để xem.
+- **Hệ quả:** `email_domains.account_type` nay quyết định quyền, nên trang Tên miền email hỏi lại trước khi đặt một tên miền là Cán bộ, giảng viên, và API-121, API-122 từ chối khi tên miền đó đang có sinh viên xác minh. Lỡ khai nhầm thì sửa lại tên miền rồi thu hồi vai trò từng người theo nhật ký. Tài khoản giảng viên cũ đang ghi là sinh viên gửi yêu cầu ở `/lecturer/link`. Người gửi nhận thông báo khi được duyệt hoặc bị từ chối, kèm lý do từ chối.
 
 ### ADR-58 · Giảng viên đăng đề tài gợi ý, sinh viên ứng tuyển (24/12/2026)
 

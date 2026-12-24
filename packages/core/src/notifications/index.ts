@@ -52,6 +52,10 @@ export {
   type TeamMemberJoinedInput,
 } from "./team";
 export {
+  buildStaffRoleRequestDecidedEvent,
+  type StaffRoleRequestDecidedInput,
+} from "./staff-role-request";
+export {
   buildStudentVerificationDecidedEvent,
   type StudentVerificationDecidedInput,
 } from "./student-verification";

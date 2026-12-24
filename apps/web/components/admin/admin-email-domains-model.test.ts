@@ -9,6 +9,7 @@ import {
   domainCountUrl,
   domainsEmptyCopy,
   providerText,
+  staffDomainConsequence,
   withDomainCounts,
 } from "./admin-email-domains-model";
 
@@ -72,6 +73,12 @@ describe("nhãn thường", () => {
     expect(text).toContain("cho tới khi bạn bật lại");
     expect(text).toContain("không ai bị đăng xuất");
     expect(text).not.toMatch(/OIDC|OTP/);
+  });
+
+  it("câu hậu quả khi dùng cho giảng viên nói rõ email tự cấp vai trò", () => {
+    const text = staffDomainConsequence("dut.udn.vn");
+    expect(text).toContain("@dut.udn.vn");
+    expect(text).toContain("tự thành giảng viên");
   });
 });
 

@@ -305,7 +305,10 @@ test.describe("T-080: xét lại hồ sơ và trạng thái tên miền", () => 
     });
   }
 
-  test("tên miền hiển thị nhãn và màu huy hiệu theo trạng thái", async ({ page, hasTouch }) => {
+  test("tên miền hiển thị nhãn và màu huy hiệu theo trạng thái", async ({
+    page,
+    hasTouch,
+  }, info) => {
     const databaseUrl = process.env.DATABASE_URL;
     if (!databaseUrl) throw new Error("Cần DATABASE_URL cho E2E");
     const db = createPrismaClient(databaseUrl);
@@ -368,6 +371,30 @@ test.describe("T-080: xét lại hồ sơ và trạng thái tên miền", () => 
         .getByRole("button", { name: /^Sửa/ });
       await tapOrClick(edit, hasTouch);
       await expectOptions(page.getByRole("dialog"));
+      await page.keyboard.press("Escape");
+
+      // Chuyển sang giảng viên thì hỏi lại; Hủy trả về biểu mẫu, có sinh viên đang dùng thì bị chặn (ADR-57).
+      await factory.user({
+        verificationStatus: "DOMAIN_VERIFIED",
+        schoolEmail: `sv@${active.domain}`,
+      });
+      const editActive = page
+        .locator("tr:visible, li:visible")
+        .filter({ hasText: active.domain })
+        .getByRole("button", { name: /^Sửa/ });
+      await tapOrClick(editActive, hasTouch);
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Dùng cho").selectOption("STAFF");
+      await dialog.getByRole("button", { name: "Lưu thay đổi" }).click();
+      await expect(dialog.getByText("tự thành giảng viên")).toBeVisible();
+      await expectNoWcagViolations(page, info);
+      await dialog.getByRole("button", { name: "Hủy" }).click();
+      await expect(dialog.getByLabel("Dùng cho")).toHaveValue("STAFF");
+      await dialog.getByRole("button", { name: "Lưu thay đổi" }).click();
+      await dialog.getByRole("button", { name: "Dùng cho giảng viên" }).click();
+      await expect(dialog.getByText(/Đang có 1 tài khoản sinh viên/)).toBeVisible();
+      const saved = await db.emailDomain.findUniqueOrThrow({ where: { id: active.id } });
+      expect(saved.accountType).toBe("STUDENT");
     } finally {
       await db.$disconnect();
     }

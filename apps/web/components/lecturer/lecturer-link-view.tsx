@@ -68,8 +68,8 @@ export function LecturerLinkView({ state }: { readonly state: LecturerLinkState 
           <p>
             Quản trị viên Đại học Đà Nẵng đang xem yêu cầu gửi lúc{" "}
             {formatVietnamDateTime(state.createdAt)} với email{" "}
-            <strong className="font-semibold break-all">{state.schoolEmail}</strong>. Khi được
-            duyệt, bạn mở lại trang này để vào khu Giảng viên.
+            <strong className="font-semibold break-all">{state.schoolEmail}</strong>. Bạn sẽ nhận
+            thông báo khi có kết quả.
           </p>
         </Notice>
       )}

@@ -50,7 +50,7 @@ export const decideStaffRoleRequestEndpoint = defineEndpoint({
   operationId: "API-207",
   summary: "Duyệt hoặc từ chối yêu cầu cấp vai trò Cán bộ, giảng viên",
   description: [
-    "Duyệt thì đổi `system_role` sang `STAFF` và ghi `audit_logs` trong cùng giao dịch, có hiệu lực ngay với phiên đang mở. Lý do bắt buộc cho cả hai quyết định; người gửi đọc được lý do từ chối (A01, N14, QT12, ADR-57).",
+    "Duyệt thì đổi `system_role` sang `STAFF` và ghi `audit_logs` trong cùng giao dịch, có hiệu lực ngay với phiên đang mở. Lý do bắt buộc cho cả hai quyết định; người gửi nhận thông báo kết quả, kèm lý do khi bị từ chối (A01, N14, QT12, ADR-57).",
     "409 khi yêu cầu đã xử lý, tài khoản đang bị khóa, hoặc người gửi còn đội thi, đề tài NCKH đang mở.",
   ].join("\n\n"),
   tags: ADMIN_TAGS,

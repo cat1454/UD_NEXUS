@@ -1,6 +1,6 @@
 // API-206, API-207 (ADR-57): Quản trị viên duyệt yêu cầu vai trò Cán bộ, giảng viên.
-import { ApiError, pageMeta, toSkipTake } from "@ud-nexus/core";
-import { appendAuditLog, toAuditCorrelationId, type Prisma } from "@ud-nexus/db";
+import { ApiError, buildStaffRoleRequestDecidedEvent, pageMeta, toSkipTake } from "@ud-nexus/core";
+import { appendAuditLog, enqueueEvent, toAuditCorrelationId, type Prisma } from "@ud-nexus/db";
 
 import { assertNoRoleBoundWork, type SystemRoleDeps } from "@/lib/admin/system-roles/handlers";
 import type { ApiHandler } from "@/lib/api/route";
@@ -124,6 +124,16 @@ export function createDecideStaffRoleRequestHandler(
           });
         }
       }
+      // Cùng giao dịch: quyết định được lưu thì người gửi chắc chắn được báo.
+      await enqueueEvent(tx, {
+        ...buildStaffRoleRequestDecidedEvent({
+          userId,
+          requestId: params.requestId,
+          decision: body.decision,
+          reason: body.reason,
+        }),
+        correlationId,
+      });
       return tx.staffRoleRequest.update({
         where: { id: params.requestId },
         data: {

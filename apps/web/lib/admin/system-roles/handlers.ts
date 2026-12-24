@@ -1,7 +1,19 @@
 // API-182 (T-434): cấp và thu hồi vai trò hệ thống. Mọi yêu cầu khác đọc `system_role` từ CSDL ở mỗi
 // lần kiểm phiên nên thay đổi có hiệu lực ngay, không cần thu hồi phiên.
-import { ApiError, pageMeta, toSkipTake, type SystemRole } from "@ud-nexus/core";
-import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import {
+  ApiError,
+  buildStaffRoleRequestDecidedEvent,
+  pageMeta,
+  toSkipTake,
+  type SystemRole,
+} from "@ud-nexus/core";
+import {
+  appendAuditLog,
+  enqueueEvent,
+  toAuditCorrelationId,
+  type Prisma,
+  type PrismaClient,
+} from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireAdminSession } from "@/lib/auth/guard";
@@ -112,10 +124,23 @@ export function createUpdateSystemRoleHandler(
       });
       // Đã cấp quyền trực tiếp thì yêu cầu giảng viên đang chờ coi như được duyệt (ADR-57).
       if (body.systemRole !== "STUDENT") {
-        await tx.staffRoleRequest.updateMany({
+        const approved = await tx.staffRoleRequest.updateManyAndReturn({
           where: { userId: params.userId, status: "PENDING" },
           data: { status: "APPROVED", decidedById: actorId, decidedAt: now },
+          select: { id: true },
         });
+        // Quản trị viên không có khu Giảng viên nên chỉ báo khi được cấp STAFF.
+        for (const { id: requestId } of body.systemRole === "STAFF" ? approved : []) {
+          await enqueueEvent(tx, {
+            ...buildStaffRoleRequestDecidedEvent({
+              userId: params.userId,
+              requestId,
+              decision: "APPROVE",
+              reason: body.reason,
+            }),
+            correlationId,
+          });
+        }
       }
       await appendAuditLog(tx, {
         actorId,

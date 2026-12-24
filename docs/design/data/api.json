@@ -2288,7 +2288,7 @@
       "path": "/api/v1/admin/email-domains",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Body (POST): domain, universityId, accountType (STUDENT|STAFF), provider (GOOGLE|MICROSOFT — đều kích hoạt ở v1.0 cho OIDC/OTP), tenantId (tùy chọn, dự phòng OIDC Microsoft 365 sau v1.0)",
-      "responses": "200 / 201 / 409 DOMAIN_EXISTS"
+      "responses": "200 / 201 / 409 DOMAIN_EXISTS / 409 CONFLICT khi accountType = STAFF mà đang có tài khoản sinh viên xác minh bằng tên miền đó (ADR-57)"
     },
     {
       "id": "API-122",
@@ -2304,7 +2304,7 @@
       "path": "/api/v1/admin/email-domains/{domainId}",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Path: domainId / Body: accountType, provider, tenantId, isActive",
-      "responses": "200 ghi audit_logs"
+      "responses": "200 ghi audit_logs / 409 CONFLICT khi chuyển sang STAFF mà đang có tài khoản sinh viên xác minh bằng tên miền đó (ADR-57)"
     },
     {
       "id": "API-123",
@@ -3550,7 +3550,7 @@
       "path": "/api/v1/admin/staff-role-requests/{requestId}",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Header: X-CSRF-Token / Body: decision (APPROVE|REJECT), reason bắt buộc (1–500 ký tự sau khi trim)",
-      "responses": "200 yêu cầu sau khi xử lý; APPROVE đổi system_role sang STAFF và ghi audit_logs SYSTEM_ROLE_CHANGED trong cùng giao dịch / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã xử lý; tài khoản bị khóa; còn đội thi hoặc đề tài đang mở)"
+      "responses": "200 yêu cầu sau khi xử lý; APPROVE đổi system_role sang STAFF và ghi audit_logs SYSTEM_ROLE_CHANGED trong cùng giao dịch; cả hai quyết định đều báo người gửi, từ chối thì kèm lý do / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã xử lý; tài khoản bị khóa; còn đội thi hoặc đề tài đang mở)"
     },
     {
       "id": "API-208",
