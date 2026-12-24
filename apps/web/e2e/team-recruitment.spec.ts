@@ -89,9 +89,16 @@ test("Trưởng nhóm đăng, sửa và đóng tin tuyển trong Không gian đ�
   await panel.getByRole("combobox", { name: /Mảng đội cần/ }).selectOption("PEOPLE_EXPERIENCE");
   const slots = panel.getByRole("spinbutton", { name: /Số người cần/ });
   await slots.fill("2");
-  // Đưa ô ra khỏi mép thanh điều hướng dưới trước khi axe đo kích thước vùng bấm.
-  await slots.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  // Kéo khung cao bằng cả trang: không cuộn thì thanh trên và thanh dưới không che dở nút nào khi axe
+  // đo kích thước vùng bấm.
+  const viewport = page.viewportSize()!;
+  const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({
+    width: viewport.width,
+    height: Math.max(pageHeight, viewport.height),
+  });
   await expectNoWcagViolations(page, testInfo);
+  await page.setViewportSize(viewport);
   await panel.getByRole("button", { name: "Đăng tin", exact: true }).click();
   await expect(panel.getByText("Đã đăng tin tuyển.")).toBeVisible();
   await expect(panel.getByText("Đang nhận đơn")).toBeVisible();

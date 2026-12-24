@@ -114,7 +114,7 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
   return (
     <div
       ref={root}
-      className="relative"
+      className="relative min-w-0"
       onKeyDown={(event) => {
         if (event.key === "Escape" && open) {
           setOpen(false);
@@ -128,7 +128,7 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className={`flex min-h-touch min-w-touch items-center justify-center gap-2 rounded-full p-1 text-left text-sm font-medium transition-colors duration-(--duration-fast) md:pr-3 ${open || current ? "bg-primary-subtle text-primary ring-1 ring-primary/30" : "bg-surface-sunken hover:bg-primary-subtle"}`}
+        className={`flex min-h-touch max-w-full min-w-touch items-center justify-center gap-2 rounded-full p-1 text-left text-sm font-medium transition-colors duration-(--duration-fast) min-[832px]:pr-3 ${open || current ? "bg-primary-subtle text-primary ring-1 ring-primary/30" : "bg-surface-sunken hover:bg-primary-subtle"}`}
       >
         <span
           aria-hidden="true"
@@ -137,7 +137,8 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
           {displayName ? initials(name) : <SymbolIcon name="profile" size={18} />}
         </span>
         <span className="sr-only">Tài khoản </span>
-        <span className="hidden min-w-0 md:flex md:flex-col">
+        {/* 768–831 px chỉ hiện chữ cái đầu như điện thoại: mục chính đã chiếm hết chỗ của tên. */}
+        <span className="hidden min-w-0 min-[832px]:flex min-[832px]:flex-col">
           <span className="max-w-28 truncate text-sm leading-tight font-semibold text-text lg:max-w-36">
             {name}
           </span>
@@ -145,10 +146,10 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
             {label}
           </span>
         </span>
-        <span className="sr-only md:hidden">
+        <span className="sr-only min-[832px]:hidden">
           {name}, {label}
         </span>
-        <span aria-hidden="true" className="hidden text-xs text-muted md:inline">
+        <span aria-hidden="true" className="hidden text-xs text-muted min-[832px]:inline">
           ▾
         </span>
       </button>

@@ -63,6 +63,7 @@ export function StudentIdentityDialog({
   // --- Trạng thái Cách 1: Email trường + OTP 6 số ---
   const [schoolEmail, setSchoolEmail] = useState("");
   const [otpSentToEmail, setOtpSentToEmail] = useState<string | null>(null);
+  const [otpSentCount, setOtpSentCount] = useState(0);
   const [otpCode, setOtpCode] = useState("");
   const [resendSeconds, setResendSeconds] = useState(0);
   const [sendingOtp, setSendingOtp] = useState(false);
@@ -98,6 +99,12 @@ export function StudentIdentityDialog({
   const selectId = useId();
   const selectErrorId = `${selectId}-error`;
   const consentId = useId();
+  const otpInputId = useId();
+
+  // Gửi xong thì nút Gửi bị khóa để đếm ngược, focus trên nút sẽ rơi ra ngoài hộp thoại.
+  useEffect(() => {
+    if (otpSentCount > 0) document.getElementById(otpInputId)?.focus();
+  }, [otpInputId, otpSentCount]);
 
   // Bộ đếm ngược thời gian gửi lại mã OTP (60 giây hoặc retryAfterSeconds khi 429).
   useEffect(() => {
@@ -188,6 +195,7 @@ export function StudentIdentityDialog({
     try {
       const response = await requestSchoolEmailOtp(trimmedEmail);
       setOtpSentToEmail(trimmedEmail);
+      setOtpSentCount((count) => count + 1);
       setOtpCode("");
       setOtpFieldError(null);
       setResendSeconds(response.resendAfterSeconds);
@@ -486,6 +494,7 @@ export function StudentIdentityDialog({
 
           {otpSentToEmail !== null && (
             <TextField
+              id={otpInputId}
               label="Mã OTP 6 số trong email"
               required
               inputMode="numeric"
