@@ -54,18 +54,12 @@ export function createListJudgeAssignmentsHandler(
       ...(query.roundId === undefined ? {} : { roundId: query.roundId }),
     };
 
+    // Chỉ đọc nên không giữ khóa cuộc thi: khóa đó dành cho thao tác ghi (ADR-35), giữ khi đọc thì mọi
+    // Giám khảo của cuộc thi phải chờ nhau. RepeatableRead cho các truy vấn cùng thấy một thời điểm dữ liệu.
     const data = await prisma.$transaction(
       async (tx) => {
-        const scopes = await tx.judgeAssignment.findMany({
-          where,
-          distinct: ["competitionId"],
-          orderBy: { competitionId: "asc" },
-          select: { competitionId: true },
-        });
-        for (const scope of scopes) await lockJudgingCompetition(tx, scope.competitionId);
-
         const rows = await tx.judgeAssignment.findMany({
-          where: { ...where, competitionId: { in: scopes.map((scope) => scope.competitionId) } },
+          where,
           orderBy: [{ dueAt: "asc" }, { id: "asc" }],
           select: {
             id: true,
@@ -125,7 +119,7 @@ export function createListJudgeAssignmentsHandler(
           eligibleTeamsByCompetition.get(row.competitionId)?.has(row.submission.teamId),
         );
       },
-      { isolationLevel: "ReadCommitted" },
+      { isolationLevel: "RepeatableRead" },
     );
 
     const { skip, take } = toSkipTake(query);
@@ -165,17 +159,11 @@ export function createGetJudgeAssignmentHandler(
     const { principal } = await deps.principal(prisma, request, deps.now());
     assertNotAdmin(principal);
 
+    // Chỉ đọc nên không giữ khóa cuộc thi, như API-110 ở trên.
     const result = await prisma.$transaction(
       async (tx) => {
-        const scope = await tx.judgeAssignment.findUnique({
+        const assignment = await tx.judgeAssignment.findUnique({
           where: { id: params.assignmentId },
-          select: { competitionId: true },
-        });
-        if (scope === null) throw new ApiError("NOT_FOUND");
-        const competition = await lockJudgingCompetition(tx, scope.competitionId);
-        await tx.$queryRaw`SELECT id FROM judge_assignments WHERE id = ${params.assignmentId}::uuid FOR UPDATE`;
-        const assignment = await tx.judgeAssignment.findFirst({
-          where: { id: params.assignmentId, competitionId: competition.id },
           select: {
             id: true,
             competitionId: true,
@@ -226,10 +214,10 @@ export function createGetJudgeAssignmentHandler(
           assignment === null ||
           assignment.judgeId !== principal.userId ||
           assignment.status === "REPLACED" ||
-          assignment.round.competitionId !== competition.id ||
+          assignment.round.competitionId !== assignment.competitionId ||
           assignment.roundId !== assignment.round.id ||
           assignment.submission.roundId !== assignment.roundId ||
-          assignment.submission.team.competitionId !== competition.id ||
+          assignment.submission.team.competitionId !== assignment.competitionId ||
           (assignment.score?.assignmentId !== undefined &&
             assignment.score.assignmentId !== assignment.id) ||
           (assignment.score?.submissionId !== undefined &&
@@ -240,7 +228,7 @@ export function createGetJudgeAssignmentHandler(
 
         assertEligibleJudge(
           await loadJudgeEligibilityForTeam(tx, {
-            competitionId: competition.id,
+            competitionId: assignment.competitionId,
             judgeId: assignment.judgeId,
             teamId: assignment.submission.teamId,
             assignmentStatus: assignment.status,
@@ -311,7 +299,7 @@ export function createGetJudgeAssignmentHandler(
         }
 
         const rubric = await tx.rubricCriterion.findMany({
-          where: { competitionId: competition.id },
+          where: { competitionId: assignment.competitionId },
           orderBy: [{ tieBreakPriority: "asc" }, { id: "asc" }],
           select: { id: true, name: true, description: true, tieBreakPriority: true },
         });
@@ -336,7 +324,7 @@ export function createGetJudgeAssignmentHandler(
         return {
           assignmentId: assignment.id,
           assignmentStatus: assignment.status as "ASSIGNED" | "IN_PROGRESS" | "LOCKED",
-          competitionId: competition.id,
+          competitionId: assignment.competitionId,
           round: {
             roundId: assignment.round.id,
             name: assignment.round.name,
@@ -376,7 +364,7 @@ export function createGetJudgeAssignmentHandler(
             : null,
         };
       },
-      { isolationLevel: "ReadCommitted" },
+      { isolationLevel: "RepeatableRead" },
     );
 
     return Response.json(result, { headers: { "cache-control": "private, no-store" } });

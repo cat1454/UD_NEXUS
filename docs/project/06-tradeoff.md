@@ -275,6 +275,7 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
 - **Lịch sử:** rà soát khoa lưu append-only theo version declaration và snapshot ID membership, để roster đổi hoặc thành viên rời rồi gia nhập làm kết luận cũ mất hiệu lực. Bảng mentor tối thiểu được thêm để đọc lịch sử `BOOKED`/`DONE` theo đội; writer đặt lịch API-43/API-94 vẫn thuộc task cố vấn và phải dùng cùng khóa competition trước khi tạo/đổi booking.
 - **Mở khóa điểm:** API-100 chỉ nhận score và assignment đang `LOCKED`, chuyển score sang `UNLOCKED` và assignment về `IN_PROGRESS`; giữ nội dung điểm, ghi actor/lý do/audit và Outbox cho Giám khảo. Kết quả `STAGED` cho phép mở lại; `PUBLISHED` tại đúng vòng chặn thao tác. Mốc quá hạn thay người là `dueAt < server now`.
 - **Hệ quả:** khóa competition tuần tự hóa các writer judging/COI cùng cuộc thi, giảm throughput ghi nhưng tránh thứ tự khóa ngược giữa bài/đội/mentor. T-060/API-87 dùng helper minimum chung; T-063 phải dùng cùng khóa khi chấm/khóa điểm/công bố. Cần chạy test race/rollback trên PostgreSQL trước khi coi DoD hoàn tất.
+- **Cập nhật 24/12/2026:** API-110 và API-111 chỉ đọc nên không giữ khóa competition nữa, mà đọc trong một transaction `REPEATABLE READ`. Trước đó mỗi lượt xem đều khóa cả cuộc thi, nên các Giám khảo phải chờ nhau. Writer giữ nguyên thứ tự khóa ở trên. Khai báo COI có hiệu lực với mọi lượt xem bắt đầu sau khi khai báo được lưu.
 
 ### ADR-36 · Kết quả kiểm tra URL chính thức theo phiên bản (T-088)
 
