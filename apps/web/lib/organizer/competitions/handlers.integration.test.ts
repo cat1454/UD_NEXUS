@@ -194,6 +194,13 @@ async function fixture(status = "APPROVED", role = "LEAD", slug = baseBody.slug)
   return { factories, user, unit, headers, body: { ...baseBody, slug, unitId: unit.id } };
 }
 
+async function addRulesFile(competitionId: string) {
+  await db.prisma.competition.update({
+    where: { id: competitionId },
+    data: { rulesFileKey: `competitions/${competitionId}/rules.pdf` },
+  });
+}
+
 describe("API-83 POST /api/v1/organizer/competitions on PostgreSQL", () => {
   it("forbids a COLLABORATOR from creating a competition", async () => {
     const f = await fixture("APPROVED", "COLLABORATOR");
@@ -474,6 +481,7 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
 
   it("API-85 publishes only a valid DRAFT and keeps scheduled sessions for the Worker", async () => {
     const f = await createdCompetition();
+    await addRulesFile(f.competitionId);
     const response = await routes().publish(
       competitionRequest("POST", f.competitionId, f.headers),
       competitionContext(f.competitionId),
@@ -495,9 +503,68 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     expect(retry.status).toBe(409);
   });
 
+  it("API-84 từ chối phiên ghép đội từ hạn nộp bài vòng 1 trở đi", async () => {
+    const late = [{ startsAt: "2027-01-03T13:00:00.000Z" }];
+    const f = await createdCompetition();
+    const patched = await routes().patch(
+      patchRequest(f.competitionId, f.headers, { dropSchedule: late }),
+      competitionContext(f.competitionId),
+    );
+    expect(patched.status).toBe(400);
+    expect(await patched.json()).toMatchObject({
+      message: "Phiên ghép đội phải diễn ra trước hạn nộp bài của vòng 1.",
+    });
+    const created = await routes().post(
+      request("POST", f.headers, { ...f.body, slug: "phien-muon", dropSchedule: late }),
+    );
+    expect(created.status).toBe(400);
+  });
+
+  it("API-84 sau phát hành chỉ dời được phiên chưa ai đăng ký, kèm lý do", async () => {
+    const f = await createdCompetition();
+    await addRulesFile(f.competitionId);
+    const context = competitionContext(f.competitionId);
+    const publish = competitionRequest("POST", f.competitionId, f.headers);
+    expect((await routes().publish(publish, context)).status).toBe(200);
+    const patch = async (body: unknown) =>
+      (await routes().patch(patchRequest(f.competitionId, f.headers, body), context)).status;
+    const moved = [{ startsAt: "2027-01-01T13:00:00.000Z" }];
+
+    expect(await patch({ title: "Tên khác", reason: "Đổi tên" })).toBe(409);
+    expect(await patch({ dropSchedule: moved })).toBe(400);
+    expect(await patch({ dropSchedule: [], reason: "Bỏ phiên" })).toBe(409);
+    expect(await patch({ dropSchedule: moved, reason: "Trùng lịch thi" })).toBe(200);
+    const sessions = await db.prisma.dropSession.findMany({
+      where: { competitionId: f.competitionId },
+      orderBy: { batch: "asc" },
+    });
+    expect(sessions.map(({ startsAt }) => startsAt.toISOString())).toEqual([
+      "2027-01-01T13:00:00.000Z",
+      "2027-01-01T13:05:00.000Z",
+    ]);
+    expect(
+      await db.prisma.auditLog.count({
+        where: { targetId: f.competitionId, reason: "Trùng lịch thi" },
+      }),
+    ).toBe(1);
+
+    await db.prisma.dropRegistration.create({
+      data: {
+        sessionId: sessions[0]!.id,
+        userId: f.user.id,
+        kind: "INDIVIDUAL",
+        universityId: f.unit.universityId!,
+        statement: "Ý tưởng",
+        primaryAxis: "TECH_DATA",
+      },
+    });
+    expect(await patch({ dropSchedule: f.body.dropSchedule, reason: "Dời lại" })).toBe(409);
+  });
+
   it("API-85 nêu rõ mục còn thiếu khi bản nháp chưa đủ điều kiện phát hành", async () => {
     const f = await createdCompetition();
     await db.prisma.dropSession.deleteMany({ where: { competitionId: f.competitionId } });
+    // Chưa tải thể lệ và không còn phiên nào: cả hai mục phải được nêu.
     const response = await routes().publish(
       competitionRequest("POST", f.competitionId, f.headers),
       competitionContext(f.competitionId),
@@ -506,8 +573,10 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     expect(await response.json()).toMatchObject({
       errorCode: "CONFLICT",
       message: "Cuộc thi chưa đủ điều kiện phát hành.",
-      hint: "Còn thiếu: ít nhất một Phiên ghép đội chính chưa diễn ra.",
-      details: { missing: ["ít nhất một Phiên ghép đội chính chưa diễn ra"] },
+      hint: "Còn thiếu: ít nhất một Phiên ghép đội chính trước hạn nộp bài vòng 1; tệp PDF thể lệ.",
+      details: {
+        missing: ["ít nhất một Phiên ghép đội chính trước hạn nộp bài vòng 1", "tệp PDF thể lệ"],
+      },
     });
     const kept = await db.prisma.competition.findUniqueOrThrow({ where: { id: f.competitionId } });
     expect(kept.status).toBe("DRAFT");
@@ -539,6 +608,7 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
       data: { parentId: parent.id },
     });
 
+    await addRulesFile(f.competitionId);
     const response = await routes().publish(
       competitionRequest("POST", f.competitionId, f.headers),
       competitionContext(f.competitionId),
@@ -1091,6 +1161,7 @@ describe("API-87 PATCH round status on PostgreSQL", () => {
     const created = await routes().post(request("POST", f.headers, f.body));
     expect(created.status).toBe(201);
     const { id: competitionId } = z.object({ id: z.uuid() }).parse(await created.json());
+    await addRulesFile(competitionId);
     const published = await routes().publish(
       competitionRequest("POST", competitionId, f.headers),
       competitionContext(competitionId),
@@ -1109,14 +1180,20 @@ describe("API-87 PATCH round status on PostgreSQL", () => {
         { params: Promise.resolve({ roundId: round.id }) },
       );
 
-    expect((await updateStatus("OPEN")).status).toBe(409);
+    const tooEarly = await updateStatus("OPEN");
+    expect(tooEarly.status).toBe(409);
+    expect(await tooEarly.json()).toMatchObject({ details: { reason: "ROUND_NOT_STARTED" } });
     await db.prisma.round.update({
       where: { id: round.id },
       data: { opensAt: new Date(now.getTime() - 60_000) },
     });
     expect((await updateStatus("JUDGING")).status).toBe(409);
     expect((await updateStatus("OPEN")).status).toBe(200);
-    expect((await updateStatus("CLOSED")).status).toBe(409);
+    const beforeDeadline = await updateStatus("CLOSED");
+    expect(beforeDeadline.status).toBe(409);
+    expect(await beforeDeadline.json()).toMatchObject({
+      details: { reason: "DEADLINE_NOT_REACHED" },
+    });
     await db.prisma.round.update({
       where: { id: round.id },
       data: { submissionDeadline: now },

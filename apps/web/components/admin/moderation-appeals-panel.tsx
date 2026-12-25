@@ -28,6 +28,7 @@ import {
   APPEAL_DECISION_OPTIONS,
   APPEAL_STATUS_FILTERS,
   appealDoneText,
+  buildAppealBody,
   appealStatusBadge,
   appealsEmptyCopy,
   buildAppealsUrl,
@@ -221,11 +222,11 @@ export function ModerationAppealsPanel({ pendingCount, onChanged }: ModerationAp
           legend="Quyết định"
           options={APPEAL_DECISION_OPTIONS}
           noteLabel="Lý do quyết định"
-          notePlaceholder="Nêu rõ căn cứ chấp nhận hoặc từ chối."
-          submit={(decision, note) =>
+          notePlaceholder="Nêu rõ căn cứ. Chỉ Quản trị viên đọc được."
+          submit={(choice, note) =>
             requestPortalJson<AppealDecisionResult>(
               `/api/v1/moderation/appeals/${opened.appealId}`,
-              { method: "PATCH", body: { decision, note: note.trim() } },
+              { method: "PATCH", body: buildAppealBody(choice, note) },
             )
           }
           onDone={(result) => refresh(appealDoneText(result))}

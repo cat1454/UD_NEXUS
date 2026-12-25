@@ -524,13 +524,24 @@ it("API-98 rejects a submission whose team belongs to a different competition", 
   ).toBe(0);
 });
 
-it("API-99 replaces only overdue active work and retains the old assignment row", async () => {
+it("API-99 không thay giám khảo đã khóa điểm", async () => {
+  const f = await fixture();
+  await f.put([]);
+  const old = await f.assignment();
+  await prisma.judgeAssignment.update({ where: { id: old.id }, data: { status: "LOCKED" } });
+  const third = await acceptedJudge(f.competition.id, f.actor.id);
+  const response = await f.replace(old.id, third.judge.id);
+  expect(response.status).toBe(409);
+  expect(await prisma.judgeAssignment.count({ where: { submissionId: f.submission.id } })).toBe(1);
+});
+
+it("API-99 thay được giám khảo báo bận trước hạn và giữ dòng phân công cũ", async () => {
   const f = await fixture();
   await f.put([]);
   const old = await f.assignment();
   await prisma.judgeAssignment.update({
     where: { id: old.id },
-    data: { dueAt: new Date(NOW.getTime() - 1) },
+    data: { dueAt: new Date(NOW.getTime() + 60_000) },
   });
   const other = await acceptedJudge(f.competition.id, f.actor.id);
   const third = await acceptedJudge(f.competition.id, f.actor.id);

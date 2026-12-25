@@ -17,6 +17,7 @@ import { lockTeamForUpdate } from "@/lib/locks/team";
 import { enqueueSubmissionLinkRecheck } from "@/lib/submissions/link-recheck";
 import { lockSubmissionForUpdate } from "@/lib/locks/submission";
 import type { deleteOrganizerRoundEndpoint, updateOrganizerRoundStatusEndpoint } from "./endpoints";
+import { roundBlockedError } from "./transition-errors";
 
 export interface OrganizerRoundsDeps {
   readonly prisma: () => PrismaClient;
@@ -165,9 +166,10 @@ export function createUpdateOrganizerRoundStatusHandler(
         const now = deps.now();
 
         if (body.status === "OPEN") {
-          if (currentCompetition.status !== "PUBLISHED" || round.opensAt > now) {
-            throw new ApiError("CONFLICT");
+          if (currentCompetition.status !== "PUBLISHED") {
+            throw roundBlockedError("COMPETITION_NOT_PUBLISHED");
           }
+          if (round.opensAt > now) throw roundBlockedError("ROUND_NOT_STARTED");
           if (round.seq > 1) {
             const previousRound = await tx.round.findUnique({
               where: { competitionId_seq: { competitionId: competition.id, seq: round.seq - 1 } },
@@ -186,22 +188,24 @@ export function createUpdateOrganizerRoundStatusHandler(
             if (
               !previousRound ||
               previousRound.status !== "DONE" ||
-              previousRound.resultsPublishedAt === null ||
-              advancedResults === 0
+              previousRound.resultsPublishedAt === null
             ) {
-              throw new ApiError("CONFLICT");
+              throw roundBlockedError("PREVIOUS_ROUND_NOT_DONE");
             }
+            if (advancedResults === 0) throw roundBlockedError("NO_ADVANCED_TEAM");
           }
         } else if (body.status === "CLOSED") {
           // The owner confirmed that manual early close is not allowed.
-          if (now < round.submissionDeadline) throw new ApiError("CONFLICT");
+          if (now < round.submissionDeadline) throw roundBlockedError("DEADLINE_NOT_REACHED");
           const submissions = await tx.submission.findMany({
             where: { roundId: round.id, status: "SUBMITTED" },
             orderBy: [{ id: "asc" }],
             select: { id: true, submittedVersionNo: true },
           });
           for (const submission of submissions) {
-            if (submission.submittedVersionNo === null) throw new ApiError("CONFLICT");
+            if (submission.submittedVersionNo === null) {
+              throw roundBlockedError("SUBMISSION_INCOMPLETE");
+            }
             await enqueueSubmissionLinkRecheck(
               tx,
               submission.id,
@@ -213,7 +217,7 @@ export function createUpdateOrganizerRoundStatusHandler(
           if (!(
             currentCompetition.status === "PUBLISHED" || currentCompetition.status === "JUDGING"
           )) {
-            throw new ApiError("CONFLICT");
+            throw roundBlockedError("COMPETITION_NOT_JUDGEABLE");
           }
           const submissions = await tx.submission.findMany({
             where: {
@@ -243,7 +247,7 @@ export function createUpdateOrganizerRoundStatusHandler(
               },
             });
             const versionNo = submission.submittedVersionNo;
-            if (versionNo === null) throw new ApiError("CONFLICT");
+            if (versionNo === null) throw roundBlockedError("SUBMISSION_INCOMPLETE");
             const check = officialLinkCheckSchema.safeParse(submission.officialLinkCheck);
             const version = await tx.submissionVersion.findUnique({
               where: { submissionId_versionNo: { submissionId: submission.id, versionNo } },
@@ -256,7 +260,7 @@ export function createUpdateOrganizerRoundStatusHandler(
               check.data.version !== versionNo ||
               !(version?.source === "OFFICIAL" || version?.source === "LINK_FIX")
             ) {
-              throw new ApiError("CONFLICT");
+              throw roundBlockedError("LINKS_NOT_READY");
             }
             const manifestLinks = manifest.data.linksSnapshot;
             if (
@@ -271,7 +275,7 @@ export function createUpdateOrganizerRoundStatusHandler(
                   ),
               )
             ) {
-              throw new ApiError("CONFLICT");
+              throw roundBlockedError("LINKS_NOT_READY");
             }
             const everyLinkPublic = check.data.links.every(
               ({ checkStatus }) => checkStatus === "PUBLIC_OK",
@@ -281,7 +285,7 @@ export function createUpdateOrganizerRoundStatusHandler(
               submission.linkFixDeadline !== null &&
               now > submission.linkFixDeadline &&
               check.data.expiredAt !== undefined;
-            if (!everyLinkPublic && !expiredFix) throw new ApiError("CONFLICT");
+            if (!everyLinkPublic && !expiredFix) throw roundBlockedError("LINKS_NOT_READY");
 
             const fileIds = manifest.data.filesSnapshot.map(({ fileId }) => fileId);
             const files = await tx.submissionFile.findMany({
@@ -292,7 +296,7 @@ export function createUpdateOrganizerRoundStatusHandler(
               files.length !== fileIds.length ||
               files.some(({ scanStatus }) => scanStatus !== "CLEAN")
             ) {
-              throw new ApiError("CONFLICT");
+              throw roundBlockedError("FILES_NOT_READY");
             }
 
             const assignments = await tx.judgeAssignment.findMany({
@@ -320,16 +324,21 @@ export function createUpdateOrganizerRoundStatusHandler(
               });
             }
             if (!hasMinimumEligibleJudges(eligibilityRows)) {
-              throw new ApiError("MIN_JUDGES_REQUIRED");
+              throw new ApiError("MIN_JUDGES_REQUIRED", {
+                message: "Còn bài chưa đủ 2 giám khảo hợp lệ.",
+                hint: "Mở mục Giám khảo, phân công đủ cho mọi bài của vòng rồi bắt đầu chấm.",
+              });
             }
           }
         } else {
-          if (round.resultsPublishedAt === null) throw new ApiError("CONFLICT");
+          if (round.resultsPublishedAt === null) throw roundBlockedError("RESULTS_NOT_PUBLISHED");
           const [resultCount, publishedCount] = await Promise.all([
             tx.competitionResult.count({ where: { roundId: round.id } }),
             tx.competitionResult.count({ where: { roundId: round.id, status: "PUBLISHED" } }),
           ]);
-          if (resultCount === 0 || resultCount !== publishedCount) throw new ApiError("CONFLICT");
+          if (resultCount === 0 || resultCount !== publishedCount) {
+            throw roundBlockedError("RESULTS_NOT_PUBLISHED");
+          }
         }
 
         const status = transitionRound({
@@ -367,7 +376,7 @@ export function createUpdateOrganizerRoundStatusHandler(
                   previousStatus !== "DONE" || resultsPublishedAt === null,
               )
             ) {
-              throw new ApiError("CONFLICT");
+              throw roundBlockedError("PREVIOUS_ROUNDS_UNPUBLISHED");
             }
             const competitionStatus = transitionCompetition({
               currentStatus: currentCompetition.status,

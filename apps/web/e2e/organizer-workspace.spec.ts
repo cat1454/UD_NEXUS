@@ -10,6 +10,8 @@ import { expectNoWcagViolations } from "./axe";
 
 test.skip(process.env.E2E_TEST_DB !== "1", "Cần E2E_TEST_DB=1 và CSDL PostgreSQL thử nghiệm riêng");
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 async function expectNoHorizontalOverflow(page: Page) {
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
@@ -215,6 +217,7 @@ test("SC-24/25 quản trị và giám sát đội, không lộ bản nháp cho s
       slug: `organizer-workspace-${randomUUID()}`,
       title: "Cuộc thi bản nháp T-076",
       status: "DRAFT",
+      dropPrompt: "Tìm đồng đội cho ý tưởng của bạn.",
     });
     const round = await db.round.create({
       data: {
@@ -223,7 +226,7 @@ test("SC-24/25 quản trị và giám sát đội, không lộ bản nháp cho s
         name: "Vòng hồ sơ",
         status: "UPCOMING",
         opensAt: new Date(Date.now() + 60 * 60 * 1000),
-        submissionDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        submissionDeadline: new Date(Date.now() + 10 * DAY_MS),
       },
     });
 
@@ -258,6 +261,45 @@ test("SC-24/25 quản trị và giám sát đội, không lộ bản nháp cho s
       await expect(page.getByText("Đã lưu thông tin cuộc thi.")).toBeVisible();
       await page.reload();
       await expect(email).toHaveValue("btc@udn.vn");
+    });
+
+    await test.step("Nút chuyển vòng nêu lý do; dời lịch phiên sau phát hành cần lý do", async () => {
+      await expect(page.getByText("Cuộc thi chưa phát hành.")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Mở nhận bài" })).toBeDisabled();
+      const dateInDays = (days: number) =>
+        new Date(Date.now() + days * DAY_MS).toLocaleDateString("en-CA", {
+          timeZone: "Asia/Ho_Chi_Minh",
+        });
+      const saved = page.getByText("Đã lưu lịch Phiên ghép đội.");
+      await page.getByRole("button", { name: "Đổi lịch" }).click();
+      await page.getByLabel("Ngày phiên 1").fill(dateInDays(20));
+      await page.getByRole("button", { name: "Lưu lịch" }).click();
+      await expect(
+        page.getByText("Phiên ghép đội phải diễn ra trước hạn nộp bài của vòng 1."),
+      ).toBeVisible();
+      await page.getByLabel("Ngày phiên 1").fill(dateInDays(3));
+      await page.getByRole("button", { name: "Lưu lịch" }).click();
+      await expect(saved).toBeVisible();
+
+      await db.competition.update({
+        where: { id: competition.id },
+        data: { status: "PUBLISHED" },
+      });
+      await page.reload();
+      await expect(page.getByText(/Mở được từ/)).toBeVisible();
+      await page.getByRole("button", { name: "Đổi lịch" }).click();
+      await page.getByLabel("Ngày phiên 1").fill(dateInDays(4));
+      await page.getByLabel("Lý do đổi lịch").fill("Trùng lịch thi học kỳ");
+      await expectNoWcagViolations(page, info);
+      await expectNoHorizontalOverflow(page);
+      await page.screenshot({ path: info.outputPath("drop-schedule-1280.png"), fullPage: true });
+      await page.getByRole("button", { name: "Lưu lịch" }).click();
+      await expect(saved).toBeVisible();
+      expect(
+        await db.dropSession.count({ where: { competitionId: competition.id, isTrial: false } }),
+      ).toBe(2);
+      await db.competition.update({ where: { id: competition.id }, data: { status: "DRAFT" } });
+      await page.reload();
     });
 
     await test.step("Tải và xóa ảnh bìa không ghi đè thông tin BTC đang soạn", async () => {

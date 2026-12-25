@@ -14,6 +14,7 @@ import {
   UnsavedChangesGuard,
 } from "@/components/ui";
 import { SubmissionFileList } from "@/components/submissions/submission-file-list";
+import { submissionFieldEntries, submissionFieldLabel } from "@/lib/submissions/workspace-model";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   fetchJudgeAssignment,
@@ -238,9 +239,9 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
           <h2 id="submission-heading" className="text-xl font-semibold">
             Bài dự thi
           </h2>
-          {Object.entries(assignment.submission.fields).map(([key, value]) => (
+          {submissionFieldEntries(assignment.submission.fields).map(([key, value]) => (
             <article key={key} className="min-w-0 rounded-lg border border-border bg-surface p-4">
-              <h3 className="font-medium">{key.replaceAll("_", " ")}</h3>
+              <h3 className="font-medium">{submissionFieldLabel(key)}</h3>
               <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
                 {value}
               </p>
@@ -256,7 +257,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
               >
                 <div className="flex flex-wrap items-center justify-between gap-3 p-4">
                   <div className="min-w-0">
-                    <h3 className="font-medium">{link.fieldKey.replaceAll("_", " ")}</h3>
+                    <h3 className="font-medium">{submissionFieldLabel(link.fieldKey)}</h3>
                     <p className="mt-1 break-all text-sm text-muted">{link.url}</p>
                     <p className="mt-1 text-sm text-muted">{linkStatusLabel(link.checkStatus)}</p>
                     {link.failureReason && (
@@ -278,7 +279,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
                   <iframe
                     className="h-[min(70vh,720px)] w-full border-t border-border bg-surface-sunken"
                     src={link.url}
-                    title={`Tài liệu PDF: ${link.fieldKey}`}
+                    title={`Tài liệu PDF: ${submissionFieldLabel(link.fieldKey)}`}
                     sandbox="allow-scripts allow-same-origin"
                     referrerPolicy="no-referrer"
                   />

@@ -99,6 +99,23 @@ export const SUBMISSION_TEXT_FIELDS: readonly EditorFieldDefinition[] = [
   },
 ];
 
+/** Tên trường cho người đọc bài; bài cũ có trường lạ thì hiện khóa đã bỏ gạch dưới. */
+export function submissionFieldLabel(key: string): string {
+  return (
+    [...SUBMISSION_TEXT_FIELDS, ...SUBMISSION_LINK_FIELDS].find((field) => field.key === key)
+      ?.label ?? key.replaceAll("_", " ")
+  );
+}
+
+/** Xếp nội dung bài theo thứ tự của biểu mẫu nộp, trường lạ đứng cuối. */
+export function submissionFieldEntries(
+  fields: Readonly<Record<string, string>>,
+): readonly (readonly [string, string])[] {
+  const order = SUBMISSION_TEXT_FIELDS.map((field) => field.key);
+  const rank = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
+  return Object.entries(fields).toSorted(([a], [b]) => rank(a) - rank(b));
+}
+
 export const SUBMISSION_LINK_FIELDS: readonly EditorLinkDefinition[] = [
   {
     key: "slideUrl",

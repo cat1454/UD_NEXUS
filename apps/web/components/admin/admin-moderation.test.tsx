@@ -10,6 +10,7 @@ import {
 import {
   APPEAL_DECISION_OPTIONS,
   appealDoneText,
+  buildAppealBody,
   appealsEmptyCopy,
   buildAppealsUrl,
   buildReportsUrl,
@@ -123,9 +124,21 @@ describe("chế tài theo QT11", () => {
     expect(decisionBlocker(dismiss, "")).toBeUndefined();
     for (const option of APPEAL_DECISION_OPTIONS) {
       expect(decisionBlocker(option, "")).toBe("Nhập lý do để gửi");
-      const body = { decision: option.value, note: "Có căn cứ" };
+      const body = buildAppealBody(option.value, " Có căn cứ ");
       expect(decideModerationAppealEndpoint.body?.safeParse(body).success).toBe(true);
     }
+  });
+});
+
+describe("lựa chọn khi xử lý khiếu nại", () => {
+  it("chấp nhận thì nói rõ nội dung có hiện lại không; từ chối thì không gửi mục này", () => {
+    expect(buildAppealBody("ACCEPT_RESTORE", "x")).toMatchObject({ restoreContent: true });
+    expect(buildAppealBody("ACCEPT_KEEP_REMOVED", "x")).toMatchObject({ restoreContent: false });
+    expect(buildAppealBody("REJECT", " x ")).toEqual({ decision: "REJECT", note: "x" });
+  });
+
+  it("báo trước người vi phạm sẽ đọc lý do kết luận", () => {
+    expect(verdictOptions("WARNING")[0]?.noteHint).toContain("Người vi phạm sẽ đọc được");
   });
 });
 
@@ -165,8 +178,11 @@ describe("nhãn hiển thị", () => {
         appealId: REPORT.reportId,
         status: "ACCEPTED",
         accountStatus: "SUSPENDED",
+        contentRestored: true,
       }),
-    ).toContain("Tài khoản đang bị khóa.");
+    ).toBe(
+      "Đã chấp nhận khiếu nại và thu hồi quyết định xử lý. Nội dung đã hiện lại. Tài khoản đang bị khóa.",
+    );
   });
 });
 

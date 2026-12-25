@@ -46,6 +46,10 @@ const detail = z.object({
   myRoles: z.array(z.enum(RESEARCH_VIEWER_ROLES)),
   lead: student,
   advisor: person.nullable(),
+  advisorCapacity: z.enum(["FULL", "CROWDED"]).nullable().meta({
+    description:
+      "Chỉ có với chủ nhiệm khi đề tài ở DRAFT. FULL: GVHD đã đủ số đề tài. CROWDED: GVHD đã nhận nhiều sinh viên hơn số suất còn lại.",
+  }),
   unit: unit.nullable(),
   members: z
     .array(

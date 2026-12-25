@@ -33,6 +33,44 @@ export function nextRoundStatus(status: string) {
   return NEXT_ROUND_STATUS[status];
 }
 
+type RoundGate = Pick<
+  OrganizerCompetitionDetail["rounds"][number],
+  "seq" | "status" | "opensAt" | "deadlineAt" | "resultsPublishedAt"
+>;
+
+/**
+ * Lý do máy chủ chắc chắn từ chối bước kế tiếp của vòng (API-87), để khóa nút trước khi bấm. Điều kiện
+ * chỉ máy chủ biết (liên kết, tệp, giám khảo) vẫn báo sau khi bấm.
+ */
+export function roundActionBlockedReason(
+  competition: { readonly status: string; readonly rounds: readonly RoundGate[] },
+  round: RoundGate,
+  nowMs: number,
+): string | undefined {
+  switch (nextRoundStatus(round.status)) {
+    case "OPEN": {
+      if (competition.status !== "PUBLISHED") return "Cuộc thi chưa phát hành.";
+      const previous = competition.rounds.find((item) => item.seq === round.seq - 1);
+      if (previous && (previous.status !== "DONE" || previous.resultsPublishedAt === null)) {
+        return `Vòng ${previous.seq} chưa kết thúc.`;
+      }
+      return nowMs < Date.parse(round.opensAt)
+        ? `Mở được từ ${formatOrganizerDate(round.opensAt)}.`
+        : undefined;
+    }
+    case "CLOSED":
+      return nowMs < Date.parse(round.deadlineAt)
+        ? `Đóng được sau hạn nộp ${formatOrganizerDate(round.deadlineAt)}.`
+        : undefined;
+    case "DONE":
+      return round.resultsPublishedAt === null
+        ? "Công bố kết quả ở mục Kết quả vòng trước."
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
 export function extensionCountsByRound(state: PublicCompetitionExtensionState) {
   return new Map(state.rounds.map((round) => [round.id, round.extensionCount]));
 }
@@ -70,4 +108,37 @@ export function organizerDateTimeLocal(value: string) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "";
   return new Date(date.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16);
+}
+
+/** Ngày (giờ Việt Nam) của các phiên chính sắp tới, dùng cho ô chọn ngày. */
+export function upcomingDropDates(
+  schedule: OrganizerCompetitionDetail["dropSchedule"],
+  nowMs: number,
+): readonly string[] {
+  return schedule
+    .filter(({ batch, startsAt }) => batch === 0 && Date.parse(startsAt) > nowMs)
+    .map(({ startsAt }) => organizerDateTimeLocal(startsAt).slice(0, 10));
+}
+
+/** Đổi các ngày đã chọn thành lịch gửi API-84: 20:00 giờ Việt Nam, xếp tăng dần, bỏ ngày trùng. */
+export function dropScheduleBody(dates: readonly string[]) {
+  return {
+    dropSchedule: [...new Set(dates)]
+      .toSorted()
+      .map((date) => ({ startsAt: new Date(`${date}T20:00:00+07:00`).toISOString() })),
+  };
+}
+
+/** Mô tả thẻ thể lệ theo trạng thái cuộc thi; API-85 không cho phát hành khi thiếu thể lệ. */
+export function rulesFileText(
+  competition: Pick<OrganizerCompetitionDetail, "status" | "rulesFileUploaded">,
+): string {
+  if (competition.status !== "DRAFT") {
+    return competition.rulesFileUploaded
+      ? "Đã có tệp thể lệ."
+      : "Cuộc thi này đã phát hành khi chưa có thể lệ.";
+  }
+  return competition.rulesFileUploaded
+    ? "Đã có tệp thể lệ. Bạn thay được tệp khác cho tới khi phát hành."
+    : "Bắt buộc có trước khi phát hành. Tệp PDF, tối đa 20 MB.";
 }

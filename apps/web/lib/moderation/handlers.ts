@@ -1,5 +1,6 @@
 import {
   ApiError,
+  buildModerationAppealDecidedEvent,
   buildNotifyEvent,
   nextModerationSanctionLevel,
   pageMeta,
@@ -206,6 +207,11 @@ export function createResolveModerationReportHandler(
         selected.targetId,
       );
       if (!targetExists) throw new ApiError("NOT_FOUND");
+      const removedByAuthor = await isPostRemoved(
+        tx,
+        selected.targetType as TargetType,
+        selected.targetId,
+      );
       await lockUserIdentityForUpdate(tx, selected.targetUserId);
       const activeReports = await tx.moderationReport.findMany({
         where: {
@@ -323,6 +329,7 @@ export function createResolveModerationReportHandler(
           status: nextReportStatus,
           resolvedReportCount: activeReports.length,
           sanctionLevel,
+          removedByAuthor,
         },
         createdAt: now,
       });
@@ -405,11 +412,24 @@ export function createDecideModerationAppealHandler(
           id: true,
           userId: true,
           status: true,
-          sanction: { select: { id: true, level: true, revokedAt: true } },
+          sanction: {
+            select: {
+              id: true,
+              level: true,
+              revokedAt: true,
+              report: { select: { id: true, targetType: true, targetId: true } },
+            },
+          },
         },
       });
       if (appeal === null) throw new ApiError("NOT_FOUND");
       if (appeal.status !== "PENDING") throw new ApiError("CONFLICT");
+      // Khóa nội dung trước danh tính, cùng thứ tự với API-125.
+      const { report } = appeal.sanction;
+      const restorable =
+        body.decision === "ACCEPT" && body.restoreContent === true && report !== null
+          ? await lockRemovedContent(tx, report)
+          : false;
       await lockUserIdentityForUpdate(tx, appeal.userId);
       const changed = await tx.appeal.updateMany({
         where: { id: appeal.id, status: "PENDING" },
@@ -438,6 +458,20 @@ export function createDecideModerationAppealHandler(
         if (user === null) throw new ApiError("NOT_FOUND");
         accountStatus = user.accountStatus as typeof accountStatus;
       }
+      const contentRestored =
+        restorable && report !== null
+          ? await restoreContent(tx, report.targetType as TargetType, report.targetId)
+          : false;
+      await enqueueEvent(tx, {
+        ...buildModerationAppealDecidedEvent({
+          appealId: appeal.id,
+          userId: appeal.userId,
+          decision: body.decision,
+          contentRestored,
+        }),
+        correlationId: toAuditCorrelationId(correlationId),
+        availableAt: now,
+      });
       await appendAuditLog(tx, {
         actorId: admin.user.id,
         actorRole: "ADMIN",
@@ -448,12 +482,17 @@ export function createDecideModerationAppealHandler(
         reason: body.note,
         correlationId: toAuditCorrelationId(correlationId),
         beforeData: { status: "PENDING", sanctionLevel: appeal.sanction.level },
-        afterData: { status: body.decision === "ACCEPT" ? "ACCEPTED" : "REJECTED", accountStatus },
+        afterData: {
+          status: body.decision === "ACCEPT" ? "ACCEPTED" : "REJECTED",
+          accountStatus,
+          contentRestored,
+        },
         createdAt: now,
       });
       return {
         status: body.decision === "ACCEPT" ? ("ACCEPTED" as const) : ("REJECTED" as const),
         accountStatus,
+        contentRestored,
       };
     });
     return Response.json({ appealId: params.appealId, ...result });
@@ -541,4 +580,54 @@ async function applyContentDecision(
       data: { isHidden: verdict === "VIOLATION" },
     });
   }
+}
+
+/** Chỉ bài đăng cho tác giả tự xóa; khi đó trạng thái đã là REMOVED trước khi có kết luận vi phạm. */
+async function isPostRemoved(
+  tx: Prisma.TransactionClient,
+  targetType: TargetType,
+  targetId: string,
+): Promise<boolean> {
+  if (targetType !== "FEED_POST") return false;
+  const post = await tx.feedPost.findUnique({ where: { id: targetId }, select: { status: true } });
+  return post?.status === "REMOVED";
+}
+
+/** Khóa nội dung bị gỡ; trả false khi nội dung không còn hoặc do chính tác giả xóa. */
+async function lockRemovedContent(
+  tx: Prisma.TransactionClient,
+  report: { readonly id: string; readonly targetType: string; readonly targetId: string },
+): Promise<boolean> {
+  if (!(await lockReportedTarget(tx, report.targetType as TargetType, report.targetId))) {
+    return false;
+  }
+  const resolved = await tx.auditLog.findFirst({
+    where: {
+      action: "MODERATION_REPORT_RESOLVED",
+      targetType: "MODERATION_REPORT",
+      targetId: report.id,
+    },
+    select: { afterData: true },
+  });
+  return asJsonRecord(resolved?.afterData ?? null).removedByAuthor !== true;
+}
+
+async function restoreContent(
+  tx: Prisma.TransactionClient,
+  targetType: TargetType,
+  targetId: string,
+): Promise<boolean> {
+  const removed = { where: { id: targetId, status: "REMOVED" }, data: { status: "VISIBLE" } };
+  const hidden = { where: { id: targetId, isHidden: true }, data: { isHidden: false } };
+  const { count } =
+    targetType === "FEED_POST"
+      ? await tx.feedPost.updateMany(removed)
+      : targetType === "FEED_COMMENT"
+        ? await tx.feedComment.updateMany(removed)
+        : targetType === "DROP_MESSAGE"
+          ? await tx.dropMessage.updateMany(hidden)
+          : targetType === "SAVED_CONNECTION_MESSAGE"
+            ? await tx.savedConnectionMessage.updateMany(hidden)
+            : await tx.feedConnectionMessage.updateMany(hidden);
+  return count > 0;
 }

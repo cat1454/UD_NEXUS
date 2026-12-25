@@ -161,11 +161,9 @@ export function isAssignmentOverdue(
   return Number.isFinite(dueMs) && dueMs < serverNowMs;
 }
 
-export function canReplaceAssignment(
-  assignment: Pick<RoundJudgeAssignmentRow, "status" | "dueAt">,
-  serverNowMs: number,
-): boolean {
-  return isAssignmentOverdue(assignment, serverNowMs);
+/** Bảng điểm chưa khóa thì thay được, kể cả trước hạn khi giám khảo báo bận (API-99). */
+export function canReplaceAssignment(assignment: Pick<RoundJudgeAssignmentRow, "status">): boolean {
+  return assignment.status === "ASSIGNED" || assignment.status === "IN_PROGRESS";
 }
 
 export function canUnlockScore(
@@ -514,8 +512,7 @@ export function describeJudgingMutationError(
     if (context === "revoke") {
       return {
         title: "Không thể thu hồi hoặc rút giám khảo",
-        message:
-          "Giám khảo có thể đang còn bài chưa khóa điểm hoặc lời mời đã thay đổi trạng thái.",
+        message: "Giám khảo còn bài chưa khóa điểm hoặc lời mời đã thay đổi trạng thái.",
         hint: "Thay thế giám khảo ở các bài đang phân công hoặc đang chấm trước, sau đó tải lại danh sách.",
       };
     }
@@ -523,7 +520,7 @@ export function describeJudgingMutationError(
       return {
         title: "Không thể thay thế giám khảo",
         message:
-          "Phân công không còn quá hạn, đã thay đổi trạng thái, hoặc giám khảo thay thế không đủ điều kiện.",
+          "Bảng điểm đã khóa, phân công đã được thay, hoặc giám khảo thay thế không đủ điều kiện.",
         hint: "Tải lại ma trận phân công để xem trạng thái mới nhất.",
       };
     }

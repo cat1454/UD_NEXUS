@@ -121,7 +121,9 @@ export function JudgeCouncilTable({ judges, onRequestRevoke }: JudgeCouncilTable
             ? "Lời mời đã hết hạn"
             : judge.invitationStatus === "REVOKED"
               ? "Đã thu hồi trước đó"
-              : undefined;
+              : judge.invitationStatus === "ACCEPTED" && judge.openAssignmentCount > 0
+                ? `Còn ${judge.openAssignmentCount} bài chưa khóa điểm. Thay người ở các bài đó trước.`
+                : undefined;
         return (
           <Button
             variant="secondary"

@@ -354,10 +354,12 @@ export function createReplaceJudgeAssignmentHandler(
           throw new ApiError("NOT_FOUND");
         }
         const now = deps.now();
-        const deadline = old.dueAt;
-        if (!["ASSIGNED", "IN_PROGRESS"].includes(old.status) || !deadline || deadline >= now)
-          throw new ApiError("CONFLICT");
-        if (body.newJudgeId === old.judgeId) throw new ApiError("CONFLICT");
+        if (!["ASSIGNED", "IN_PROGRESS"].includes(old.status)) {
+          throw new ApiError("CONFLICT", {
+            message: "Bảng điểm đã khóa hoặc phân công này đã được thay.",
+            hint: "Tải lại danh sách phân công để xem trạng thái mới nhất.",
+          });
+        }
         const alreadyAssigned = await tx.judgeAssignment.findFirst({
           where: {
             competitionId: competition.id,
@@ -368,7 +370,12 @@ export function createReplaceJudgeAssignmentHandler(
           },
           select: { id: true },
         });
-        if (alreadyAssigned) throw new ApiError("CONFLICT");
+        if (alreadyAssigned) {
+          throw new ApiError("CONFLICT", {
+            message: "Giám khảo này đang phụ trách chính bài đó.",
+            hint: "Chọn một giám khảo khác.",
+          });
+        }
         assertAssignableJudge(await competitionOrganizerIds(tx, competition.id), body.newJudgeId);
         const nextEligibility = await loadJudgeEligibilityForTeam(tx, {
           competitionId: competition.id,

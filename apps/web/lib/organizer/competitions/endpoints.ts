@@ -181,7 +181,7 @@ export const createCompetitionBodySchema = z
       context.addIssue({
         code: "custom",
         path: ["dropSchedule"],
-        message: "Lá»‹ch phiÃªn ghÃ©p Ä‘á»™i pháº£i theo thá»© tá»± thá»i gian tÄƒng dáº§n.",
+        message: "Lịch phiên ghép đội phải theo thứ tự thời gian tăng dần.",
       });
     }
   });
@@ -238,6 +238,7 @@ export const updateCompetitionScalarBodySchema = z
     dropPrompt: competitionFields.dropPrompt.optional(),
     dropQuestions: competitionFields.dropQuestions.optional(),
     dropSchedule: z.array(dropScheduleInputSchema).optional(),
+    reason: z.string().trim().min(1).max(500).optional(),
   })
   .superRefine((body, ctx) => {
     for (const field of ["rounds", "rubric"] as const) {
@@ -297,7 +298,7 @@ export const updateCompetitionScalarBodySchema = z
         message: "Kiểm tra thứ tự thời gian của các vòng.",
       });
   })
-  .refine((body) => Object.keys(body).length > 0, {
+  .refine((body) => Object.keys(body).some((key) => key !== "reason"), {
     message: "At least one supported field must be provided.",
   });
 
@@ -307,9 +308,9 @@ export const updateOrganizerCompetitionEndpoint = defineEndpoint({
   operationId: "API-84",
   summary: "Cập nhật thông tin và cấu hình cuộc thi",
   description: [
-    "Chỉ thành viên LEAD/COLLABORATOR còn hiệu lực của đơn vị được sửa khi competition vẫn ở DRAFT.",
+    "Chỉ thành viên LEAD/COLLABORATOR còn hiệu lực của đơn vị được sửa khi competition vẫn ở DRAFT. Ở PUBLISHED chỉ nhận `dropSchedule` kèm `reason` bắt buộc: lịch gửi lên thay các phiên sắp tới, phiên đã qua giữ nguyên, phải còn ít nhất một phiên.",
     "Trường vắng mặt giữ nguyên; `field: null` xóa lĩnh vực. Khi có mặt, `rounds`, `rubric` và `dropQuestions` thay toàn bộ danh sách; phần tử round/criterion hiện có gửi `id` để giữ danh tính, phần tử không có `id` được tạo mới. `rounds` bắt buộc còn ít nhất một vòng; `rubric` phải có 3–5 tiêu chí; `dropQuestions: []` xóa toàn bộ câu hỏi. `null` không hợp lệ cho collection.",
-    "`dropSchedule` vắng mặt giữ nguyên; `[]` xóa các phiên chính còn SCHEDULED nếu chưa có đăng ký/phòng/người tham gia. Phiên đã rời SCHEDULED hoặc có tham chiếu trả 409 và rollback.",
+    "`dropSchedule` vắng mặt giữ nguyên; `[]` xóa các phiên chính còn SCHEDULED nếu chưa có đăng ký/phòng/người tham gia. Phiên đã rời SCHEDULED hoặc có tham chiếu trả 409 và rollback. Phiên phải bắt đầu trước hạn nộp bài của vòng 1, sai trả 400.",
   ].join("\n\n"),
   tags: ["Cổng Ban Tổ Chức"],
   params: z.object({ competitionId: z.uuid().transform((value) => value.toLowerCase()) }),
@@ -377,6 +378,7 @@ export const getOrganizerCompetitionEndpoint = defineEndpoint({
           opensAt: isoDateTime,
           deadlineAt: isoDateTime,
           judgingDeadlineAt: isoDateTime.nullable(),
+          resultsPublishedAt: isoDateTime.nullable(),
           mentoringEnabled: z.boolean(),
           mentorSessionsPerTeam: z.number().int().nullable(),
         }),
@@ -420,7 +422,7 @@ export const publishOrganizerCompetitionEndpoint = defineEndpoint({
   operationId: "API-85-publish",
   summary: "Phát hành cuộc thi đã cấu hình",
   description:
-    "Chỉ LEAD của đơn vị APPROVED phát hành competition DRAFT sau khi cấu hình vòng, rubric, quy mô đội và ít nhất một mốc ghép đội chính còn SCHEDULED đạt yêu cầu; không tự mở vòng thi. Bản nháp chưa đủ điều kiện trả 409, `hint` và `details.missing` nêu từng mục còn thiếu.",
+    "Chỉ LEAD của đơn vị APPROVED phát hành competition DRAFT sau khi cấu hình vòng, rubric, quy mô đội, ít nhất một mốc ghép đội chính còn SCHEDULED trước hạn nộp bài vòng 1 và PDF thể lệ đạt yêu cầu; không tự mở vòng thi. Bản nháp chưa đủ điều kiện trả 409, `hint` và `details.missing` nêu từng mục còn thiếu.",
   tags: ["Cổng Ban Tổ Chức"],
   params: competitionActionParams,
   response: {

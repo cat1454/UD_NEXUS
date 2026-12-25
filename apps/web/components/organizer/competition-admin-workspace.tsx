@@ -16,6 +16,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { TextField } from "@/components/ui/text-field";
 import { BackupLeadNotice } from "@/components/organizer/backup-lead-notice";
 import { CompetitionSectionLinks } from "@/components/organizer/competition-section-links";
+import { DropScheduleCard } from "@/components/organizer/drop-schedule-card";
+import { RoundExtension } from "@/components/organizer/round-extension";
 import {
   archiveOrganizerCompetition,
   deleteOrganizerBanner,
@@ -26,6 +28,7 @@ import {
   getPublicCompetitionExtensionState,
   OrganizerApiError,
   publishOrganizerCompetition,
+  updateDropSchedule,
   updateOrganizerCompetition,
   updateOrganizerRoundStatus,
   uploadOrganizerBanner,
@@ -43,9 +46,13 @@ import {
   mergeExtensionCounts,
   ROUND_ACTION_LABELS,
   nextRoundStatus,
+  roundActionBlockedReason,
+  rulesFileText,
 } from "@/lib/organizer/workspace-model";
 
 type Action = "publish" | "archive" | "delete" | "round" | "delete-round" | null;
+
+const CLOCK_REFRESH_MS = 30_000;
 
 function errorBody(error: unknown): OrganizerApiErrorBody {
   if (error instanceof OrganizerApiError) return error.body;
@@ -99,6 +106,13 @@ export function CompetitionAdminWorkspace({
   const [bannerRevision, setBannerRevision] = useState(0);
   const [bannerObjectUrl, setBannerObjectUrl] = useState<string | null>(null);
   const [extensionReason, setExtensionReason] = useState<Record<string, string>>({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Nút chuyển vòng tự mở khi tới giờ, không cần tải lại trang.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), CLOCK_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -522,6 +536,17 @@ export function CompetitionAdminWorkspace({
         )}
       </Card>
 
+      {(competition.status === "DRAFT" || competition.status === "PUBLISHED") && (
+        <DropScheduleCard
+          competition={competition}
+          nowMs={nowMs}
+          saving={saving}
+          onSave={(body) =>
+            runAction(() => updateDropSchedule(competitionId, body), "Đã lưu lịch Phiên ghép đội.")
+          }
+        />
+      )}
+
       <Card
         title="Ảnh bìa cuộc thi (Banner)"
         headingLevel={2}
@@ -582,15 +607,7 @@ export function CompetitionAdminWorkspace({
         )}
       </Card>
 
-      <Card
-        title="Thể lệ PDF"
-        headingLevel={2}
-        description={
-          competition.rulesFileUploaded
-            ? "Đã có tệp thể lệ. Tải tệp mới lên để thay thế khi cuộc thi còn là bản nháp."
-            : "Tải lên tệp PDF thể lệ, tối đa 20 MB."
-        }
-      >
+      <Card title="Thể lệ PDF" headingLevel={2} description={rulesFileText(competition)}>
         {competition.status === "DRAFT" ? (
           <form
             className="flex flex-col gap-3 sm:flex-row sm:items-end"
@@ -616,7 +633,7 @@ export function CompetitionAdminWorkspace({
             </Button>
           </form>
         ) : (
-          <p className="text-muted">Không thể thay tệp thể lệ sau khi phát hành.</p>
+          <p className="text-muted">Không tải lên hoặc thay thể lệ được sau khi phát hành.</p>
         )}
       </Card>
 
@@ -634,7 +651,6 @@ export function CompetitionAdminWorkspace({
         ) : (
           competition.rounds.map((round) => {
             const next = nextRoundStatus(round.status);
-            const extensionCount = round.extensionCount;
             return (
               <Card
                 key={round.id}
@@ -648,6 +664,7 @@ export function CompetitionAdminWorkspace({
                     <Button
                       variant="secondary"
                       loading={saving}
+                      disabledReason={roundActionBlockedReason(competition, round, nowMs)}
                       onClick={() => {
                         setTargetRoundId(round.id);
                         setAction("round");
@@ -677,43 +694,17 @@ export function CompetitionAdminWorkspace({
                     </Button>
                   )}
                 </div>
-                {round.status === "CLOSED" && extensionCount === 0 && (
-                  <form
-                    className="mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-end"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void extendRound(round.id);
-                    }}
-                  >
-                    <TextField
-                      className="flex-1"
-                      label="Lý do gia hạn"
-                      maxLength={500}
-                      required
-                      value={extensionReason[round.id] ?? ""}
-                      onChange={(event) =>
-                        setExtensionReason((current) => ({
-                          ...current,
-                          [round.id]: event.target.value,
-                        }))
-                      }
-                      hint="Gia hạn một lần thêm 24 giờ; lý do được ghi nhận."
-                    />
-                    <Button type="submit" variant="secondary" loading={saving}>
-                      Gia hạn 24 giờ
-                    </Button>
-                  </form>
+                {round.status === "CLOSED" && (
+                  <RoundExtension
+                    extensionCount={round.extensionCount}
+                    reason={extensionReason[round.id] ?? ""}
+                    saving={saving}
+                    onReasonChange={(reason) =>
+                      setExtensionReason((current) => ({ ...current, [round.id]: reason }))
+                    }
+                    onExtend={() => void extendRound(round.id)}
+                  />
                 )}
-                {round.status === "CLOSED" && extensionCount === undefined && (
-                  <p className="mt-3 text-sm text-muted">
-                    Chưa đọc được lượt gia hạn của vòng này. Tải lại trang để gia hạn.
-                  </p>
-                )}
-                {round.status === "CLOSED" &&
-                  extensionCount !== undefined &&
-                  extensionCount > 0 && (
-                    <p className="mt-3 text-sm text-muted">Vòng này đã dùng lượt gia hạn.</p>
-                  )}
               </Card>
             );
           })

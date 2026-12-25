@@ -5,6 +5,7 @@ import {
   RESEARCH_TITLE_MAX_LENGTH,
   RESEARCH_TOPIC_REASON_MAX_LENGTH,
 } from "@ud-nexus/core/research";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ReasonField } from "@/components/admin/reason-field";
@@ -20,6 +21,7 @@ import {
   StatusBadge,
   TextField,
 } from "@/components/ui";
+import { acceptedStudentsText, type AdvisorSlots } from "@/lib/research/advisor-slots";
 import {
   createResearchTopic,
   decideTopicApplication,
@@ -39,7 +41,8 @@ const APPLICATION_LABELS = {
 
 type Editing = { readonly topic: ResearchTopicItem | null };
 
-export function LecturerTopicsView() {
+export function LecturerTopicsView({ slots }: { readonly slots: AdvisorSlots }) {
+  const router = useRouter();
   const [version, setVersion] = useState(0);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [closing, setClosing] = useState<ResearchTopicItem | null>(null);
@@ -50,6 +53,7 @@ export function LecturerTopicsView() {
   function finish(message: string) {
     setNotice(message);
     reload();
+    router.refresh();
   }
 
   async function closeTopic(topic: ResearchTopicItem) {
@@ -73,6 +77,7 @@ export function LecturerTopicsView() {
         <Button onClick={() => setEditing({ topic: null })}>Đăng đề tài</Button>
       </header>
       {notice !== null && <Notice>{notice}</Notice>}
+      {slots.accepted > 0 && <p className="max-w-prose text-text">{acceptedStudentsText(slots)}</p>}
       <ProblemAlert problem={closeAction.problem} />
       <h2 className="sr-only">Đề tài bạn đã đăng</h2>
       <TopicList

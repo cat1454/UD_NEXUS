@@ -15,6 +15,7 @@ import { authorizedApiRoute } from "@/lib/api/route";
 import { requireAccess, requireSession } from "@/lib/auth/guard";
 import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
+import { declinePending } from "./close-topics";
 import type { ResearchDeps } from "./deps";
 import { eligibleAdvisorWhere } from "./lookups";
 import {
@@ -190,31 +191,6 @@ export function createResearchTopicRoute(deps: ResearchDeps) {
       return Response.json(created, { status: 201 });
     };
   });
-}
-
-/** Từ chối mọi đơn còn chờ của đề tài vừa đóng và báo từng người. Gọi khi đang giữ khóa đề tài. */
-async function declinePending(
-  tx: Tx,
-  topic: LockedTopic,
-  input: { readonly reason: string; readonly now: Date; readonly correlationId: string },
-): Promise<void> {
-  const declined = await tx.researchTopicApplication.updateManyAndReturn({
-    where: { topicId: topic.id, status: "PENDING" },
-    data: { status: "DECLINED", decisionReason: input.reason, decidedAt: input.now },
-    select: { id: true, applicantId: true },
-  });
-  for (const application of declined) {
-    await enqueueEvent(tx, {
-      ...buildResearchTopicEvent({
-        kind: "DECLINED",
-        topicId: topic.id,
-        topicTitle: topic.title,
-        applicationId: application.id,
-        recipientId: application.applicantId,
-      }),
-      correlationId: input.correlationId,
-    });
-  }
 }
 
 export function updateResearchTopicRoute(deps: ResearchDeps) {

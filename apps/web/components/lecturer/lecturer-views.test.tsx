@@ -26,8 +26,7 @@ const VIEWER: Viewer = {
 const OVERVIEW: LecturerOverview = {
   waitingProjects: [],
   waitingCount: 0,
-  advisingCount: 0,
-  advisorMaxProjects: 2,
+  slots: { advising: 0, max: 2, accepted: 0 },
   invitationCount: 0,
 };
 
@@ -103,6 +102,14 @@ describe("LecturerOverviewView", () => {
   });
 
   it("đủ giới hạn thì báo chưa nhận thêm được", () => {
-    expect(overview({ advisingCount: 2 })).toContain("chưa nhận thêm được");
+    const markup = overview({ slots: { advising: 2, max: 2, accepted: 0 } });
+    expect(markup).toContain("chưa nhận thêm được");
+    expect(markup).not.toContain("qua đề tài gợi ý");
+  });
+
+  it("nhận nhiều sinh viên hơn số suất thì báo trước", () => {
+    const markup = overview({ slots: { advising: 0, max: 2, accepted: 4 } });
+    expect(markup).toContain("Bạn đã nhận 4 sinh viên qua đề tài gợi ý và còn 2 suất hướng dẫn.");
+    expect(markup).toContain("chỉ xác nhận được thuyết minh của 2 người");
   });
 });

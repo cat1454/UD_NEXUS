@@ -38,6 +38,10 @@ export {
   type ResearchProgressInput,
   type ResearchProgressKind,
 } from "./research-progress";
+export {
+  buildModerationAppealDecidedEvent,
+  type ModerationAppealDecidedInput,
+} from "./moderation-appeal";
 export { buildResearchTopicEvent, type ResearchTopicNotice } from "./research-topic";
 export { buildJudgeAssignmentEvent, type JudgeAssignmentNoticeInput } from "./judge-assignment";
 export { formatNotificationTime } from "./time";

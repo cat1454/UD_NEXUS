@@ -38,6 +38,11 @@ import type {
   updateOrganizerCompetitionEndpoint,
 } from "./endpoints";
 import { assertPublishRequirements } from "./publish-requirements";
+import {
+  assertScheduleBeforeFirstDeadline,
+  replaceDropSchedule,
+  scheduledBatches,
+} from "./drop-schedule";
 
 export interface OrganizerCompetitionsDeps {
   readonly prisma: () => PrismaClient;
@@ -285,6 +290,7 @@ export function createGetOrganizerCompetitionHandler(
                 opensAt: true,
                 submissionDeadline: true,
                 judgingDeadline: true,
+                resultsPublishedAt: true,
                 mentoringEnabled: true,
                 mentorSessionsPerTeam: true,
               },
@@ -339,6 +345,7 @@ export function createGetOrganizerCompetitionHandler(
             opensAt: round.opensAt.toISOString(),
             deadlineAt: round.submissionDeadline.toISOString(),
             judgingDeadlineAt: round.judgingDeadline?.toISOString() ?? null,
+            resultsPublishedAt: round.resultsPublishedAt?.toISOString() ?? null,
             mentoringEnabled: round.mentoringEnabled,
             mentorSessionsPerTeam: round.mentorSessionsPerTeam,
           })),
@@ -430,20 +437,17 @@ export function createCreateOrganizerCompetitionHandler(
 
         const starts = body.dropSchedule ?? [];
         if (starts.length > 0) {
-          const sessions = starts.flatMap(({ startsAt }) => {
-            const start = new Date(startsAt);
-            return [
-              { startsAt: start, batch: 0 },
-              { startsAt: new Date(start.getTime() + 5 * 60_000), batch: 1 },
-            ].map(({ startsAt: at, batch }) => ({
-              competitionId: competition.id,
-              startsAt: at,
-              batch,
-              isTrial: false,
-              status: "SCHEDULED",
-              promptSnapshot: body.dropPrompt,
-            }));
-          });
+          assertScheduleBeforeFirstDeadline(
+            starts,
+            body.rounds[0] && new Date(body.rounds[0].deadlineAt),
+          );
+          const sessions = scheduledBatches(starts).map((batch) => ({
+            competitionId: competition.id,
+            ...batch,
+            isTrial: false,
+            status: "SCHEDULED",
+            promptSnapshot: body.dropPrompt,
+          }));
           await tx.dropSession.createMany({ data: sessions, skipDuplicates: true });
         }
 
@@ -459,6 +463,24 @@ export function createCreateOrganizerCompetitionHandler(
       throw error;
     }
   };
+}
+
+/** Bản nháp sửa được mọi trường; đã phát hành chỉ dời được lịch Phiên ghép đội, kèm lý do (API-84). */
+function assertEditable(status: string, body: Readonly<Record<string, unknown>>): void {
+  if (status === "DRAFT") return;
+  const isScheduleOnly = Object.keys(body).every((key) => ["dropSchedule", "reason"].includes(key));
+  if (status !== "PUBLISHED" || !isScheduleOnly) {
+    throw new ApiError("CONFLICT", {
+      message: "Cuộc thi đã phát hành nên không sửa được thông tin này.",
+      hint: "Sau khi phát hành chỉ đổi được lịch Phiên ghép đội chưa có người đăng ký.",
+    });
+  }
+  if (body.reason === undefined) {
+    throw new ApiError("VALIDATION_ERROR", {
+      message: "Cần ghi lý do khi đổi lịch cuộc thi đã phát hành.",
+      hint: "Nhập lý do rồi lưu lại.",
+    });
+  }
 }
 
 export function createUpdateOrganizerCompetitionHandler(
@@ -485,7 +507,7 @@ export function createUpdateOrganizerCompetitionHandler(
             minUniversities: true,
           },
         });
-        if (current.status !== "DRAFT") throw new ApiError("CONFLICT");
+        assertEditable(current.status, body);
 
         const minTeamSize = body.teamSizeMin ?? current.minTeamSize;
         const maxTeamSize = body.teamSizeMax ?? current.maxTeamSize;
@@ -640,55 +662,20 @@ export function createUpdateOrganizerCompetitionHandler(
           }
         }
         if (body.dropSchedule !== undefined) {
-          await tx.$queryRaw`SELECT id FROM drop_sessions WHERE competition_id = ${params.competitionId}::uuid AND is_trial = false ORDER BY id FOR UPDATE`;
-          const old = await tx.dropSession.findMany({
-            where: { competitionId: params.competitionId, isTrial: false },
-            include: {
-              _count: { select: { registrations: true, rooms: true, participants: true } },
-            },
+          const [firstRound] = await tx.round.findMany({
+            where: { competitionId: params.competitionId },
+            orderBy: { seq: "asc" },
+            take: 1,
+            select: { submissionDeadline: true },
           });
-          const desired = body.dropSchedule.flatMap(({ startsAt }) =>
-            [0, 1].map((batch) => ({
-              startsAt: new Date(Date.parse(startsAt) + batch * 300_000),
-              batch,
-            })),
-          );
-          const key = (start: Date, batch: number) => `${start.toISOString()}:${batch}`;
-          const wanted = new Set(desired.map((x) => key(x.startsAt, x.batch)));
-          for (const session of old) {
-            if (!wanted.has(key(session.startsAt, session.batch))) {
-              if (
-                session.status !== "SCHEDULED" ||
-                session._count.registrations ||
-                session._count.rooms ||
-                session._count.participants
-              )
-                throw new ApiError("CONFLICT");
-              await tx.dropSession.delete({ where: { id: session.id } });
-            }
-          }
-          const existing = new Set(old.map((x) => key(x.startsAt, x.batch)));
-          const prompt =
-            body.dropPrompt ??
-            (
-              await tx.competition.findUniqueOrThrow({
-                where: { id: params.competitionId },
-                select: { dropPrompt: true },
-              })
-            ).dropPrompt;
-          if (!prompt && desired.some((x) => !existing.has(key(x.startsAt, x.batch))))
-            throw new ApiError("VALIDATION_ERROR");
-          for (const x of desired)
-            if (!existing.has(key(x.startsAt, x.batch)))
-              await tx.dropSession.create({
-                data: {
-                  competitionId: params.competitionId,
-                  ...x,
-                  isTrial: false,
-                  status: "SCHEDULED",
-                  promptSnapshot: prompt!,
-                },
-              });
+          assertScheduleBeforeFirstDeadline(body.dropSchedule, firstRound?.submissionDeadline);
+          await replaceDropSchedule(tx, {
+            competitionId: params.competitionId,
+            schedule: body.dropSchedule,
+            prompt: body.dropPrompt,
+            isPublished: current.status === "PUBLISHED",
+            now: deps.now(),
+          });
         }
         if (body.dropPrompt !== undefined) {
           await tx.dropSession.updateMany({
@@ -761,8 +748,11 @@ export function createUpdateOrganizerCompetitionHandler(
             minTeamSize: updated.minTeamSize,
             maxTeamSize: updated.maxTeamSize,
             minUniversities: updated.minUniversities,
-            changedFields: Object.keys(body).sort(),
+            changedFields: Object.keys(body)
+              .filter((key) => key !== "reason")
+              .sort(),
           },
+          ...(body.reason === undefined ? {} : { reason: body.reason }),
           correlationId: toAuditCorrelationId(correlationId),
         });
         return updated;
@@ -890,7 +880,8 @@ export function createPublishOrganizerCompetitionHandler(
           maxTeamSize: true,
           minUniversities: true,
           dropPrompt: true,
-          rounds: { select: { id: true } },
+          rulesFileKey: true,
+          rounds: { orderBy: { seq: "asc" }, select: { id: true, submissionDeadline: true } },
           rubricCriteria: { select: { id: true } },
           organizerUnit: { select: { name: true, parentId: true } },
         },
@@ -901,6 +892,7 @@ export function createPublishOrganizerCompetitionHandler(
           isTrial: false,
           batch: 0,
           status: "SCHEDULED",
+          ...(current.rounds[0] && { startsAt: { lt: current.rounds[0].submissionDeadline } }),
         },
         select: { id: true },
       });
@@ -914,6 +906,7 @@ export function createPublishOrganizerCompetitionHandler(
           minUniversities: current.minUniversities,
           dropPrompt: current.dropPrompt,
           scheduledSessionCount: scheduledSessions.length,
+          hasRulesFile: (current.rulesFileKey ?? "").trim() !== "",
         });
       }
 

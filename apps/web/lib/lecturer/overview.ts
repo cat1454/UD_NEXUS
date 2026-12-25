@@ -1,8 +1,8 @@
 // Dữ liệu trang Tổng quan của khu Giảng viên (SC-50, ADR-57).
-import { RESEARCH_ADVISING_STATUSES } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 
 import { listReceivedInvitations } from "@/lib/invitations/received";
+import { loadAdvisorSlots, type AdvisorSlots } from "@/lib/research/advisor-slots";
 
 const MAX_WAITING_PROJECTS = 5;
 
@@ -14,8 +14,7 @@ export interface LecturerOverview {
     readonly updatedAt: string;
   }[];
   readonly waitingCount: number;
-  readonly advisingCount: number;
-  readonly advisorMaxProjects: number;
+  readonly slots: AdvisorSlots;
   readonly invitationCount: number;
 }
 
@@ -25,7 +24,7 @@ export async function loadLecturerOverview(
   options: { readonly advisorMaxProjects: number; readonly now: Date },
 ): Promise<LecturerOverview> {
   const waiting = { advisorId: userId, status: "AWAITING_ADVISOR" };
-  const [rows, waitingCount, advisingCount, invitations] = await Promise.all([
+  const [rows, waitingCount, slots, invitations] = await Promise.all([
     prisma.researchProject.findMany({
       where: waiting,
       orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
@@ -33,9 +32,7 @@ export async function loadLecturerOverview(
       select: { id: true, title: true, updatedAt: true, lead: { select: { fullName: true } } },
     }),
     prisma.researchProject.count({ where: waiting }),
-    prisma.researchProject.count({
-      where: { advisorId: userId, status: { in: [...RESEARCH_ADVISING_STATUSES] } },
-    }),
+    loadAdvisorSlots(prisma, userId, options.advisorMaxProjects),
     listReceivedInvitations(prisma, userId, options.now),
   ]);
   return {
@@ -46,8 +43,7 @@ export async function loadLecturerOverview(
       updatedAt: row.updatedAt.toISOString(),
     })),
     waitingCount,
-    advisingCount,
-    advisorMaxProjects: options.advisorMaxProjects,
+    slots,
     invitationCount: invitations.length,
   };
 }

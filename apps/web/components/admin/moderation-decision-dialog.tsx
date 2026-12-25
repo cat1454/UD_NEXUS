@@ -135,6 +135,7 @@ export function ModerationDecisionDialog<T extends string, R>({
         disabled={submitting}
         required={noteRequired}
       />
+      {selected?.noteHint !== undefined && <p className="text-sm text-text">{selected.noteHint}</p>}
       {failure !== null && (
         <ErrorAlert
           title="Chưa ghi được quyết định"
