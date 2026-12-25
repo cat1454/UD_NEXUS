@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   SUBMISSION_FILE_MAX_BYTES,
   SUBMISSION_MAX_FILES_PER_SUBMISSION,
+  SUBMISSION_TEXT_FIELDS,
   areDraftContentsEqual,
   buildDraftContentFromServer,
   buildFilesSignature,
@@ -18,6 +19,8 @@ import {
   resolveWorkspaceEditability,
   serializeDraftForApi,
   sortPreflightChecks,
+  submissionFieldEntries,
+  submissionFieldLabel,
   validateLinkValues,
   validateSubmissionFileForUpload,
 } from "./workspace-model";
@@ -329,5 +332,15 @@ describe("workspace-model", () => {
     expect(hasPendingFiles(files)).toBe(true);
     expect(findNonCleanFiles(files).map((f) => f.id)).toEqual(["f-2"]);
     expect(buildFilesSignature(files)).toBe("f-1:CLEAN|f-2:PENDING");
+  });
+});
+
+describe("nhãn nội dung bài nộp", () => {
+  it("dùng nhãn của biểu mẫu, đúng thứ tự và không lộ mã trường", () => {
+    const [first, second] = SUBMISSION_TEXT_FIELDS;
+    const entries = submissionFieldEntries({ ghi_chu: "c", [second!.key]: "b", [first!.key]: "a" });
+    expect(entries.map(([, value]) => value)).toEqual(["a", "b", "c"]);
+    expect(submissionFieldLabel(first!.key)).toBe(first!.label);
+    expect(submissionFieldLabel("ghi_chu")).toBe("ghi chu");
   });
 });

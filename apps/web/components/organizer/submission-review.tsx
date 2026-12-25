@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Button, ErrorAlert, LoadingSkeleton, NotFoundState } from "@/components/ui";
 import { SubmissionFileList } from "@/components/submissions/submission-file-list";
+import { submissionFieldEntries, submissionFieldLabel } from "@/lib/submissions/workspace-model";
 import { actionStyles } from "@/components/ui/action-styles";
 import { JudgeScoreApiError, requestJson } from "@/lib/judging/score-workspace-api";
 import type { ReviewDetail } from "@/lib/organizer/review-endpoints";
@@ -122,9 +123,9 @@ export function SubmissionReview({
       </header>
       <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(390px,2fr)]">
         <section className="min-w-0 space-y-4" aria-label="Nội dung bài nộp">
-          {Object.entries(detail.fields).map(([k, v]) => (
+          {submissionFieldEntries(detail.fields).map(([k, v]) => (
             <article className="rounded-lg border border-border bg-surface p-4" key={k}>
-              <h2 className="font-semibold">{k.replaceAll("_", " ")}</h2>
+              <h2 className="font-semibold">{submissionFieldLabel(k)}</h2>
               <p className="mt-2 whitespace-pre-wrap break-words">{v}</p>
             </article>
           ))}
@@ -133,7 +134,7 @@ export function SubmissionReview({
               className="space-y-3 rounded-lg border border-border bg-surface p-4"
               key={link.linkId}
             >
-              <h2 className="font-semibold">{link.fieldKey}</h2>
+              <h2 className="font-semibold">{submissionFieldLabel(link.fieldKey)}</h2>
               <p className="break-all text-sm">{link.url}</p>
               <p
                 className={link.checkStatus === "PUBLIC_OK" ? "text-muted" : "text-warning-strong"}
@@ -146,7 +147,7 @@ export function SubmissionReview({
                   sandbox=""
                   referrerPolicy="no-referrer"
                   src={link.url}
-                  title={"Xem tài liệu " + link.fieldKey}
+                  title={`Xem tài liệu ${submissionFieldLabel(link.fieldKey)}`}
                 />
               )}
               {link.checkStatus !== "BLOCKED_DOMAIN" &&
