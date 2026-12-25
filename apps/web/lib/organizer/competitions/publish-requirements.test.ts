@@ -14,6 +14,7 @@ const valid: PublishConfiguration = {
   minUniversities: 2,
   dropPrompt: "Đề bài",
   scheduledSessionCount: 1,
+  hasRulesFile: true,
 };
 
 describe("điều kiện phát hành cuộc thi (API-85)", () => {
@@ -30,7 +31,8 @@ describe("điều kiện phát hành cuộc thi (API-85)", () => {
     [{ minUniversities: 6 }, "số trường tối thiểu từ 1 đến quy mô đội tối đa"],
     [{ dropPrompt: "  " }, "đề bài tình huống của Phiên ghép đội"],
     [{ dropPrompt: null }, "đề bài tình huống của Phiên ghép đội"],
-    [{ scheduledSessionCount: 0 }, "ít nhất một Phiên ghép đội chính chưa diễn ra"],
+    [{ scheduledSessionCount: 0 }, "ít nhất một Phiên ghép đội chính trước hạn nộp bài vòng 1"],
+    [{ hasRulesFile: false }, "tệp PDF thể lệ"],
   ])("%j chỉ báo đúng mục thiếu", (change, label) => {
     expect(missingPublishRequirements({ ...valid, ...change })).toEqual([label]);
   });
@@ -42,7 +44,7 @@ describe("điều kiện phát hành cuộc thi (API-85)", () => {
       expect.objectContaining({
         statusCode: 409,
         errorCode: "CONFLICT",
-        hint: "Còn thiếu: ít nhất một vòng thi; ít nhất một Phiên ghép đội chính chưa diễn ra.",
+        hint: "Còn thiếu: ít nhất một vòng thi; ít nhất một Phiên ghép đội chính trước hạn nộp bài vòng 1.",
       }),
     );
   });

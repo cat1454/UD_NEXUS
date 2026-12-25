@@ -38,6 +38,11 @@ import type {
   updateOrganizerCompetitionEndpoint,
 } from "./endpoints";
 import { assertPublishRequirements } from "./publish-requirements";
+import {
+  assertScheduleBeforeFirstDeadline,
+  replaceDropSchedule,
+  scheduledBatches,
+} from "./drop-schedule";
 
 export interface OrganizerCompetitionsDeps {
   readonly prisma: () => PrismaClient;
@@ -432,20 +437,17 @@ export function createCreateOrganizerCompetitionHandler(
 
         const starts = body.dropSchedule ?? [];
         if (starts.length > 0) {
-          const sessions = starts.flatMap(({ startsAt }) => {
-            const start = new Date(startsAt);
-            return [
-              { startsAt: start, batch: 0 },
-              { startsAt: new Date(start.getTime() + 5 * 60_000), batch: 1 },
-            ].map(({ startsAt: at, batch }) => ({
-              competitionId: competition.id,
-              startsAt: at,
-              batch,
-              isTrial: false,
-              status: "SCHEDULED",
-              promptSnapshot: body.dropPrompt,
-            }));
-          });
+          assertScheduleBeforeFirstDeadline(
+            starts,
+            body.rounds[0] && new Date(body.rounds[0].deadlineAt),
+          );
+          const sessions = scheduledBatches(starts).map((batch) => ({
+            competitionId: competition.id,
+            ...batch,
+            isTrial: false,
+            status: "SCHEDULED",
+            promptSnapshot: body.dropPrompt,
+          }));
           await tx.dropSession.createMany({ data: sessions, skipDuplicates: true });
         }
 
@@ -642,55 +644,20 @@ export function createUpdateOrganizerCompetitionHandler(
           }
         }
         if (body.dropSchedule !== undefined) {
-          await tx.$queryRaw`SELECT id FROM drop_sessions WHERE competition_id = ${params.competitionId}::uuid AND is_trial = false ORDER BY id FOR UPDATE`;
-          const old = await tx.dropSession.findMany({
-            where: { competitionId: params.competitionId, isTrial: false },
-            include: {
-              _count: { select: { registrations: true, rooms: true, participants: true } },
-            },
+          const [firstRound] = await tx.round.findMany({
+            where: { competitionId: params.competitionId },
+            orderBy: { seq: "asc" },
+            take: 1,
+            select: { submissionDeadline: true },
           });
-          const desired = body.dropSchedule.flatMap(({ startsAt }) =>
-            [0, 1].map((batch) => ({
-              startsAt: new Date(Date.parse(startsAt) + batch * 300_000),
-              batch,
-            })),
-          );
-          const key = (start: Date, batch: number) => `${start.toISOString()}:${batch}`;
-          const wanted = new Set(desired.map((x) => key(x.startsAt, x.batch)));
-          for (const session of old) {
-            if (!wanted.has(key(session.startsAt, session.batch))) {
-              if (
-                session.status !== "SCHEDULED" ||
-                session._count.registrations ||
-                session._count.rooms ||
-                session._count.participants
-              )
-                throw new ApiError("CONFLICT");
-              await tx.dropSession.delete({ where: { id: session.id } });
-            }
-          }
-          const existing = new Set(old.map((x) => key(x.startsAt, x.batch)));
-          const prompt =
-            body.dropPrompt ??
-            (
-              await tx.competition.findUniqueOrThrow({
-                where: { id: params.competitionId },
-                select: { dropPrompt: true },
-              })
-            ).dropPrompt;
-          if (!prompt && desired.some((x) => !existing.has(key(x.startsAt, x.batch))))
-            throw new ApiError("VALIDATION_ERROR");
-          for (const x of desired)
-            if (!existing.has(key(x.startsAt, x.batch)))
-              await tx.dropSession.create({
-                data: {
-                  competitionId: params.competitionId,
-                  ...x,
-                  isTrial: false,
-                  status: "SCHEDULED",
-                  promptSnapshot: prompt!,
-                },
-              });
+          assertScheduleBeforeFirstDeadline(body.dropSchedule, firstRound?.submissionDeadline);
+          await replaceDropSchedule(tx, {
+            competitionId: params.competitionId,
+            schedule: body.dropSchedule,
+            prompt: body.dropPrompt,
+            isPublished: false,
+            now: deps.now(),
+          });
         }
         if (body.dropPrompt !== undefined) {
           await tx.dropSession.updateMany({
@@ -892,7 +859,8 @@ export function createPublishOrganizerCompetitionHandler(
           maxTeamSize: true,
           minUniversities: true,
           dropPrompt: true,
-          rounds: { select: { id: true } },
+          rulesFileKey: true,
+          rounds: { orderBy: { seq: "asc" }, select: { id: true, submissionDeadline: true } },
           rubricCriteria: { select: { id: true } },
           organizerUnit: { select: { name: true, parentId: true } },
         },
@@ -903,6 +871,7 @@ export function createPublishOrganizerCompetitionHandler(
           isTrial: false,
           batch: 0,
           status: "SCHEDULED",
+          ...(current.rounds[0] && { startsAt: { lt: current.rounds[0].submissionDeadline } }),
         },
         select: { id: true },
       });
@@ -916,6 +885,7 @@ export function createPublishOrganizerCompetitionHandler(
           minUniversities: current.minUniversities,
           dropPrompt: current.dropPrompt,
           scheduledSessionCount: scheduledSessions.length,
+          hasRulesFile: (current.rulesFileKey ?? "").trim() !== "",
         });
       }
 

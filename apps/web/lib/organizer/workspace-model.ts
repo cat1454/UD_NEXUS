@@ -109,3 +109,17 @@ export function organizerDateTimeLocal(value: string) {
   if (!Number.isFinite(date.getTime())) return "";
   return new Date(date.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16);
 }
+
+/** Mô tả thẻ thể lệ theo trạng thái cuộc thi; API-85 không cho phát hành khi thiếu thể lệ. */
+export function rulesFileText(
+  competition: Pick<OrganizerCompetitionDetail, "status" | "rulesFileUploaded">,
+): string {
+  if (competition.status !== "DRAFT") {
+    return competition.rulesFileUploaded
+      ? "Đã có tệp thể lệ."
+      : "Cuộc thi này đã phát hành khi chưa có thể lệ.";
+  }
+  return competition.rulesFileUploaded
+    ? "Đã có tệp thể lệ. Bạn thay được tệp khác cho tới khi phát hành."
+    : "Bắt buộc có trước khi phát hành. Tệp PDF, tối đa 20 MB.";
+}

@@ -45,6 +45,7 @@ import {
   ROUND_ACTION_LABELS,
   nextRoundStatus,
   roundActionBlockedReason,
+  rulesFileText,
 } from "@/lib/organizer/workspace-model";
 
 type Action = "publish" | "archive" | "delete" | "round" | "delete-round" | null;
@@ -593,15 +594,7 @@ export function CompetitionAdminWorkspace({
         )}
       </Card>
 
-      <Card
-        title="Thể lệ PDF"
-        headingLevel={2}
-        description={
-          competition.rulesFileUploaded
-            ? "Đã có tệp thể lệ. Tải tệp mới lên để thay thế khi cuộc thi còn là bản nháp."
-            : "Tải lên tệp PDF thể lệ, tối đa 20 MB."
-        }
-      >
+      <Card title="Thể lệ PDF" headingLevel={2} description={rulesFileText(competition)}>
         {competition.status === "DRAFT" ? (
           <form
             className="flex flex-col gap-3 sm:flex-row sm:items-end"
@@ -627,7 +620,7 @@ export function CompetitionAdminWorkspace({
             </Button>
           </form>
         ) : (
-          <p className="text-muted">Không thể thay tệp thể lệ sau khi phát hành.</p>
+          <p className="text-muted">Không tải lên hoặc thay thể lệ được sau khi phát hành.</p>
         )}
       </Card>
 

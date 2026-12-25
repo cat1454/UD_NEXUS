@@ -245,6 +245,17 @@ export const competitionDraftSchema = z
         message: "Lịch phiên ghép đội chính thức phải bắt đầu lúc 20:00 giờ Việt Nam (UTC+7).",
       });
     }
+    const firstDeadline = value.rounds[0]?.deadlineAt;
+    if (
+      firstDeadline !== undefined &&
+      scheduledStarts.some((start) => start >= Date.parse(firstDeadline))
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dropSchedule"],
+        message: "Phiên ghép đội phải diễn ra trước hạn nộp bài của vòng 1.",
+      });
+    }
     const priorities = value.rubric.map(({ priority }) => priority);
     if (
       new Set(priorities).size !== priorities.length ||

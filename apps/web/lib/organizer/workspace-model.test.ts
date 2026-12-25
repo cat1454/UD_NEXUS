@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   roundActionBlockedReason,
+  rulesFileText,
   formatOrganizerDate,
   groupLabel,
   mergeExtensionCounts,
@@ -93,5 +94,14 @@ describe("organizer workspace model", () => {
     expect(reason({ status: "OPEN" }, deadline - 1)).toContain("Đóng được sau hạn nộp");
     expect(reason({ status: "OPEN" }, deadline)).toBeUndefined();
     expect(reason({ status: "JUDGING" }, deadline)).toContain("Công bố kết quả");
+  });
+
+  it("báo thể lệ bắt buộc ở bản nháp và không mời tải lên sau khi phát hành", () => {
+    const text = (status: string, rulesFileUploaded: boolean) =>
+      rulesFileText({ status, rulesFileUploaded });
+    expect(text("DRAFT", false)).toContain("Bắt buộc có trước khi phát hành");
+    expect(text("DRAFT", true)).toContain("thay được");
+    expect(text("PUBLISHED", true)).toBe("Đã có tệp thể lệ.");
+    expect(text("PUBLISHED", false)).toContain("chưa có thể lệ");
   });
 });

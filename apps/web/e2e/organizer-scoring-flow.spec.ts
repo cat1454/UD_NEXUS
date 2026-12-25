@@ -10,6 +10,7 @@ import type ExcelJSModule from "exceljs";
 import { createSession, SESSION_COOKIE } from "../lib/auth/session";
 import { expectNoWcagViolations } from "./axe";
 import { andReload, councilPanel, CRITERIA_NAMES, scoreAndLockThroughUi } from "./judging-ui";
+import { buildMinimalValidPdf } from "./pdf";
 
 // Bộ nạp của Playwright không nhập được exceljs bằng `import`.
 const ExcelJS = createRequire(import.meta.url)("exceljs") as typeof ExcelJSModule;
@@ -166,8 +167,22 @@ test("T-119 BTC tạo cuộc thi, phân công, chấm, công bố rồi xuất E
       await btc.goto("/organizer");
       await btc.getByRole("link", { name: `Quản trị ${title}` }).click();
       await expect(btc.getByRole("heading", { level: 1, name: title })).toBeVisible();
-      await btc.getByRole("button", { name: "Phát hành", exact: true }).click();
-      await btc.getByRole("dialog").getByRole("button", { name: "Phát hành cuộc thi" }).click();
+      const publish = async () => {
+        await btc.getByRole("button", { name: "Phát hành", exact: true }).click();
+        await btc.getByRole("dialog").getByRole("button", { name: "Phát hành cuộc thi" }).click();
+      };
+      // Thiếu thể lệ thì không phát hành được; tải PDF lên rồi phát hành lại.
+      await expect(btc.getByText(/Bắt buộc có trước khi phát hành/)).toBeVisible();
+      await publish();
+      await expect(btc.getByText("Còn thiếu: tệp PDF thể lệ.")).toBeVisible();
+      await btc.getByLabel("Chọn tệp PDF").setInputFiles({
+        name: "the-le.pdf",
+        mimeType: "application/pdf",
+        buffer: buildMinimalValidPdf("T-119"),
+      });
+      await btc.getByRole("button", { name: "Tải thể lệ" }).click();
+      await expect(btc.getByText("Đã tải thể lệ lên.")).toBeVisible();
+      await publish();
       await expect(btc.getByText("Đã phát hành cuộc thi.")).toBeVisible();
       return created.id;
     });
