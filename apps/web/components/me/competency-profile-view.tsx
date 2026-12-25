@@ -31,6 +31,7 @@ import {
   type MyProfile,
   type PblProjectItem,
 } from "@/lib/me/profile-api-client";
+import { StudentIdentityDialog } from "@/components/teams/student-identity-dialog";
 import { schoolVisual } from "@/lib/schools";
 
 import { PblProjectDialog } from "./pbl-project-dialog";
@@ -156,6 +157,8 @@ export function CompetencyProfileView() {
   const [editingPbl, setEditingPbl] = useState<PblProjectItem | null>(null);
   const [deletingPbl, setDeletingPbl] = useState<PblProjectItem | null>(null);
   const [deletingInProgress, setDeletingInProgress] = useState(false);
+
+  const [verifyingEmail, setVerifyingEmail] = useState(false);
 
   const router = useRouter();
   const addPblButtonId = useId();
@@ -499,6 +502,16 @@ export function CompetencyProfileView() {
 
   return (
     <div className={EDITORIAL_CANVAS}>
+      <StudentIdentityDialog
+        open={verifyingEmail}
+        onClose={() => setVerifyingEmail(false)}
+        initialHasStudentCodeConsent={false}
+        otpOnly
+        onCompleted={() => {
+          void applyProfileResult();
+          router.refresh();
+        }}
+      />
       <ActionError
         error={actionError}
         title={
@@ -569,6 +582,15 @@ export function CompetencyProfileView() {
             <div>
               <StatusBadge status={verification.status} label={verification.label} />
             </div>
+            {isStudent && profile.verificationStatus === "UNVERIFIED" && (
+              <Button
+                variant="secondary"
+                className="self-start"
+                onClick={() => setVerifyingEmail(true)}
+              >
+                Xác thực email trường
+              </Button>
+            )}
 
             {!editingProfile && (
               <p className="min-w-0 text-sm leading-relaxed text-text [overflow-wrap:anywhere]">

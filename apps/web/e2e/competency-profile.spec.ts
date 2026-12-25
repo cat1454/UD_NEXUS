@@ -77,6 +77,28 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
     await expectNoWcagViolationsFullPage(page, info);
   });
 
+  test("sinh viên chưa xác thực mở được bước nhập email trường ngay từ hồ sơ", async ({
+    page,
+  }, info) => {
+    await devLogin(page, "sv-dut");
+    await page.route("**/api/v1/me", async (route) => {
+      const response = await route.fetch();
+      const profile = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({
+        response,
+        json: { ...profile, verificationStatus: "UNVERIFIED", schoolEmail: null },
+      });
+    });
+    await page.goto("/me");
+    await expect(page.getByText("Chưa xác thực email trường")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: info.outputPath("profile-unverified.png") });
+    await page.getByRole("button", { name: "Xác thực email trường" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("textbox", { name: /email/i })).toBeVisible();
+    await expectNoWcagViolationsFullPage(page, info);
+  });
+
   test("cập nhật bio, readyForTeaming, axisChartPublic giữ nguyên sau reload rồi khôi phục", async ({
     page,
   }, info) => {
