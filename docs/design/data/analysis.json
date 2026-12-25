@@ -239,9 +239,9 @@
     [
       "QT9",
       "J01, B07, J03, J06, B08, A04",
-      "Phân công (B07) loại người có judge_conflicts với đội/khoa hoặc từng có mentor_bookings với đội; mỗi bài nộp ≥ 2 judge_assignments. Nộp bảng điểm khóa scores.status = LOCKED và tính lại trung bình trong cùng transaction. Mở khóa chỉ BTC, bắt buộc lý do, ghi audit_logs. Không có API sửa điểm cho Admin. B08 tổng hợp từ ít nhất hai bảng điểm đã khóa của giám khảo hợp lệ cho mỗi bài. Khi bằng điểm tổng hợp, lần lượt so trung bình cộng từng tiêu chí qua các giám khảo đó theo rubric_criteria.tie_break_priority (1 ưu tiên cao nhất), không làm tròn trung gian. Còn bằng thì BTC ghi quyết định và audit. Với cuộc thi mới, Trưởng BGK xác nhận cả phá hòa và lựa chọn khác hạng có giải trình.",
+      "Phân công (B07) loại người có judge_conflicts với đội/khoa, từng có mentor_bookings với đội hoặc đã đồng ý hướng dẫn đề tài NCKH liên kết với đội (điểm khóa trước lúc đồng ý vẫn tính); rút giám khảo không bỏ bảng điểm đã khóa; mỗi bài nộp ≥ 2 judge_assignments. Nộp bảng điểm khóa scores.status = LOCKED và tính lại trung bình trong cùng transaction. Mở khóa chỉ BTC, bắt buộc lý do, ghi audit_logs. Không có API sửa điểm cho Admin. B08 tổng hợp từ ít nhất hai bảng điểm đã khóa của giám khảo hợp lệ cho mỗi bài. Khi bằng điểm tổng hợp, lần lượt so trung bình cộng từng tiêu chí qua các giám khảo đó theo rubric_criteria.tie_break_priority (1 ưu tiên cao nhất), không làm tròn trung gian. Còn bằng thì BTC ghi quyết định và audit. Với cuộc thi mới, Trưởng BGK xác nhận cả phá hòa và lựa chọn khác hạng có giải trình.",
       "Phân công; chấm/khóa; mở khóa; tổng hợp xếp hạng",
-      "Phân công Giám khảo có COI → 409 COI_CONFLICT; Cố vấn của đội được phân công chấm đội đó → 409 COI_CONFLICT; phân công người trong BTC của cuộc thi → 409 CONFLICT; sửa điểm đã khóa → 409 SCORE_LOCKED; Admin gọi API sửa điểm → 404; bài chỉ có 1 Giám khảo → không cho chuyển JUDGING xong"
+      "Phân công Giám khảo có COI → 409 COI_CONFLICT; Cố vấn của đội hoặc GVHD đề tài của đội được phân công chấm đội đó → 409 COI_CONFLICT; phân công người trong BTC của cuộc thi → 409 CONFLICT; sửa điểm đã khóa → 409 SCORE_LOCKED; Admin gọi API sửa điểm → 404; bài chỉ có 1 Giám khảo → không cho chuyển JUDGING xong"
     ],
     [
       "QT10",
@@ -274,16 +274,16 @@
     [
       "QT14",
       "R03, R04, R05",
-      "GVHD được chọn xác nhận trước đơn vị. Trả về DRAFT kèm lý do; gửi lại qua GVHD. Mỗi GVHD tối đa 2 đề tài cùng lúc, tính từ khi đồng ý tới khi nghiệm thu xong (ADR-56).",
+      "GVHD được chọn xác nhận trước đơn vị. Trả về DRAFT kèm lý do; gửi lại qua GVHD. Mỗi GVHD tối đa 2 đề tài cùng lúc, tính từ khi đồng ý tới khi nghiệm thu xong (ADR-56). GVHD là cán bộ đơn vị chủ trì không được tự duyệt đề tài mình hướng dẫn.",
       "Gửi và xét duyệt",
-      "Đơn vị duyệt trước GVHD hoặc GVHD khác nhận hướng dẫn; GVHD đã đủ 2 đề tài: gửi thuyết minh → 400 VALIDATION_ERROR, đồng ý → 409 CONFLICT."
+      "Đơn vị duyệt trước GVHD hoặc GVHD khác nhận hướng dẫn; GVHD đã đủ 2 đề tài: gửi thuyết minh → 400 VALIDATION_ERROR, đồng ý → 409 CONFLICT; GVHD tự duyệt ở bước đơn vị → 404; GVHD là cán bộ duy nhất của đơn vị: gửi → 400 ở unitId, đồng ý → 409."
     ],
     [
       "QT15",
       "R06, R07, R08",
-      "Chỉ nộp tổng kết khi đang thực hiện. Chỉ cán bộ đơn vị chủ trì ghi kết luận và nhận xét khi chờ nghiệm thu.",
+      "Chỉ nộp tổng kết khi đang thực hiện. Chỉ cán bộ đơn vị chủ trì, không phải GVHD của đề tài, ghi kết luận và nhận xét khi chờ nghiệm thu.",
       "Nộp và nghiệm thu",
-      "Nộp sớm, ghi kết luận hai lần hoặc cán bộ khác đơn vị."
+      "Nộp sớm, ghi kết luận hai lần, cán bộ khác đơn vị hoặc GVHD tự nghiệm thu."
     ],
     [
       "QT16",

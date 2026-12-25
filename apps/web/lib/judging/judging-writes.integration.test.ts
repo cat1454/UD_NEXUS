@@ -381,6 +381,90 @@ it("API-98 MANUAL returns COI_CONFLICT for a declared team conflict", async () =
   expect(await prisma.judgeAssignment.count({ where: { submissionId: f.submission.id } })).toBe(0);
 });
 
+/** Đề tài NCKH gắn với đội, đã được `advisorId` đồng ý hướng dẫn vào lúc `approvedAt`. */
+async function advisedResearchLink(
+  f: Awaited<ReturnType<typeof fixture>>,
+  advisorId: string,
+  options: { approved?: boolean; approvedAt?: Date } = {},
+) {
+  const factories = createTestFactories(prisma);
+  const { approved = true, approvedAt = new Date(NOW.getTime() - 60_000) } = options;
+  const project = await prisma.researchProject.create({
+    data: {
+      leadId: (await factories.user()).id,
+      advisorId,
+      title: "Đề tài nguồn",
+      summary: "Tóm tắt",
+      status: "DRAFT",
+    },
+  });
+  await prisma.researchDecision.create({
+    data: {
+      projectId: project.id,
+      actorId: advisorId,
+      stage: "ADVISOR",
+      approved,
+      reason: approved ? null : "Không nhận hướng dẫn",
+      createdAt: approvedAt,
+    },
+  });
+  await prisma.researchCompetitionLink.create({
+    data: {
+      projectId: project.id,
+      teamId: f.team.id,
+      competitionId: f.competition.id,
+      direction: "TO_COMPETITION",
+    },
+  });
+}
+
+const judgeNotices = async (type: string) =>
+  (await prisma.outboxEvent.findMany({ where: { eventType: "NOTIFY" }, orderBy: { id: "asc" } }))
+    .map((event) => notifyPayloadSchema.parse(event.payload))
+    .filter((payload) => payload.type === type);
+
+it("API-98 không phân công giảng viên hướng dẫn đề tài của đội dù đã khai không xung đột", async () => {
+  const f = await fixture();
+  await f.put([]);
+  const second = await acceptedJudge(f.competition.id, f.actor.id);
+  const third = await acceptedJudge(f.competition.id, f.actor.id);
+  await advisedResearchLink(f, f.judge.id);
+  await advisedResearchLink(f, second.judge.id, { approved: false });
+
+  const manual = await f.assign("MANUAL", [
+    { submissionId: f.submission.id, judgeIds: [f.judge.id, third.judge.id] },
+  ]);
+  expect(manual.status).toBe(409);
+  expect(await manual.json()).toMatchObject({ errorCode: "COI_CONFLICT" });
+
+  const auto = await f.assign("AUTO", [{ submissionId: f.submission.id, judgeIds: [] }]);
+  expect(auto.status).toBe(201);
+  const { data } = (await auto.json()) as { data: { judgeId: string }[] };
+  expect(data.map(({ judgeId }) => judgeId).sort()).toEqual(
+    [second.judge.id, third.judge.id].sort(),
+  );
+});
+
+it("API-98 báo mỗi giám khảo một lần kèm hạn chấm và không báo lại khi gửi lặp", async () => {
+  const f = await fixture();
+  await f.put([]);
+  const second = await acceptedJudge(f.competition.id, f.actor.id);
+  const body = [{ submissionId: f.submission.id, judgeIds: [f.judge.id, second.judge.id] }];
+  const before = (await judgeNotices("JUDGE_ASSIGNED")).length;
+  expect((await f.assign("MANUAL", body)).status).toBe(201);
+  expect((await f.assign("MANUAL", body)).status).toBe(201);
+  const notices = (await judgeNotices("JUDGE_ASSIGNED")).slice(before);
+  expect(notices.flatMap(({ recipientIds }) => recipientIds).sort()).toEqual(
+    [f.judge.id, second.judge.id].sort(),
+  );
+  for (const notice of notices) {
+    expect(notice).toMatchObject({ eventGroup: "ROLE_EVENTS", linkPath: "/judge/assignments" });
+    expect(notice.title).toContain("1 bài");
+    // Tên đội không đi ra ngoài qua thư.
+    expect(notice.body).not.toContain(f.team.name);
+  }
+});
+
 it("API-98 rechecks the deadline after waiting for the competition lock", async () => {
   const f = await fixture();
   await f.put([]);
@@ -470,6 +554,10 @@ it("API-99 replaces only overdue active work and retains the old assignment row"
       where: { submissionId: f.submission.id, judgeId: old.judgeId },
     }),
   ).toBe(1);
+  expect((await judgeNotices("JUDGE_ASSIGNED")).at(-1)?.recipientIds).toEqual([third.judge.id]);
+  expect((await judgeNotices("JUDGE_ASSIGNMENT_REPLACED")).at(-1)?.recipientIds).toEqual([
+    f.judge.id,
+  ]);
 });
 
 it("API-100 unlocks staged-but-unpublished scores without changing score values", async () => {

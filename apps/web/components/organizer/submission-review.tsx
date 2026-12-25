@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Button, ErrorAlert, LoadingSkeleton, NotFoundState } from "@/components/ui";
+import { SubmissionFileList } from "@/components/submissions/submission-file-list";
 import { actionStyles } from "@/components/ui/action-styles";
 import { JudgeScoreApiError, requestJson } from "@/lib/judging/score-workspace-api";
 import type { ReviewDetail } from "@/lib/organizer/review-endpoints";
@@ -165,11 +166,7 @@ export function SubmissionReview({
           {detail.files.length > 0 && (
             <section className="rounded-lg border border-border bg-surface p-4">
               <h2 className="font-semibold">Tệp đính kèm</h2>
-              {detail.files.map((f) => (
-                <p className="break-all" key={f.fileId}>
-                  {f.originalName} · {f.sizeBytes} byte
-                </p>
-              ))}
+              <SubmissionFileList submissionId={submissionId} files={detail.files} />
             </section>
           )}
         </section>

@@ -166,7 +166,7 @@ export function RevokeJudgeDialog({
       title={isAccepted ? "Rút giám khảo khỏi Hội đồng chấm" : "Thu hồi lời mời giám khảo"}
       description={
         isAccepted
-          ? `Bạn sắp rút ${displayName} khỏi Hội đồng chấm. Bảng điểm đã khóa và lịch sử phân công vẫn giữ. Nếu còn bài đang chấm, hãy thay giám khảo trước.`
+          ? `Bạn sắp rút ${displayName} khỏi Hội đồng chấm. Bảng điểm đã khóa vẫn giữ và vẫn tính vào kết quả. Nếu còn bài đang chấm, hãy thay giám khảo trước.`
           : `Đường dẫn của ${displayName} sẽ mất hiệu lực ngay sau khi thu hồi và không thể dùng để tham gia Hội đồng chấm.`
       }
       confirmLabel={isAccepted ? "Rút giám khảo khỏi Hội đồng chấm" : "Thu hồi lời mời"}

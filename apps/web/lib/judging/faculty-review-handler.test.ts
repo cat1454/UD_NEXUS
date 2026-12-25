@@ -17,7 +17,14 @@ const now = new Date("2026-12-18T04:00:00.000Z");
 
 function setup(options: { role?: string; teamCompetitionId?: string; memberIds?: string[] } = {}) {
   let storedReview: Record<string, unknown> | null = null;
-  const assignments = [{ id: "018f0000-0000-7000-8000-000000000108", status: "ASSIGNED" }];
+  const assignments = [
+    {
+      id: "018f0000-0000-7000-8000-000000000108",
+      status: "ASSIGNED",
+      roundId: "018f0000-0000-7000-8000-000000000113",
+      dueAt: null,
+    },
+  ];
   const queryRaw = vi.fn((strings: TemplateStringsArray) => {
     const query = strings.join("");
     if (query.includes("SELECT id, organizer_unit_id FROM competitions")) {
@@ -74,6 +81,11 @@ function setup(options: { role?: string; teamCompetitionId?: string; memberIds?:
     },
     auditLog: { findFirst: vi.fn().mockResolvedValue(null), create: auditCreate },
     outboxEvent: { upsert: enqueue },
+    round: {
+      findUniqueOrThrow: vi
+        .fn()
+        .mockResolvedValue({ name: "Vòng 1", competition: { title: "Cuộc thi" } }),
+    },
   };
   const prisma = {
     $transaction: (run: (client: typeof tx) => Promise<unknown>) => run(tx),
@@ -121,7 +133,7 @@ describe("API-170 faculty review", () => {
     ).toBe("API-170");
   });
 
-  it("stores one conflict decision, replaces active work, audits, and notifies BTC once on retry", async () => {
+  it("stores one conflict decision, replaces active work, audits, and notifies BTC and the judge once on retry", async () => {
     const f = setup();
     const first = await f.request("CONFLICT");
     expect(first.status).toBe(200);
@@ -130,13 +142,13 @@ describe("API-170 faculty review", () => {
       data: { status: "REPLACED" },
     });
     expect(f.auditCreate).toHaveBeenCalledTimes(2);
-    expect(f.enqueue).toHaveBeenCalledTimes(1);
+    expect(f.enqueue).toHaveBeenCalledTimes(2);
 
     const retry = await f.request("CONFLICT");
     expect(retry.status).toBe(200);
     expect(f.created).toHaveBeenCalledTimes(1);
     expect(f.auditCreate).toHaveBeenCalledTimes(2);
-    expect(f.enqueue).toHaveBeenCalledTimes(1);
+    expect(f.enqueue).toHaveBeenCalledTimes(2);
   });
 
   it("requires the complete active roster for CLEARED and rejects a wrong team scope", async () => {

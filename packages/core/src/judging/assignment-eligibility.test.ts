@@ -13,6 +13,7 @@ const base = {
   facultyDeclared: false,
   facultyReviewStatus: null,
   mentorHistoryStatuses: [],
+  advisesTeam: false,
   assignmentStatus: null,
 } as const;
 
@@ -51,6 +52,21 @@ describe("QT9 judge assignment eligibility", () => {
         }).status,
       ).toBe("COI_CONFLICT");
     }
+  });
+
+  it("chặn giảng viên hướng dẫn đề tài của đội dù đã khai không xung đột", () => {
+    expect(judgeAssignmentEligibility({ ...base, advisesTeam: true }).status).toBe("COI_CONFLICT");
+  });
+
+  it("giữ bảng điểm đã khóa của giám khảo đã rút, trừ khi có xung đột lợi ích", () => {
+    const revoked = { ...base, grantValid: false, invitationStatus: "REVOKED", scoreLocked: true };
+    expect(judgeAssignmentEligibility(revoked).status).toBe("ELIGIBLE");
+    expect(judgeAssignmentEligibility({ ...revoked, teamConflict: true }).status).toBe(
+      "COI_CONFLICT",
+    );
+    expect(judgeAssignmentEligibility({ ...revoked, scoreLocked: false }).status).toBe(
+      "JUDGE_REVOKED",
+    );
   });
 
   it("allows cancelled mentor history and a current cleared review", () => {

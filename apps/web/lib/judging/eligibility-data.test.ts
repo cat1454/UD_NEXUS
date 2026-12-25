@@ -28,6 +28,7 @@ describe("batched QT9 eligibility", () => {
       mentorBooking: {
         findMany: vi.fn().mockResolvedValue([{ teamId: "mentor", status: "DONE" }]),
       },
+      researchCompetitionLink: { findMany: vi.fn().mockResolvedValue([]) },
       judgeFacultyReview: {
         findMany: vi.fn().mockResolvedValue([
           { teamId: "clear", status: "CLEARED", rosterMemberIds: ["clear-member"] },

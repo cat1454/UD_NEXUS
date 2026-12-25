@@ -39,6 +39,7 @@ export {
   type ResearchProgressKind,
 } from "./research-progress";
 export { buildResearchTopicEvent, type ResearchTopicNotice } from "./research-topic";
+export { buildJudgeAssignmentEvent, type JudgeAssignmentNoticeInput } from "./judge-assignment";
 export { formatNotificationTime } from "./time";
 export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./results";
 export {

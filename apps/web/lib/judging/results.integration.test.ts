@@ -272,6 +272,72 @@ it("excludes draft, unlocked, replaced and ineligible scores", async () => {
   expect((await save(f.put(), f.context)).status).toBe(200);
 });
 
+it("rút giám khảo sau khi khóa điểm vẫn tính điểm đã khóa, trừ khi có xung đột (API-168)", async () => {
+  const f = await fixture();
+  const judge = f.judges[0]!;
+  const ranked = async () => {
+    const response = await rankings(f.get("rankings"), f.context);
+    expect(response.status).toBe(200);
+    return (await response.json()) as unknown;
+  };
+  const before = await ranked();
+  await prisma.invitation.updateMany({
+    where: { competitionId: f.competition.id, acceptedById: judge.id },
+    data: { status: "REVOKED", revokedAt: new Date(), revokedById: f.organizer.id },
+  });
+  expect(await ranked()).toEqual(before);
+  expect((await save(f.put(), f.context)).status).toBe(200);
+
+  await prisma.judgeConflict.create({
+    data: {
+      competitionId: f.competition.id,
+      judgeId: judge.id,
+      teamId: f.teams[0]!.id,
+      kind: "OTHER",
+      reason: "Có COI",
+    },
+  });
+  await expectError(await rankings(f.get("rankings"), f.context), 409, "SCORING_INCOMPLETE");
+});
+
+it("loại điểm của GVHD đã nhận hướng dẫn trước khi khóa, giữ điểm nếu nhận hướng dẫn về sau", async () => {
+  const f = await fixture();
+  const judge = f.judges[0]!;
+  const lockedAt = f.teams[0]!.scores[0]!.lockedAt!;
+  const project = await prisma.researchProject.create({
+    data: {
+      leadId: f.student.id,
+      advisorId: judge.id,
+      title: "Phát triển sau cuộc thi",
+      summary: "Tóm tắt",
+    },
+  });
+  await prisma.researchCompetitionLink.create({
+    data: {
+      projectId: project.id,
+      teamId: f.teams[0]!.id,
+      competitionId: f.competition.id,
+      direction: "TO_RESEARCH",
+    },
+  });
+  const decision = await prisma.researchDecision.create({
+    data: {
+      projectId: project.id,
+      actorId: judge.id,
+      stage: "ADVISOR",
+      approved: true,
+      createdAt: new Date(lockedAt.getTime() + 1000),
+    },
+  });
+  expect((await rankings(f.get("rankings"), f.context)).status).toBe(200);
+
+  await prisma.researchDecision.update({
+    where: { id: decision.id },
+    data: { createdAt: new Date(lockedAt.getTime() - 1000) },
+  });
+  await expectError(await rankings(f.get("rankings"), f.context), 409, "SCORING_INCOMPLETE");
+});
+
 it("rolls back all staged rows and the audit when writing the audit fails", async () => {
   const f = await fixture();
   const brokenSave = apiRoute(

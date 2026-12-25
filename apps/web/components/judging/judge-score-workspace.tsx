@@ -13,6 +13,7 @@ import {
   NotFoundState,
   UnsavedChangesGuard,
 } from "@/components/ui";
+import { SubmissionFileList } from "@/components/submissions/submission-file-list";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   fetchJudgeAssignment,
@@ -297,20 +298,10 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
               <h3 id="files-heading" className="font-medium">
                 Tệp đính kèm
               </h3>
-              <ul className="mt-2 space-y-2">
-                {assignment.submission.files.map((file) => (
-                  <li
-                    key={file.fileId}
-                    className="flex min-w-0 flex-wrap justify-between gap-2 text-sm"
-                  >
-                    <span className="break-all">{file.originalName}</span>
-                    <span className="text-muted">{Math.ceil(file.sizeBytes / 1024)} KB</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-3 text-sm text-muted">
-                Chưa thể xem trực tiếp tệp tải lên trong màn hình này.
-              </p>
+              <SubmissionFileList
+                submissionId={assignment.submission.submissionId}
+                files={assignment.submission.files}
+              />
             </section>
           )}
           {assignment.submission.links.length === 0 && assignment.submission.files.length === 0 && (

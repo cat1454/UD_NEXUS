@@ -18,6 +18,7 @@ import {
   organizerPrincipal,
 } from "@/lib/access/competition-organizer";
 import { lockTeamForUpdate } from "@/lib/locks/team";
+import { notifyJudgeAssignment } from "./assignment-notice";
 import type { reviewJudgeFacultyEndpoint } from "./faculty-review-endpoints";
 
 export interface ReviewJudgeFacultyDeps {
@@ -187,7 +188,7 @@ export function createReviewJudgeFacultyHandler(
               submission: { teamId: team.id },
             },
             orderBy: { id: "asc" },
-            select: { id: true, status: true },
+            select: { id: true, status: true, roundId: true, dueAt: true },
           });
           if (assignments.length > 0) {
             await tx.judgeAssignment.updateMany({
@@ -206,6 +207,13 @@ export function createReviewJudgeFacultyHandler(
                 afterData: { status: "REPLACED", competitionId: competition.id, teamId: team.id },
                 correlationId: toAuditCorrelationId(correlationId),
                 createdAt: now,
+              });
+              await notifyJudgeAssignment(tx, {
+                kind: "REPLACED",
+                judgeId: params.judgeId,
+                roundId: assignment.roundId,
+                assignmentIds: [assignment.id],
+                dueAt: assignment.dueAt,
               });
             }
           }
