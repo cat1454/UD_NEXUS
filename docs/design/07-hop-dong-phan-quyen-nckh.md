@@ -17,7 +17,7 @@ Khi tài liệu này lệch với `data/api.json` hoặc `data/db.json`, JSON l�
 | Người được mời | Dòng `research_members` có `user_id` của người gọi, `status = PENDING` |
 | Cộng sự | Dòng `research_members` có `user_id` của người gọi, `status = ACCEPTED` |
 | GVHD của đề tài | `research_projects.advisor_id` (`system_role = STAFF`, `ACTIVE`) **và** đề tài đã từng gửi: `status <> 'DRAFT'` hoặc đã có dòng `research_decisions` |
-| Cán bộ đơn vị chủ trì | Dòng `organizer_members` (cả `LEAD` và `COLLABORATOR`) của `research_projects.unit_id` đã `APPROVED`, còn hiệu lực (`revoked_at IS NULL`) **và** GVHD đã từng đồng ý: có dòng `research_decisions` với `stage = 'ADVISOR'`, `approved = true` |
+| Cán bộ đơn vị chủ trì | Dòng `organizer_members` (cả `LEAD` và `COLLABORATOR`) của `research_projects.unit_id` đã `APPROVED`, còn hiệu lực (`revoked_at IS NULL`) **và** GVHD đã từng đồng ý: có dòng `research_decisions` với `stage = 'ADVISOR'`, `approved = true`. Chủ nhiệm, cộng sự và GVHD của đề tài không có tư cách này với chính đề tài đó |
 | Trưởng nhóm / thành viên đội | `team_members.role = LEADER` / `MEMBER` của `teamId` |
 | Người ngoài | Đã đăng nhập nhưng không thuộc nhóm nào ở trên với hồ sơ đang gọi |
 
@@ -71,7 +71,7 @@ stateDiagram-v2
 
 `API-139` chuyển mọi lời mời `PENDING` sang `EXPIRED` trong cùng giao dịch với việc đổi trạng thái đề tài, và ghi sự kiện Outbox để báo cho người được mời. Mời lại chỉ làm được khi đề tài đã quay về `DRAFT`.
 
-Mỗi lần chuyển bước ghi thông báo Outbox trong cùng giao dịch (ADR-48): gửi thuyết minh báo GVHD; GVHD đồng ý báo nhóm và cán bộ đơn vị, trả lại chỉ báo nhóm; đơn vị duyệt hoặc trả báo nhóm và GVHD; nộp báo cáo báo cán bộ đơn vị; nghiệm thu báo nhóm và GVHD. Nhóm gồm chủ nhiệm và cộng sự `ACCEPTED`. Cán bộ thuộc nhóm không nhận với tư cách cán bộ. Thông báo không chép lý do hoặc nhận xét.
+Mỗi lần chuyển bước ghi thông báo Outbox trong cùng giao dịch (ADR-48): gửi thuyết minh báo GVHD; GVHD đồng ý báo nhóm và cán bộ đơn vị, trả lại chỉ báo nhóm; đơn vị duyệt hoặc trả báo nhóm và GVHD; nộp báo cáo báo cán bộ đơn vị; nghiệm thu báo nhóm và GVHD. Nhóm gồm chủ nhiệm và cộng sự `ACCEPTED`. Cán bộ thuộc nhóm hoặc là GVHD không nhận với tư cách cán bộ. Thông báo không chép lý do hoặc nhận xét.
 
 ## 4. Ma trận phân quyền
 
@@ -143,7 +143,7 @@ Mỗi QT có ít nhất 1 ca hợp lệ và 1 ca vi phạm. Ca có hai yêu cầ
 | `NCKH-TC-09` | `QT14` | GVHD trả về kèm `reason` → chủ nhiệm sửa, gửi lại → GVHD đồng ý → đơn vị trả về kèm `reason` → chủ nhiệm gửi lại → cán bộ gọi `API-141` | Lần gửi cuối về `AWAITING_ADVISOR`, không lên thẳng `AWAITING_UNIT`; `API-141` của cán bộ lúc này trả `409 CONFLICT`; `research_decisions` có đủ 3 dòng theo thứ tự thời gian |
 | `NCKH-TC-10` | `QT14` | Hai yêu cầu `API-141` (1 duyệt, 1 trả về) gửi song song khi `AWAITING_UNIT` | Đúng 1 yêu cầu `200`, yêu cầu còn lại `409 CONFLICT`; chỉ thêm 1 dòng `research_decisions` cho bước `UNIT` |
 | `NCKH-TC-11` | `QT15` | Chủ nhiệm gọi `API-142` khi `AWAITING_UNIT`; sau đó khi đã `AWAITING_ACCEPTANCE` gọi lần 2 | Cả hai `409 CONFLICT`; chỉ có tối đa 1 dòng `research_reports` |
-| `NCKH-TC-12` | `QT15` | Đề tài `AWAITING_ACCEPTANCE` của đơn vị A: (a) cán bộ đơn vị B gọi `API-143`; (b) cán bộ từng thuộc đơn vị A nhưng đã bị thu hồi (`revoked_at` có giá trị) gọi `API-143` và `API-155`; (c) cán bộ đơn vị A còn hiệu lực ghi `PASS` kèm `comment`, rồi gọi lần 2 | (a), (b) `404 NOT_FOUND`; (c) lần 1 `201`, đề tài `CLOSED`; lần 2 `409 CONFLICT` |
+| `NCKH-TC-12` | `QT15` | Đề tài `AWAITING_ACCEPTANCE` của đơn vị A: (a) cán bộ đơn vị B gọi `API-143`; (b) cán bộ từng thuộc đơn vị A nhưng đã bị thu hồi (`revoked_at` có giá trị) gọi `API-143` và `API-155`; (c) GVHD đồng thời là Chủ trì đơn vị A gọi `API-141` rồi `API-143`; (d) cán bộ đơn vị A còn hiệu lực ghi `PASS` kèm `comment`, rồi gọi lần 2 | (a), (b), (c) `404 NOT_FOUND`; (d) lần 1 `201`, đề tài `CLOSED`; lần 2 `409 CONFLICT` |
 | `NCKH-TC-13` | `QT16` | Chủ nhiệm gọi `API-146` khi đề tài `CLOSED` với `outcome = FAIL`, và khi đề tài đang `ACTIVE` | Cả hai `409 CONFLICT`; không tạo đội |
 | `NCKH-TC-14` | `QT16` | Đề tài `CLOSED + PASS` có 2 cộng sự và 1 báo cáo; chủ nhiệm gọi `API-146` vào cuộc thi X rồi mời sinh viên D vào đội mới. D gọi `API-145` và `API-155` của đề tài nguồn | Đội mới chỉ có tên và tóm tắt được chép, `source = RESEARCH`, 1 thành viên `LEADER`; D nhận `404` ở cả hai endpoint |
 | `NCKH-TC-15` | `QT16` | Đội cũ có `project_summary = NULL`: Trưởng nhóm gọi `API-147` không gửi `projectSummary`, rồi gọi lại có `projectSummary` | Lần 1 `400 VALIDATION_ERROR`, không đổi dữ liệu. Lần 2 `201`: ghi `teams.project_summary`, tạo đề tài `DRAFT` và liên kết trong cùng giao dịch |
@@ -163,3 +163,4 @@ TV1 chốt ngày 07/12/2026, ghi ở làm rõ số 18 (Tab 1) và [ADR-17](../pr
 4. **Được mời lại người đã từ chối hoặc có lời mời hết hạn,** sau thời gian chờ mặc định 24 giờ (tham số môi trường). `API-137` cập nhật dòng cũ về `PENDING`, giữ khóa `UNIQUE(project_id, user_id)`.
 5. **Tên đội tạo từ đề tài tự rút gọn và thêm số** (TV1 chốt ngày 22/12/2026, T-161). Tên đề tài tối đa 255 ký tự, tên đội tối đa 120 và không trùng trong cuộc thi. `API-146` cắt tên dài kèm `…`, trùng thì thêm ` (2)`, ` (3)`..., tổng không quá 120 ký tự. Không trả lỗi vì đề tài `CLOSED` không sửa tên được.
 6. **Giới hạn theo Quyết định 3226/QĐ-ĐHĐN** (TV1 chốt ngày 24/12/2026, ADR-56). Mỗi GVHD tối đa 2 đề tài cùng lúc, mỗi đề tài tối đa 5 sinh viên tính cả chủ nhiệm. Đổi được bằng `RESEARCH_ADVISOR_MAX_PROJECTS` và `RESEARCH_PROJECT_MAX_STUDENTS`.
+7. **GVHD không tự duyệt, không tự nghiệm thu** (TV1 giao sửa ngày 25/12/2026). GVHD kiêm cán bộ đơn vị nhận `404` ở `API-141`, `API-143`. Nếu GVHD là cán bộ duy nhất của đơn vị thì chặn sớm: `API-139` trả `400` ở `unitId`, `API-140` trả `409` khi đồng ý, để đề tài không kẹt ở bước không ai duyệt được.

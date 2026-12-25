@@ -1923,7 +1923,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/judge-assignments",
       "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: roundId / Body: mode (AUTO|MANUAL), assignments[{submissionId, judgeIds[]}]. AUTO: mỗi phần tử xác định bài, judgeIds phải []; chọn đúng 2 giám khảo hợp lệ còn thiếu theo số phân công ASSIGNED/IN_PROGRESS/LOCKED tăng dần rồi judgeId. MANUAL: judgeIds là cặp cần thêm, assignment hiện tại được giữ nguyên; gửi lại cặp đang có là idempotent.",
-      "responses": "201 {data:[{submissionId,judgeId,assignmentId,status}]} / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED (sau xử lý mỗi bài phải có ít nhất 2 giám khảo hợp lệ) / 409 COI_CONFLICT (MANUAL có COI trực tiếp/khoa đã xác nhận/từng cố vấn) / 409 CONFLICT (PENDING_REVIEW trả details.reason=FACULTY_REVIEW_PENDING; lời mời không ACCEPTED/bị rút; người trong BTC của cuộc thi trả details.reason=JUDGE_IS_ORGANIZER; vòng hoặc bài không hợp lệ; quá hạn)"
+      "responses": "201 {data:[{submissionId,judgeId,assignmentId,status}]}; báo mỗi giám khảo một thông báo gộp số bài mới kèm hạn chấm / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED (sau xử lý mỗi bài phải có ít nhất 2 giám khảo hợp lệ) / 409 COI_CONFLICT (MANUAL có COI trực tiếp/khoa đã xác nhận/từng cố vấn/đã đồng ý hướng dẫn đề tài của đội) / 409 CONFLICT (PENDING_REVIEW trả details.reason=FACULTY_REVIEW_PENDING; lời mời không ACCEPTED/bị rút; người trong BTC của cuộc thi trả details.reason=JUDGE_IS_ORGANIZER; vòng hoặc bài không hợp lệ; quá hạn)"
     },
     {
       "id": "API-99",
@@ -1939,7 +1939,7 @@
       "path": "/api/v1/organizer/judge-assignments/{assignmentId}/replace",
       "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: assignmentId / Body: newJudgeId, reason",
-      "responses": "200 {assignmentId,status:REPLACED,replacedById,replacement:{assignmentId,judgeId,status:ASSIGNED}}; chỉ cho assignment ASSIGNED/IN_PROGRESS có dueAt khác NULL và dueAt < giờ máy chủ; giữ score/history, không thay LOCKED/REPLACED, không thay cùng/đã active judge, không làm dưới 2 giám khảo hợp lệ; audit cùng transaction / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED / 409 COI_CONFLICT / 409 CONFLICT"
+      "responses": "200 {assignmentId,status:REPLACED,replacedById,replacement:{assignmentId,judgeId,status:ASSIGNED}}; chỉ cho assignment ASSIGNED/IN_PROGRESS có dueAt khác NULL và dueAt < giờ máy chủ; giữ score/history, không thay LOCKED/REPLACED, không thay cùng/đã active judge, không làm dưới 2 giám khảo hợp lệ; audit và báo cả người nhận bài lẫn người bị thay trong cùng transaction / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED / 409 COI_CONFLICT / 409 CONFLICT"
     },
     {
       "id": "API-100",
@@ -1955,7 +1955,7 @@
       "path": "/api/v1/organizer/scores/{scoreId}/unlock",
       "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: scoreId / Body: reason",
-      "responses": "200 {scoreId,status:UNLOCKED,assignmentId,assignmentStatus:IN_PROGRESS}; chỉ mở score và assignment LOCKED; kết quả STAGED vẫn cho phép, PUBLISHED tại đúng vòng trả 409 RESULTS_ALREADY_PUBLISHED; giữ nguyên average/comment/score_items, lưu unlocked_by_id/unlock_reason, audit và notify Giám khảo idempotent trong cùng transaction / 404 NOT_FOUND / 409 COI_CONFLICT / 409 CONFLICT / 409 RESULTS_ALREADY_PUBLISHED"
+      "responses": "200 {scoreId,status:UNLOCKED,assignmentId,assignmentStatus:IN_PROGRESS}; chỉ mở score và assignment LOCKED; kết quả STAGED vẫn cho phép, PUBLISHED tại đúng vòng trả 409 RESULTS_ALREADY_PUBLISHED; giữ nguyên average/comment/score_items, lưu unlocked_by_id/unlock_reason, audit và notify Giám khảo idempotent trong cùng transaction / 404 NOT_FOUND / 409 COI_CONFLICT / 409 CONFLICT (gồm giám khảo đã rút) / 409 RESULTS_ALREADY_PUBLISHED"
     },
     {
       "id": "API-101",
@@ -2525,7 +2525,7 @@
       "path": "/api/v1/research-projects/{id}/advisor-decision",
       "roles": "GVHD",
       "input": "Path: id / Body: accept (boolean), reason (bắt buộc nếu accept = false)",
-      "responses": "200 trạng thái mới (AWAITING_UNIT hoặc trả DRAFT); báo chủ nhiệm và cộng sự đã nhận lời, đồng ý thì báo thêm cán bộ đơn vị / 400 VALIDATION_ERROR (thiếu reason khi từ chối) / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái, hoặc đồng ý khi đang hướng dẫn đủ 2 đề tài)"
+      "responses": "200 trạng thái mới (AWAITING_UNIT hoặc trả DRAFT); báo chủ nhiệm và cộng sự đã nhận lời, đồng ý thì báo thêm cán bộ đơn vị / 400 VALIDATION_ERROR (thiếu reason khi từ chối) / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái, đồng ý khi đang hướng dẫn đủ 2 đề tài, hoặc đồng ý khi mình là cán bộ duy nhất của đơn vị)"
     },
     {
       "id": "API-141",
@@ -2965,7 +2965,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/invitations/{invitationId}/revoke",
       "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: competitionId, invitationId (lời mời JUDGE/MENTOR của cuộc thi) / Body: reason (bắt buộc, ≤ 500 ký tự, không ghi dữ liệu cá nhân)",
-      "responses": "200 {invitationId, status: REVOKED}: PENDING hoặc ACCEPTED → REVOKED, ghi revoked_at, revoked_by_id; với ACCEPTED ghi audit_logs JUDGE_REMOVED/MENTOR_REMOVED. Rút Cố vấn: hủy (is_cancelled) các khung giờ chưa có lịch của người đó trong cuộc thi trong cùng giao dịch. Giữ nguyên phân công LOCKED, điểm, judge_conflicts, mentor_bookings DONE và biên bản góp ý (QT9 vẫn tính người từng cố vấn đội). Khóa theo cùng quy ước với phân công Giám khảo và đặt lịch cố vấn. Quyền mất ở request/sự kiện kế tiếp, không thu hồi phiên / 400 VALIDATION_ERROR / 404 NOT_FOUND (lời mời không thuộc cuộc thi hoặc là ORGANIZER_MEMBER) / 409 CONFLICT (Giám khảo còn phân công ASSIGNED/IN_PROGRESS: thay bằng API-99 trước; Cố vấn còn lịch BOOKED chưa diễn ra; lời mời đã EXPIRED/REVOKED)"
+      "responses": "200 {invitationId, status: REVOKED}: PENDING hoặc ACCEPTED → REVOKED, ghi revoked_at, revoked_by_id; với ACCEPTED ghi audit_logs JUDGE_REMOVED/MENTOR_REMOVED. Rút Cố vấn: hủy (is_cancelled) các khung giờ chưa có lịch của người đó trong cuộc thi trong cùng giao dịch. Giữ nguyên phân công LOCKED, điểm (vẫn tính khi xếp hạng), judge_conflicts, mentor_bookings DONE và biên bản góp ý (QT9 vẫn tính người từng cố vấn đội). Khóa theo cùng quy ước với phân công Giám khảo và đặt lịch cố vấn. Quyền mất ở request/sự kiện kế tiếp, không thu hồi phiên / 400 VALIDATION_ERROR / 404 NOT_FOUND (lời mời không thuộc cuộc thi hoặc là ORGANIZER_MEMBER) / 409 CONFLICT (Giám khảo còn phân công ASSIGNED/IN_PROGRESS: thay bằng API-99 trước; Cố vấn còn lịch BOOKED chưa diễn ra; lời mời đã EXPIRED/REVOKED)"
     },
     {
       "id": "API-169",
