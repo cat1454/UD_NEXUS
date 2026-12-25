@@ -36,6 +36,7 @@ it("trang mặc định theo vai trò và home của không gian sinh viên là 
   expect(defaultHomePath({ ...student, system: "STAFF", organizer: true })).toBe("/organizer");
   expect(defaultHomePath({ ...student, system: "STAFF", judge: true })).toBe("/judge/assignments");
   expect(defaultHomePath({ ...student, system: "STAFF" })).toBe("/competitions");
+  expect(defaultHomePath({ ...student, system: "STAFF", advisor: true })).toBe("/lecturer");
   expect(navigation(student, "/organizer").choices[0]?.home).toBe("/feed");
 });
 it("đích khi bấm logo/tên thương hiệu là /home cho người đã đăng nhập, không thêm mục Trang chủ riêng (T-420)", () => {
@@ -83,9 +84,12 @@ it("sinh viên có năm mục trên desktop, đúng thứ tự năm mục dướ
 it("chỉ hiện vai trò theo phạm vi có thật, không tự cấp quyền NCKH", () => {
   const staff = { ...student, system: "STAFF", organizer: true };
   expect(navigation(staff, "/research/advisor").sidebar).toBe(false);
-  expect(
-    navigation({ ...staff, advisor: true, researchUnit: true }, "/research/advisor").current.root,
-  ).toBe("/research/advisor");
+  for (const path of ["/lecturer", "/research/advisor"]) {
+    expect(
+      navigation({ ...staff, advisor: true, researchUnit: true }, path).current.root,
+      path,
+    ).toBe("/lecturer");
+  }
   expect(
     navigation({ ...student, advisor: true, researchUnit: true }, "/research/unit").choices,
   ).toHaveLength(1);
@@ -103,6 +107,12 @@ it("chỉ hiện vai trò theo phạm vi có thật, không tự cấp quyền N
   expect(navigation(staff, "/organizer/units/u1/members").active?.href).toBe(
     "/organizer/units/new",
   );
+});
+it("cán bộ và Quản trị viên không thấy Bảng tin vì trang đó chỉ mở cho khách và sinh viên", () => {
+  for (const system of ["STAFF", "ADMIN"]) {
+    const nav = navigation({ ...student, system }, "/competitions");
+    expect(nav.current.items.map((item) => item.href)).toEqual(["/competitions"]);
+  }
 });
 it("phiên hạn chế chỉ thấy trạng thái tài khoản dù có nhiều vai trò", () => {
   const nav = navigation(

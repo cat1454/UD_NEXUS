@@ -26,6 +26,17 @@ describe("SignInCard", () => {
     expect(markup).not.toContain("aria-busy");
   });
 
+  it("chọn lối Giảng viên: đánh dấu đúng lối, giữ một nút Google và có hướng dẫn cho người được mời", () => {
+    const markup = html(
+      <SignInCard audience="lecturer" error={null} isRedirecting={false} onSignIn={noop} />,
+    );
+    expect(markup).toContain("Đăng nhập dành cho giảng viên");
+    expect(markup).toMatch(/aria-current="page"[^>]*>Giảng viên</);
+    expect(markup).toContain('href="/login?returnTo=%2Flecturer%2Flink"');
+    expect(markup.match(/Đăng nhập với Google/g)).toHaveLength(1);
+    expect(markup).toContain('href="/api/v1/auth/oidc/google/start?returnTo=%2Finvitations"');
+  });
+
   it("đang chuyển hướng: nút đổi nhãn, aria-busy và khóa bấm lặp", () => {
     const markup = html(<SignInCard error={null} isRedirecting onSignIn={noop} />);
     expect(markup).toContain("Đang chuyển hướng sang Google…");
@@ -92,6 +103,14 @@ describe("ConsentCard", () => {
       expect(box).not.toContain("checked");
       expect(box).not.toContain("disabled");
     }
+  });
+
+  it("không hỏi mã số sinh viên ở lối Giảng viên", () => {
+    const lecturer = html(
+      <ConsentCard audience="lecturer" isSubmitting={false} problem={null} onSubmit={noop} />,
+    );
+    expect(lecturer).not.toContain("Mã số sinh viên");
+    expect(lecturer.match(/type="checkbox"/g)).toHaveLength(2);
   });
 
   it("mỗi ô có nhãn, mô tả nối bằng aria-describedby, nhóm có legend", () => {

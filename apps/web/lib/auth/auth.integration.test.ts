@@ -124,6 +124,30 @@ describe("completeOidcLogin (QT1)", () => {
     });
   });
 
+  it("email cán bộ dùng Google Workspace: vào thẳng vai trò STAFF, có nhật ký (ADR-57)", async () => {
+    await prisma.emailDomain.create({
+      data: {
+        universityId: vkuId,
+        domain: "canbo.vku.udn.vn",
+        accountType: "STAFF",
+        provider: "GOOGLE",
+      },
+    });
+    const lecturer = identity("gv.a@canbo.vku.udn.vn");
+    const result = await completeOidcLogin(prisma, lecturer, TEST_NOW);
+
+    expect(result.systemRole).toBe("STAFF");
+    expect(
+      await prisma.auditLog.count({
+        where: { targetId: result.userId, action: "SYSTEM_ROLE_CHANGED" },
+      }),
+    ).toBe(1);
+
+    // Quản trị viên thu hồi thì lần đăng nhập sau không tự cấp lại.
+    await prisma.user.update({ where: { id: result.userId }, data: { systemRole: "STUDENT" } });
+    expect((await completeOidcLogin(prisma, lecturer, TEST_NOW)).systemRole).toBe("STUDENT");
+  });
+
   it("đăng nhập lại không tạo tài khoản mới và không hạ huy hiệu", async () => {
     const first = identity("sv.e@vku.udn.vn");
     const created = await completeOidcLogin(prisma, first, TEST_NOW);

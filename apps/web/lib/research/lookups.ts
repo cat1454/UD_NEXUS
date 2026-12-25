@@ -48,6 +48,21 @@ export function listResearchUnitsRoute(deps: ResearchDeps) {
   });
 }
 
+/**
+ * Đồng bộ với quy tắc kiểm tra GVHD ở T-153/T-155: tài khoản STAFF chưa ẩn danh hóa, đang ACTIVE hoặc
+ * ANON_RESTRICTED đã hết hạn (anon_restricted_until <= now).
+ */
+export function eligibleAdvisorWhere(now: Date) {
+  return {
+    systemRole: "STAFF",
+    anonymizedAt: null,
+    OR: [
+      { accountStatus: "ACTIVE" },
+      { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil: { lte: now } },
+    ],
+  } satisfies Prisma.UserWhereInput;
+}
+
 export function listResearchAdvisorsRoute(deps: ResearchDeps) {
   return authorizedApiRoute(listResearchAdvisorsEndpoint, async (request) => {
     const prisma = deps.prisma();
@@ -56,15 +71,8 @@ export function listResearchAdvisorsRoute(deps: ResearchDeps) {
 
     return async ({ query }) => {
       const q = query.q && query.q.length > 0 ? query.q : undefined;
-      // Đồng bộ với quy tắc kiểm tra GVHD ở T-153/T-155: tài khoản STAFF chưa ẩn danh hóa,
-      // đang ACTIVE hoặc ANON_RESTRICTED đã hết hạn (anon_restricted_until <= now).
       const where: Prisma.UserWhereInput = {
-        systemRole: "STAFF",
-        anonymizedAt: null,
-        OR: [
-          { accountStatus: "ACTIVE" },
-          { accountStatus: "ANON_RESTRICTED", anonRestrictedUntil: { lte: now } },
-        ],
+        ...eligibleAdvisorWhere(now),
         ...(query.universityId !== undefined ? { universityId: query.universityId } : {}),
         ...(q !== undefined ? { fullName: { contains: q, mode: "insensitive" } } : {}),
       };

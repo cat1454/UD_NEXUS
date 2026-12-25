@@ -435,4 +435,79 @@ describe("API-121 & API-122 quản trị tên miền trên PostgreSQL thật (A0
     expect(afterRollback.isActive).toBe(true);
     expect(afterRollback.tenantId).toBe("22222222-3333-4444-5555-666666666666");
   });
+
+  it("không đặt tên miền đang có sinh viên cho Cán bộ, giảng viên (ADR-57)", async () => {
+    const patch = apiRoute(
+      updateAdminEmailDomainEndpoint,
+      createUpdateAdminEmailDomainHandler(makeDeps()),
+    );
+    const create = apiRoute(
+      createAdminEmailDomainEndpoint,
+      createCreateAdminEmailDomainHandler(makeDeps()),
+    );
+    const row = await prisma.emailDomain.create({
+      data: {
+        domain: "nham.udn.vn",
+        universityId: dutId,
+        accountType: "STUDENT",
+        provider: "GOOGLE",
+      },
+    });
+    const setType = (body: object) =>
+      patch(
+        new Request(`${ORIGIN}/api/v1/admin/email-domains/${row.id}`, {
+          method: "PATCH",
+          headers: authHeaders(adminCookie, adminCsrf),
+          body: JSON.stringify(body),
+        }),
+        { params: Promise.resolve({ domainId: row.id }) },
+      );
+    const addUser = (email: string, data: object = {}) =>
+      prisma.user.create({
+        data: {
+          email,
+          fullName: "Người dùng thử",
+          authProvider: "GOOGLE",
+          providerSubject: `sub-${email}`,
+          systemRole: "STUDENT",
+          verificationStatus: "DOMAIN_VERIFIED",
+          ...data,
+        },
+      });
+    // Không tính: tên miền con khác, tài khoản chưa xác minh.
+    await addUser("a@sv.nham.udn.vn");
+    await addUser("b@nham.udn.vn", { verificationStatus: "UNVERIFIED" });
+    const student = await addUser("c@gmail.com", { schoolEmail: "sv.c@nham.udn.vn" });
+
+    const auditCount = audits.length;
+    const blocked = await setType({ accountType: "STAFF" });
+    expect(blocked.status).toBe(409);
+    const error = (await blocked.json()) as ErrorBody;
+    expect(error.message).toContain("1 tài khoản sinh viên");
+    expect(error.hint).toMatch(/\S/);
+    expect(audits).toHaveLength(auditCount);
+    expect((await setType({ tenantId: null, provider: "MICROSOFT" })).status).toBe(200);
+
+    // Đổi vai trò người khai nhầm rồi thì đặt được; sửa tiếp tên miền STAFF không kiểm lại.
+    await prisma.user.update({ where: { id: student.id }, data: { systemRole: "STAFF" } });
+    expect((await setType({ accountType: "STAFF" })).status).toBe(200);
+    await addUser("d@nham.udn.vn");
+    expect((await setType({ isActive: false })).status).toBe(200);
+
+    await addUser("e@moi.udn.vn");
+    const created = await create(
+      new Request(`${ORIGIN}/api/v1/admin/email-domains`, {
+        method: "POST",
+        headers: authHeaders(adminCookie, adminCsrf),
+        body: JSON.stringify({
+          domain: "moi.udn.vn",
+          universityId: dutId,
+          accountType: "STAFF",
+          provider: "GOOGLE",
+        }),
+      }),
+    );
+    expect(created.status).toBe(409);
+    expect(await prisma.emailDomain.count({ where: { domain: "moi.udn.vn" } })).toBe(0);
+  });
 });

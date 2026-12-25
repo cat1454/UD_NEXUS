@@ -299,6 +299,32 @@ describe("Sinh viên Google Workspace đã xác minh", () => {
 });
 
 describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Redis + Mailpit", () => {
+  it("lối Giảng viên từ chối email sinh viên trước khi gửi mã, vẫn nhận tên miền dùng chung", async () => {
+    const auth = await createUserWithSession(`personal.${randomUUID().slice(0, 6)}@gmail.com`);
+    const requestOtp = apiRoute(
+      requestSchoolEmailOtpEndpoint,
+      createRequestSchoolEmailOtpHandler(makeDeps()),
+    );
+    const request = (schoolEmail: string) => {
+      touchedSchoolEmails.add(schoolEmail);
+      return requestOtp(
+        authedJson("/api/v1/me/school-email/request-otp", "POST", auth.token, auth.csrf, {
+          schoolEmail,
+          forStaffRole: true,
+        }),
+        noParams,
+      );
+    };
+
+    const student = await request(`sv-${randomUUID().slice(0, 8)}@sv1.dut.udn.vn`);
+    expect(student.status).toBe(400);
+    expect(((await student.json()) as ErrorBody).message).toBe(
+      "Đây là email sinh viên của trường.",
+    );
+    // Lần bị từ chối không tính vào giới hạn 60 giây, và VKU chỉ có một tên miền nên vẫn nhận mã.
+    expect((await request(`gv-${randomUUID().slice(0, 8)}@vku.udn.vn`)).status).toBe(202);
+  });
+
   it("từ chối tên miền ngoài danh sách, tên miền tắt hoặc trường ngừng", async () => {
     const auth = await createUserWithSession(`personal.${randomUUID().slice(0, 6)}@gmail.com`);
     const requestOtp = apiRoute(
@@ -318,9 +344,9 @@ describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Red
     }
   });
 
-  it("gửi OTP vào Mailpit, đọc mã qua API Mailpit, xác minh thành công cho Microsoft 365 và không nâng vai trò", async () => {
+  it("gửi OTP vào Mailpit, đọc mã qua API Mailpit, xác minh email cán bộ Microsoft 365 và đổi vai trò sang STAFF", async () => {
     const auth = await createUserWithSession(`personal.${randomUUID().slice(0, 6)}@gmail.com`);
-    // Dùng tên miền STAFF (@dut.udn.vn) để kiểm tra chắc chắn systemRole vẫn là STUDENT.
+    // Tên miền cán bộ (@dut.udn.vn) nên tài khoản chuyển sang STAFF (ADR-57).
     const targetSchoolEmail = `otp-${randomUUID().slice(0, 8)}@dut.udn.vn`;
     const deps = makeDeps();
     const requestOtp = apiRoute(
@@ -375,7 +401,7 @@ describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Red
     expect(wrongRes.status).toBe(400);
     expect(((await wrongRes.json()) as ErrorBody).errorCode).toBe("OTP_INVALID_OR_EXPIRED");
 
-    // Gửi đúng mã đọc từ Mailpit → cấp DOMAIN_VERIFIED ngay, giữ nguyên systemRole = STUDENT.
+    // Gửi đúng mã đọc từ Mailpit → cấp DOMAIN_VERIFIED ngay và đổi systemRole = STAFF.
     const okRes = await verifyOtp(
       authedJson("/api/v1/me/school-email/verify-otp", "POST", auth.token, auth.csrf, {
         schoolEmail: targetSchoolEmail,
@@ -389,6 +415,7 @@ describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Red
       schoolEmail: targetSchoolEmail,
       verificationStatus: "DOMAIN_VERIFIED",
       verifiedAt: TEST_NOW.toISOString(),
+      systemRole: "STAFF",
     });
 
     const user = await prisma.user.findUniqueOrThrow({ where: { id: auth.userId } });
@@ -396,8 +423,20 @@ describe("API-133 & API-134: xác minh email trường bằng OTP 6 số qua Red
       universityId: dutId,
       schoolEmail: targetSchoolEmail,
       verificationStatus: "DOMAIN_VERIFIED",
-      systemRole: "STUDENT",
+      systemRole: "STAFF",
     });
+    expect(
+      await prisma.auditLog.findMany({
+        where: { targetId: auth.userId, action: "SYSTEM_ROLE_CHANGED" },
+        select: { actorId: true, beforeData: true, afterData: true },
+      }),
+    ).toEqual([
+      {
+        actorId: auth.userId,
+        beforeData: { systemRole: "STUDENT" },
+        afterData: { systemRole: "STAFF" },
+      },
+    ]);
 
     // Mã đã dùng bị xóa khỏi Redis; gửi lại mã cũ bị từ chối.
     expect(await redis.exists(otpKey)).toBe(0);

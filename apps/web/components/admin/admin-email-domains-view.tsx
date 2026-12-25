@@ -45,6 +45,7 @@ import {
   domainsEmptyCopy,
   hasActiveDomainFilter,
   providerText,
+  staffDomainConsequence,
   withDomainCounts,
   type DomainAccountType,
   type DomainProvider,
@@ -193,6 +194,9 @@ export function AdminEmailDomainsView() {
   const [editApiError, setEditApiError] = useState<ApiProblem | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // Hỏi lại trước khi lưu một tên miền tự cấp vai trò giảng viên (ADR-57).
+  const [isConfirmingStaff, setIsConfirmingStaff] = useState(false);
+
   // Bật/tắt trên dòng
   const [disableTarget, setDisableTarget] = useState<EmailDomainItem | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -283,6 +287,8 @@ export function AdminEmailDomainsView() {
     };
   }, [domainsKey, domainsUrl]);
 
+  const staffDomain = editing?.domain ?? createDomain.trim().toLowerCase();
+
   function clearRowFeedback() {
     setFeedback(null);
     setPoppedId(null);
@@ -311,7 +317,7 @@ export function AdminEmailDomainsView() {
     clearRowFeedback();
   }
 
-  async function handleCreateDomain() {
+  async function handleCreateDomain(isStaffConfirmed = false) {
     const parsed = createEmailDomainFormSchema.safeParse({
       domain: createDomain,
       universityId: createUniversityId,
@@ -324,6 +330,10 @@ export function AdminEmailDomainsView() {
     });
     if (!parsed.success) {
       setCreateFormError(parsed.error.issues[0]?.message ?? "Thông tin tên miền chưa hợp lệ.");
+      return;
+    }
+    if (parsed.data.accountType === "STAFF" && !isStaffConfirmed) {
+      setIsConfirmingStaff(true);
       return;
     }
 
@@ -363,7 +373,7 @@ export function AdminEmailDomainsView() {
     clearRowFeedback();
   }
 
-  async function handleUpdateDomain() {
+  async function handleUpdateDomain(isStaffConfirmed = false) {
     if (editing === null) return;
     const parsed = updateEmailDomainFormSchema.safeParse({
       accountType: editAccountType,
@@ -379,6 +389,11 @@ export function AdminEmailDomainsView() {
     });
     if (!parsed.success) {
       setEditFormError(parsed.error.issues[0]?.message ?? "Thông tin cập nhật chưa hợp lệ.");
+      return;
+    }
+    const becomesStaff = editing.accountType !== "STAFF" && editAccountType === "STAFF";
+    if (becomesStaff && !isStaffConfirmed) {
+      setIsConfirmingStaff(true);
       return;
     }
     const { isActive: _unchanged, ...body } = parsed.data;
@@ -702,8 +717,21 @@ export function AdminEmailDomainsView() {
         loading={togglingId !== null}
       />
 
+      <ConfirmDialog
+        open={isConfirmingStaff}
+        onClose={() => setIsConfirmingStaff(false)}
+        onConfirm={() => {
+          setIsConfirmingStaff(false);
+          void (editing === null ? handleCreateDomain(true) : handleUpdateDomain(true));
+        }}
+        title={`Dùng ${staffDomain} cho Cán bộ, giảng viên?`}
+        description={staffDomainConsequence(staffDomain)}
+        confirmLabel="Dùng cho giảng viên"
+        icon="alert"
+      />
+
       <Dialog
-        open={createOpen}
+        open={createOpen && !isConfirmingStaff}
         onClose={() => {
           if (!creating) setCreateOpen(false);
         }}
@@ -826,7 +854,7 @@ export function AdminEmailDomainsView() {
       </Dialog>
 
       <Dialog
-        open={editing !== null}
+        open={editing !== null && !isConfirmingStaff}
         onClose={() => {
           if (!savingEdit) setEditing(null);
         }}

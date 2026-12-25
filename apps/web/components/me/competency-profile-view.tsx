@@ -610,6 +610,16 @@ export function CompetencyProfileView() {
               </dl>
             )}
 
+            {isStudent && profile.verificationStatus === "UNVERIFIED" && (
+              <Link
+                href={{ pathname: "/lecturer/link" }}
+                prefetch={false}
+                className="inline-flex min-h-target items-center self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Bạn là giảng viên? Liên kết email cán bộ
+              </Link>
+            )}
+
             {/* Công tắc sẵn sàng ghép đội / NCKH (API-07) — chỉ hiển thị cho sinh viên */}
             {isStudent && (
               <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-page/60 p-2.5 sm:p-3.5">

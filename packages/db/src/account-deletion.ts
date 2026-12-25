@@ -13,6 +13,7 @@ export const REDACTED_CONTENT = "[Nội dung đã xóa theo yêu cầu]";
 const OPEN_REQUEST = ["PENDING", "PROCESSING"];
 const FINISHED_COMPETITION = ["RESULTS_PUBLISHED", "ARCHIVED"];
 const TRANSACTION_TIMEOUT_MS = 60_000;
+const TOPIC_ADVISOR_LEFT = "Giảng viên không còn dùng hệ thống.";
 const EXPORT_CANCELLED = "Tài khoản đã được xóa theo yêu cầu.";
 
 /**
@@ -156,6 +157,37 @@ async function clearTeamApplications(tx: Tx, userId: string, now: Date): Promise
   await tx.teamApplication.updateMany({ where: { applicantId: userId }, data: { message: null } });
 }
 
+/** Rút đơn đề tài gợi ý đang chờ, xóa lời nhắn, và đóng các đề tài gợi ý người này còn mở (ADR-58). */
+async function clearResearchTopics(tx: Tx, userId: string, now: Date): Promise<void> {
+  // Khóa đề tài trước đơn, cùng thứ tự với Web, để không có đơn mới chen vào lúc đóng.
+  await tx.$queryRaw`
+    SELECT id FROM research_topics
+    WHERE (advisor_id = ${userId}::uuid AND status = 'OPEN')
+       OR id IN (SELECT topic_id FROM research_topic_applications
+                 WHERE applicant_id = ${userId}::uuid AND status = 'PENDING')
+    ORDER BY id FOR UPDATE`;
+  await tx.researchTopicApplication.updateMany({
+    where: { applicantId: userId, status: "PENDING" },
+    data: { status: "WITHDRAWN", decidedAt: now },
+  });
+  await tx.researchTopicApplication.updateMany({
+    where: { applicantId: userId },
+    data: { message: null },
+  });
+  await tx.researchTopicApplication.updateMany({
+    where: { topic: { advisorId: userId }, status: "PENDING" },
+    data: {
+      status: "DECLINED",
+      decidedAt: now,
+      decisionReason: TOPIC_ADVISOR_LEFT,
+    },
+  });
+  await tx.researchTopic.updateMany({
+    where: { advisorId: userId, status: "OPEN" },
+    data: { status: "CLOSED", updatedAt: now },
+  });
+}
+
 async function anonymizeIdentity(tx: Tx, userId: string, now: Date): Promise<void> {
   const email = `deleted+${userId}@anonymized.local`;
   await tx.user.update({
@@ -234,6 +266,7 @@ export async function processAccountDeletion(
       await anonymizeIdentity(tx, userId, now);
       await redactOwnedContent(tx, userId);
       await clearTeamApplications(tx, userId, now);
+      await clearResearchTopics(tx, userId, now);
       return { outcome: "DONE" };
     },
     { timeout: TRANSACTION_TIMEOUT_MS },

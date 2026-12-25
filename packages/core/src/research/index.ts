@@ -17,6 +17,22 @@ export {
   type ResearchTransitionInput,
 } from "./state-machine";
 export {
+  RESEARCH_ADVISING_STATUSES,
+  RESEARCH_ADVISOR_MAX_PROJECTS,
+  RESEARCH_PROJECT_MAX_STUDENTS,
+  isAdvisorAtCapacity,
+  isResearchTeamFull,
+} from "./limits";
+export {
+  RESEARCH_TOPIC_APPLICATION_STATUSES,
+  RESEARCH_TOPIC_CLOSED_REASONS,
+  RESEARCH_TOPIC_MESSAGE_MAX_LENGTH,
+  RESEARCH_TOPIC_REASON_MAX_LENGTH,
+  RESEARCH_TOPIC_STATUSES,
+  type ResearchTopicApplicationStatus,
+  type ResearchTopicStatus,
+} from "./topics";
+export {
   RESEARCH_ACCEPTANCE_OUTCOMES,
   RESEARCH_REPORT_CLEANUP,
   RESEARCH_LINK_DIRECTIONS,

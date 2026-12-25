@@ -7,6 +7,7 @@ import {
   ApiError,
   STUDENT_SYSTEM_ROLE,
   hasValidStudentIdentity,
+  isResearchTeamFull,
   pageMeta,
   toSkipTake,
 } from "@ud-nexus/core";
@@ -270,6 +271,8 @@ async function executeInviteCollaborator(
     });
   }
 
+  await assertTeamHasRoom(tx, deps, project.id, "Không mời thêm cộng sự được nữa.");
+
   if (existingInvite) {
     markWriteStarted();
     const invitedAt = deps.now();
@@ -303,6 +306,24 @@ async function executeInviteCollaborator(
       });
     }
     throw error;
+  }
+}
+
+/** Người gọi phải khóa dòng đề tài trước, để số cộng sự không đổi giữa lúc đếm và lúc ghi. */
+async function assertTeamHasRoom(
+  tx: Prisma.TransactionClient,
+  deps: ResearchDeps,
+  projectId: string,
+  hint: string,
+): Promise<void> {
+  const acceptedCount = await tx.researchMember.count({
+    where: { projectId, status: "ACCEPTED" },
+  });
+  if (isResearchTeamFull(acceptedCount, deps.projectMaxStudents)) {
+    throw new ApiError("CONFLICT", {
+      message: `Đề tài đã đủ ${deps.projectMaxStudents} sinh viên, tính cả chủ nhiệm.`,
+      hint,
+    });
   }
 }
 
@@ -391,13 +412,14 @@ async function executeRespondInvitation(
   markWriteStarted: () => void,
 ) {
   // Thứ tự khóa đồng bộ với T-155 (API-139):
-  // danh tính người trả lời → đề tài (FOR SHARE) → tài khoản người trả lời (FOR SHARE) → cập nhật lời mời.
+  // danh tính người trả lời → đề tài (FOR NO KEY UPDATE, để hai người nhận lời song song không cùng
+  // chiếm chỗ cuối) → tài khoản người trả lời (FOR SHARE) → cập nhật lời mời.
   await lockUserIdentityForUpdate(tx, session.userId);
   const [project] = await tx.$queryRaw<{ id: string; status: string }[]>`
     SELECT id, status
     FROM research_projects
     WHERE id = ${projectId}::uuid
-    FOR SHARE`;
+    FOR NO KEY UPDATE`;
   const [responder] = await tx.$queryRaw<ResearchLockedUser[]>`
     SELECT id, system_role AS "systemRole", account_status AS "accountStatus",
            anon_restricted_until AS "anonRestrictedUntil", anonymized_at AS "anonymizedAt",
@@ -430,6 +452,10 @@ async function executeRespondInvitation(
       message: "Lời mời này đã được xử lý hoặc đã hết hiệu lực.",
       hint: "Tải lại danh sách lời mời của bạn.",
     });
+  }
+
+  if (accept) {
+    await assertTeamHasRoom(tx, deps, project.id, "Liên hệ chủ nhiệm nếu bạn vẫn muốn tham gia.");
   }
 
   markWriteStarted();

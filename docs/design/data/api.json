@@ -535,8 +535,8 @@
       "method": "POST",
       "path": "/api/v1/me/school-email/request-otp",
       "roles": "Sinh viên dùng email cá nhân (chưa DOMAIN_VERIFIED)",
-      "input": "Header: X-CSRF-Token / Body: schoolEmail",
-      "responses": "202 {expiresInSeconds: 600, resendAfterSeconds: 60} lưu hash OTP vào Redis (TTL 10 phút) và gửi email tới schoolEmail / 400 SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED / 409 SCHOOL_EMAIL_TAKEN / 409 CONFLICT (đã DOMAIN_VERIFIED) / 429 RATE_LIMITED (1/60s, 5/giờ)"
+      "input": "Header: X-CSRF-Token / Body: schoolEmail, forStaffRole (mặc định false; lối Giảng viên đặt true)",
+      "responses": "202 {expiresInSeconds: 600, resendAfterSeconds: 60} lưu hash OTP vào Redis (TTL 10 phút) và gửi email tới schoolEmail / 400 SCHOOL_EMAIL_DOMAIN_NOT_ALLOWED (gồm cả email sinh viên khi forStaffRole = true và trường có tên miền cán bộ riêng) / 409 SCHOOL_EMAIL_TAKEN / 409 CONFLICT (đã DOMAIN_VERIFIED) / 429 RATE_LIMITED (1/60s, 5/giờ)"
     },
     {
       "id": "API-134",
@@ -552,7 +552,7 @@
       "path": "/api/v1/me/school-email/verify-otp",
       "roles": "Sinh viên dùng email cá nhân (chưa DOMAIN_VERIFIED)",
       "input": "Header: X-CSRF-Token / Body: schoolEmail, code (6 chữ số)",
-      "responses": "200 {universityId, schoolEmail, verificationStatus: 'DOMAIN_VERIFIED', verifiedAt} (kiểm tra và tăng bộ đếm bằng Redis Lua nguyên tử + timingSafeEqual trên SHA-256 hash; không tự nâng system_role sang STAFF/ADMIN) / 400 OTP_INVALID_OR_EXPIRED / 400 OTP_MAX_ATTEMPTS (sai quá 5 lần hủy mã) / 409 SCHOOL_EMAIL_TAKEN"
+      "responses": "200 {universityId, schoolEmail, verificationStatus: 'DOMAIN_VERIFIED', verifiedAt, systemRole} (kiểm tra và tăng bộ đếm bằng Redis Lua nguyên tử + timingSafeEqual trên SHA-256 hash; tên miền account_type = STAFF đổi system_role STUDENT sang STAFF và ghi audit_logs nếu không còn đội thi, đề tài đang mở; không bao giờ cấp ADMIN — ADR-57) / 400 OTP_INVALID_OR_EXPIRED / 400 OTP_MAX_ATTEMPTS (sai quá 5 lần hủy mã) / 409 SCHOOL_EMAIL_TAKEN"
     },
     {
       "id": "API-09",
@@ -2272,7 +2272,7 @@
       "path": "/api/v1/admin/email-domains",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Body (POST): domain, universityId, accountType (STUDENT|STAFF), provider (GOOGLE|MICROSOFT — đều kích hoạt ở v1.0 cho OIDC/OTP), tenantId (tùy chọn, dự phòng OIDC Microsoft 365 sau v1.0)",
-      "responses": "200 / 201 / 409 DOMAIN_EXISTS"
+      "responses": "200 / 201 / 409 DOMAIN_EXISTS / 409 CONFLICT khi accountType = STAFF mà đang có tài khoản sinh viên xác minh bằng tên miền đó (ADR-57)"
     },
     {
       "id": "API-122",
@@ -2288,7 +2288,7 @@
       "path": "/api/v1/admin/email-domains/{domainId}",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Path: domainId / Body: accountType, provider, tenantId, isActive",
-      "responses": "200 ghi audit_logs"
+      "responses": "200 ghi audit_logs / 409 CONFLICT khi chuyển sang STAFF mà đang có tài khoản sinh viên xác minh bằng tên miền đó (ADR-57)"
     },
     {
       "id": "API-123",
@@ -2480,7 +2480,7 @@
       "path": "/api/v1/research-projects/{id}/invitations",
       "roles": "Chủ nhiệm của đề tài DRAFT",
       "input": "Body: userId lấy từ API-148; máy chủ kiểm lại điều kiện nhận lời mời. Nếu cặp projectId/userId đã có dòng DECLINED hoặc EXPIRED và đã qua thời gian chờ mời lại (tham số môi trường, mặc định 24 giờ tính từ updated_at), cập nhật dòng đó về PENDING thay vì tạo dòng mới.",
-      "responses": "201 {inviteId, status: PENDING}, kể cả khi mời lại; 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu đề tài không còn DRAFT, cặp projectId/userId đang PENDING hoặc ACCEPTED, hoặc mời lại khi chưa hết thời gian chờ (details.availableAt ghi thời điểm mời lại được)."
+      "responses": "201 {inviteId, status: PENDING}, kể cả khi mời lại; 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu đề tài không còn DRAFT, cặp projectId/userId đang PENDING hoặc ACCEPTED, đề tài đã đủ 5 sinh viên tính cả chủ nhiệm, hoặc mời lại khi chưa hết thời gian chờ (details.availableAt ghi thời điểm mời lại được)."
     },
     {
       "id": "API-138",
@@ -2495,7 +2495,7 @@
       "path": "/api/v1/research-projects/{id}/invitations/{inviteId}",
       "roles": "Sinh viên đăng nhập là người nhận lời mời",
       "input": "Path: id và inviteId từ API-149. Body: accept (boolean). Kiểm project_id, user_id, status = PENDING và research_projects.status = DRAFT khi cập nhật.",
-      "responses": "200 {status: ACCEPTED|DECLINED}; chỉ ACCEPTED cấp quyền cộng sự. 404 NOT_FOUND nếu sai đề tài hoặc người nhận; 409 CONFLICT nếu lời mời đã xử lý, đã hết hiệu lực (EXPIRED) hoặc đề tài đã rời DRAFT."
+      "responses": "200 {status: ACCEPTED|DECLINED}; chỉ ACCEPTED cấp quyền cộng sự. 404 NOT_FOUND nếu sai đề tài hoặc người nhận; 409 CONFLICT nếu lời mời đã xử lý, đã hết hiệu lực (EXPIRED), đề tài đã rời DRAFT hoặc nhận lời khi đề tài đã đủ 5 sinh viên tính cả chủ nhiệm."
     },
     {
       "id": "API-139",
@@ -2509,7 +2509,7 @@
       "method": "POST",
       "path": "/api/v1/research-projects/{id}/submit",
       "roles": "Chủ nhiệm",
-      "input": "Không có body. Kiểm hồ sơ đã lưu: title, summary, question, objective, method, advisorId, unitId. Năm trường văn bản phải có nội dung; GVHD và đơn vị phải tồn tại, đúng vai trò. Trong cùng giao dịch chuyển mọi lời mời PENDING của đề tài sang EXPIRED và ghi sự kiện Outbox báo cho người được mời và GVHD.",
+      "input": "Không có body. Kiểm hồ sơ đã lưu: title, summary, question, objective, method, advisorId, unitId. Năm trường văn bản phải có nội dung; GVHD và đơn vị phải tồn tại, đúng vai trò; GVHD chưa đủ 2 đề tài đang hướng dẫn. Trong cùng giao dịch chuyển mọi lời mời PENDING của đề tài sang EXPIRED và ghi sự kiện Outbox báo cho người được mời và GVHD.",
       "responses": "200 {status: AWAITING_ADVISOR, expiredInvitations} (số lời mời vừa hết hiệu lực); 400 VALIDATION_ERROR kèm details liệt kê trường thiếu/sai và hint, giữ DRAFT; 404 NOT_FOUND ngoài phạm vi; 409 CONFLICT nếu trạng thái nguồn không phải DRAFT."
     },
     {
@@ -2525,7 +2525,7 @@
       "path": "/api/v1/research-projects/{id}/advisor-decision",
       "roles": "GVHD",
       "input": "Path: id / Body: accept (boolean), reason (bắt buộc nếu accept = false)",
-      "responses": "200 trạng thái mới (AWAITING_UNIT hoặc trả DRAFT); báo chủ nhiệm và cộng sự đã nhận lời, đồng ý thì báo thêm cán bộ đơn vị / 400 VALIDATION_ERROR (thiếu reason khi từ chối) / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái)"
+      "responses": "200 trạng thái mới (AWAITING_UNIT hoặc trả DRAFT); báo chủ nhiệm và cộng sự đã nhận lời, đồng ý thì báo thêm cán bộ đơn vị / 400 VALIDATION_ERROR (thiếu reason khi từ chối) / 404 NOT_FOUND (ngoài phạm vi) / 409 CONFLICT (sai trạng thái, hoặc đồng ý khi đang hướng dẫn đủ 2 đề tài)"
     },
     {
       "id": "API-141",
@@ -3535,6 +3535,168 @@
       "roles": "Quản trị viên ĐHĐN",
       "input": "Path: unitId / Body: suspended, reason (1 đến 500 ký tự)",
       "responses": "200 đơn vị sau thay đổi; ghi audit_logs và thông báo thành viên cùng giao dịch; mở lại thì hồ sơ cấp dưới đang chờ tính lại 15 ngày / 400 VALIDATION_ERROR (thiếu lý do) / 403 FORBIDDEN (không phải Quản trị ĐHĐN) / 404 NOT_FOUND / 409 CONFLICT (đơn vị chưa duyệt hoặc đã ở trạng thái đó)"
+    },
+    {
+      "id": "API-208",
+      "functions": [
+        "R01",
+        "R03"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Danh sách đề tài gợi ý của giảng viên",
+      "method": "GET",
+      "path": "/api/v1/research-topics",
+      "roles": "Người dùng đã đăng nhập",
+      "input": "Query: scope (open|applied|mine, mặc định open), q (tên, mô tả, giảng viên), page, size",
+      "responses": "200 {data: [{id, title, summary, status, advisorName, universityName, createdAt, myApplication, pendingCount}], meta}; open chỉ gồm đề tài OPEN của giảng viên còn hoạt động; pendingCount chỉ có với người đăng; không trả email"
+    },
+    {
+      "id": "API-209",
+      "functions": [
+        "R01",
+        "R03"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Đăng đề tài gợi ý",
+      "method": "POST",
+      "path": "/api/v1/research-topics",
+      "roles": "Cán bộ, giảng viên (STAFF)",
+      "input": "Header: X-CSRF-Token / Body: title (≤255), summary (≤10000), đều bắt buộc",
+      "responses": "201 {id, status: OPEN} / 400 VALIDATION_ERROR / 403 FORBIDDEN"
+    },
+    {
+      "id": "API-210",
+      "functions": [
+        "R01",
+        "R03"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Sửa hoặc đóng đề tài gợi ý",
+      "method": "PATCH",
+      "path": "/api/v1/research-topics/{id}",
+      "roles": "Giảng viên đăng đề tài",
+      "input": "Header: X-CSRF-Token / Body: title, summary hoặc status = CLOSED, ít nhất một trường",
+      "responses": "200 {id, status}; đóng thì đơn đang chờ chuyển DECLINED và báo người gửi trong cùng giao dịch / 404 NOT_FOUND (không phải người đăng) / 409 CONFLICT (đã đóng)"
+    },
+    {
+      "id": "API-211",
+      "functions": [
+        "R01",
+        "R03"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Đơn ứng tuyển của một đề tài gợi ý",
+      "method": "GET",
+      "path": "/api/v1/research-topics/{id}/applications",
+      "roles": "Giảng viên đăng đề tài",
+      "input": "Query: page, size",
+      "responses": "200 {data: [{id, status, applicantName, universityName, message, decisionReason, createdAt}], meta}; không gồm đơn đã rút, không trả email và MSSV / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-212",
+      "functions": [
+        "R01",
+        "R03"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Ứng tuyển đề tài gợi ý",
+      "method": "POST",
+      "path": "/api/v1/research-topics/{id}/applications",
+      "roles": "Sinh viên có định danh trường",
+      "input": "Header: X-CSRF-Token / Body: message bắt buộc (1–1000 ký tự sau khi trim)",
+      "responses": "201 {id, status: PENDING} và báo giảng viên / 403 FORBIDDEN, STUDENT_IDENTITY_REQUIRED / 404 NOT_FOUND / 409 CONFLICT (đề tài đã đóng; đã có đơn chưa rút, kể cả đơn bị từ chối)"
+    },
+    {
+      "id": "API-213",
+      "functions": [
+        "R01",
+        "R03"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Nhận hoặc từ chối đơn ứng tuyển",
+      "method": "PATCH",
+      "path": "/api/v1/research-topics/{id}/applications/{applicationId}",
+      "roles": "Giảng viên đăng đề tài",
+      "input": "Header: X-CSRF-Token / Body: accept (boolean), reason tùy chọn (≤500 ký tự)",
+      "responses": "200 {id, status, projectId}; nhận thì trong cùng giao dịch tạo research_projects DRAFT (chủ nhiệm là sinh viên, GVHD là người đăng), đóng đề tài gợi ý và từ chối các đơn còn chờ / 404 NOT_FOUND / 409 CONFLICT (đơn đã xử lý; giảng viên đủ RESEARCH_ADVISOR_MAX_PROJECTS; sinh viên không còn đủ điều kiện)"
+    },
+    {
+      "id": "API-214",
+      "functions": [
+        "R01",
+        "R03"
+      ],
+      "rules": [
+        "QT13"
+      ],
+      "title": "Rút đơn ứng tuyển",
+      "method": "DELETE",
+      "path": "/api/v1/research-topics/{id}/applications/{applicationId}",
+      "roles": "Sinh viên gửi đơn",
+      "input": "Header: X-CSRF-Token",
+      "responses": "200 {id, status: WITHDRAWN}; gửi lại được nếu đề tài còn mở / 404 NOT_FOUND / 409 CONFLICT (đơn đã xử lý)"
+    },
+    {
+      "id": "API-215",
+      "functions": [
+        "U02"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Gửi yêu cầu cấp vai trò Cán bộ, giảng viên",
+      "method": "POST",
+      "path": "/api/v1/me/staff-role-requests",
+      "roles": "Tài khoản STUDENT đã xác minh email trường",
+      "input": "Header: X-CSRF-Token",
+      "responses": "201 {id, status: 'PENDING', createdAt} / 409 CONFLICT (chưa xác minh email trường; email sinh viên của trường có tên miền cán bộ riêng; đã có quyền; còn đội thi hoặc đề tài đang mở; đã có yêu cầu đang chờ)"
+    },
+    {
+      "id": "API-216",
+      "functions": [
+        "A01",
+        "N14"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Danh sách yêu cầu cấp vai trò Cán bộ, giảng viên",
+      "method": "GET",
+      "path": "/api/v1/admin/staff-role-requests",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Query: status (mặc định PENDING), page, size",
+      "responses": "200 {data: [...], meta} cũ nhất trước, không gồm tài khoản đã ẩn danh hóa / 403 FORBIDDEN"
+    },
+    {
+      "id": "API-217",
+      "functions": [
+        "A01",
+        "N14"
+      ],
+      "rules": [
+        "QT1",
+        "QT12"
+      ],
+      "title": "Duyệt hoặc từ chối yêu cầu cấp vai trò Cán bộ, giảng viên",
+      "method": "PATCH",
+      "path": "/api/v1/admin/staff-role-requests/{requestId}",
+      "roles": "Quản trị viên ĐHĐN",
+      "input": "Header: X-CSRF-Token / Body: decision (APPROVE|REJECT), reason bắt buộc (1–500 ký tự sau khi trim)",
+      "responses": "200 yêu cầu sau khi xử lý; APPROVE đổi system_role sang STAFF và ghi audit_logs SYSTEM_ROLE_CHANGED trong cùng giao dịch; cả hai quyết định đều báo người gửi, từ chối thì kèm lý do / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã xử lý; tài khoản bị khóa; còn đội thi hoặc đề tài đang mở)"
     }
   ],
   "socketEvents": [

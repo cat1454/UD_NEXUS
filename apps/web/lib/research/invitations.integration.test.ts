@@ -600,3 +600,60 @@ describe("Tranh chấp đồng thời trên PostgreSQL thật (T-154 ↔ T-155)"
     ).toBe(0);
   });
 });
+
+describe("Giới hạn 5 sinh viên mỗi đề tài (QT13, QĐ 3226/QĐ-ĐHĐN)", () => {
+  async function addMembers(projectId: string, count: number, status: string) {
+    const members = [];
+    for (let index = 0; index < count; index += 1) {
+      const user = await createEligibleStudent();
+      const member = await db.prisma.researchMember.create({
+        data: { projectId, userId: user.id, status },
+      });
+      members.push({ user, member });
+    }
+    return members;
+  }
+
+  it("API-137 trả 409 khi đã có chủ nhiệm và 4 cộng sự", async () => {
+    const { project, leadHeaders } = await draftProjectFixture();
+    await addMembers(project.id, 4, "ACCEPTED");
+    const candidate = await createEligibleStudent();
+
+    const response = await postInvite(leadHeaders, project.id, { userId: candidate.id });
+
+    expect(response.status).toBe(409);
+    expect(await db.prisma.researchMember.count({ where: { projectId: project.id } })).toBe(4);
+  });
+
+  it("API-138: đề tài đã đủ người thì không nhận lời được nhưng vẫn từ chối được", async () => {
+    const { project } = await draftProjectFixture();
+    await addMembers(project.id, 4, "ACCEPTED");
+    const [late] = await addMembers(project.id, 1, "PENDING");
+    const headers = await login(late!.user);
+
+    const accepted = await patchRespond(headers, project.id, late!.member.id, { accept: true });
+    expect(accepted.status).toBe(409);
+
+    const declined = await patchRespond(headers, project.id, late!.member.id, { accept: false });
+    expect(declined.status).toBe(200);
+  });
+
+  it("hai người nhận lời song song chỉ một người lấy được chỗ cuối", async () => {
+    const { project } = await draftProjectFixture();
+    await addMembers(project.id, 3, "ACCEPTED");
+    const pending = await addMembers(project.id, 2, "PENDING");
+    const headers = await Promise.all(pending.map(({ user }) => login(user)));
+
+    const responses = await Promise.all(
+      pending.map(({ member }, index) =>
+        patchRespond(headers[index]!, project.id, member.id, { accept: true }),
+      ),
+    );
+
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    const acceptedCount = await db.prisma.researchMember.count({
+      where: { projectId: project.id, status: "ACCEPTED" },
+    });
+    expect(acceptedCount).toBe(4);
+  });
+});

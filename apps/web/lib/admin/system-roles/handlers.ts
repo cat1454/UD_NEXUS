@@ -1,10 +1,23 @@
 // API-182 (T-434): cấp và thu hồi vai trò hệ thống. Mọi yêu cầu khác đọc `system_role` từ CSDL ở mỗi
 // lần kiểm phiên nên thay đổi có hiệu lực ngay, không cần thu hồi phiên.
-import { ApiError, pageMeta, toSkipTake, type SystemRole } from "@ud-nexus/core";
-import { appendAuditLog, toAuditCorrelationId, type Prisma, type PrismaClient } from "@ud-nexus/db";
+import {
+  ApiError,
+  buildStaffRoleRequestDecidedEvent,
+  pageMeta,
+  toSkipTake,
+  type SystemRole,
+} from "@ud-nexus/core";
+import {
+  appendAuditLog,
+  enqueueEvent,
+  toAuditCorrelationId,
+  type Prisma,
+  type PrismaClient,
+} from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { requireAdminSession } from "@/lib/auth/guard";
+import { hasOpenStudentWork } from "@/lib/auth/staff-role";
 import { getPrisma } from "@/lib/db";
 import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 
@@ -109,6 +122,26 @@ export function createUpdateSystemRoleHandler(
         data: { systemRole: body.systemRole },
         select: SELECT,
       });
+      // Đã cấp quyền trực tiếp thì yêu cầu giảng viên đang chờ coi như được duyệt (ADR-57).
+      if (body.systemRole !== "STUDENT") {
+        const approved = await tx.staffRoleRequest.updateManyAndReturn({
+          where: { userId: params.userId, status: "PENDING" },
+          data: { status: "APPROVED", decidedById: actorId, decidedAt: now },
+          select: { id: true },
+        });
+        // Quản trị viên không có khu Giảng viên nên chỉ báo khi được cấp STAFF.
+        for (const { id: requestId } of body.systemRole === "STAFF" ? approved : []) {
+          await enqueueEvent(tx, {
+            ...buildStaffRoleRequestDecidedEvent({
+              userId: params.userId,
+              requestId,
+              decision: "APPROVE",
+              reason: body.reason,
+            }),
+            correlationId,
+          });
+        }
+      }
       await appendAuditLog(tx, {
         actorId,
         actorRole: "ADMIN",
@@ -128,25 +161,13 @@ export function createUpdateSystemRoleHandler(
 }
 
 /** Chặn rời vai trò cũ khi còn việc chỉ vai trò đó được giữ: đội thi và đề tài (sinh viên), hướng dẫn (cán bộ). */
-async function assertNoRoleBoundWork(
+export async function assertNoRoleBoundWork(
   tx: Prisma.TransactionClient,
   userId: string,
   currentRole: SystemRole,
 ): Promise<void> {
-  const openProject = { status: { not: "CLOSED" } };
   if (currentRole === "STUDENT") {
-    const team = await tx.teamMember.findFirst({
-      where: { userId, leftAt: null, competition: { status: { not: "ARCHIVED" } } },
-      select: { id: true },
-    });
-    const project = await tx.researchProject.findFirst({
-      where: {
-        ...openProject,
-        OR: [{ leadId: userId }, { members: { some: { userId, status: "ACCEPTED" } } }],
-      },
-      select: { id: true },
-    });
-    if (team !== null || project !== null) {
+    if (await hasOpenStudentWork(tx, userId)) {
       throw new ApiError("CONFLICT", {
         message: "Sinh viên này còn đội thi hoặc đề tài NCKH đang hoạt động.",
         hint: "Rời đội, đóng đề tài trước, hoặc cấp quyền cho một tài khoản khác.",
@@ -155,7 +176,7 @@ async function assertNoRoleBoundWork(
   }
   if (currentRole === "STAFF") {
     const advising = await tx.researchProject.findFirst({
-      where: { ...openProject, advisorId: userId },
+      where: { status: { not: "CLOSED" }, advisorId: userId },
       select: { id: true },
     });
     if (advising !== null) {

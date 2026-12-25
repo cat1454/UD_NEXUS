@@ -56,7 +56,7 @@ export const inviteResearchCollaboratorEndpoint = defineEndpoint({
   tags: ["Nghiên cứu khoa học"],
   summary: "Mời cộng sự tham gia đề tài",
   description:
-    "Chủ nhiệm đề tài DRAFT gửi lời mời tới sinh viên đủ điều kiện (hoặc mời lại người đã DECLINED/EXPIRED sau thời gian chờ bằng cách cập nhật dòng cũ). Cần phiên và X-CSRF-Token.",
+    "Chủ nhiệm đề tài DRAFT gửi lời mời tới sinh viên đủ điều kiện (hoặc mời lại người đã DECLINED/EXPIRED sau thời gian chờ bằng cách cập nhật dòng cũ). Đề tài đã đủ số sinh viên cho phép (mặc định 5, tính cả chủ nhiệm) trả `409 CONFLICT`. Cần phiên và X-CSRF-Token.",
   params: projectIdParams,
   body: z.strictObject({
     userId: z.uuid(),
@@ -96,7 +96,7 @@ export const respondResearchInvitationEndpoint = defineEndpoint({
   tags: ["Nghiên cứu khoa học"],
   summary: "Trả lời lời mời cộng sự đề tài",
   description:
-    "Người nhận lời mời chấp nhận (ACCEPTED) hoặc từ chối (DECLINED) khi lời mời đang PENDING và đề tài còn DRAFT. Chỉ ACCEPTED mới cấp quyền cộng sự. Cần phiên và X-CSRF-Token.",
+    "Người nhận lời mời chấp nhận (ACCEPTED) hoặc từ chối (DECLINED) khi lời mời đang PENDING và đề tài còn DRAFT. Chỉ ACCEPTED mới cấp quyền cộng sự. Nhận lời khi đề tài đã đủ người trả `409 CONFLICT`. Cần phiên và X-CSRF-Token.",
   params: invitationParams,
   body: z.strictObject({
     accept: z.boolean(),

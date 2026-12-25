@@ -15,6 +15,7 @@ const PRIVATE_PATHS = [
   "/home",
   "/invitations/",
   "/judge",
+  "/lecturer",
   "/me",
   "/mentor",
   "/notifications",

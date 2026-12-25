@@ -44,7 +44,14 @@ export function ResearchListView({ isStudent }: { readonly isStudent: boolean })
           <h1 className="text-2xl text-text">Nghiên cứu khoa học</h1>
           <p className="text-muted">Đề tài bạn chủ nhiệm, tham gia hoặc phụ trách xét duyệt.</p>
         </div>
-        {createLink}
+        {isStudent && (
+          <div className="flex flex-wrap gap-3">
+            <Link href={{ pathname: "/research/topics" }} className={actionStyles("secondary")}>
+              Đề tài giảng viên gợi ý
+            </Link>
+            {createLink}
+          </div>
+        )}
       </header>
 
       {isStudent && <InvitationsPanel onAccepted={() => setVersion((value) => value + 1)} />}

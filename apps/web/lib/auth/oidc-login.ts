@@ -10,6 +10,7 @@ import {
 import type { Prisma, PrismaClient } from "@ud-nexus/db";
 
 import type { OidcIdentity } from "./oidc-provider";
+import { grantStaffOnVerification } from "./staff-role";
 import { lockUserIdentityForUpdate } from "@/lib/locks/team";
 import { isUniqueViolation } from "@/lib/prisma-errors";
 
@@ -106,7 +107,7 @@ async function upsertUser(
           },
         });
 
-  const verification = await decideVerification(tx, identity, existing);
+  const { decision: verification, accountType } = await decideVerification(tx, identity, existing);
   const grant = verification.granted
     ? {
         universityId: verification.universityId,
@@ -137,6 +138,17 @@ async function upsertUser(
           })
         : existing;
 
+  const systemRole =
+    verification.granted && accountType !== null && user.accountStatus !== "SUSPENDED"
+      ? await grantStaffOnVerification(tx, {
+          userId: user.id,
+          systemRole: user.systemRole,
+          accountType,
+          correlationId: null,
+          now,
+        })
+      : user.systemRole;
+
   const consents = await tx.consentRecord.findMany({
     where: { userId: user.id },
     select: { purpose: true, policyVersion: true, withdrawnAt: true },
@@ -144,7 +156,7 @@ async function upsertUser(
 
   return {
     userId: user.id,
-    systemRole: user.systemRole,
+    systemRole,
     accountStatus: user.accountStatus,
     isNewUser: existing === null,
     verification,
@@ -156,7 +168,7 @@ async function decideVerification(
   tx: Tx,
   identity: VerifiedOidcIdentity,
   existing: { id: string; verificationStatus: string; universityId: string | null } | null,
-): Promise<OidcVerificationDecision> {
+): Promise<{ decision: OidcVerificationDecision; accountType: string | null }> {
   const domain = emailDomainOf(identity.email);
   const match =
     domain === null
@@ -168,7 +180,7 @@ async function decideVerification(
             isActive: true,
             university: { isActive: true },
           },
-          select: { universityId: true },
+          select: { universityId: true, accountType: true },
         });
   const takenBy =
     match === null
@@ -181,7 +193,7 @@ async function decideVerification(
           select: { id: true },
         });
 
-  return decideOidcVerification({
+  const decision = decideOidcVerification({
     email: identity.email,
     emailVerified: identity.emailVerified,
     domainMatch: match,
@@ -194,6 +206,7 @@ async function decideVerification(
           },
     schoolEmailTakenByOther: takenBy !== null,
   });
+  return { decision, accountType: match?.accountType ?? null };
 }
 
 function fullNameOf(identity: VerifiedOidcIdentity): string {

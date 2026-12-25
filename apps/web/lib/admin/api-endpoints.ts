@@ -17,6 +17,10 @@ import {
   inviteUnitLeadEndpoint,
   suspendOrganizerUnitEndpoint,
 } from "./organizer-units/endpoints";
+import {
+  decideStaffRoleRequestEndpoint,
+  listStaffRoleRequestsEndpoint,
+} from "./staff-role-requests/endpoints";
 import { listSystemRolesEndpoint, updateSystemRoleEndpoint } from "./system-roles/endpoints";
 import { listAdminUsersVerificationEndpoint, verifyAdminUserEndpoint } from "./users/endpoints";
 
@@ -37,4 +41,6 @@ export const adminApiEndpoints: readonly Endpoint[] = [
   verifyAdminUserEndpoint,
   listSystemRolesEndpoint,
   updateSystemRoleEndpoint,
+  listStaffRoleRequestsEndpoint,
+  decideStaffRoleRequestEndpoint,
 ];

@@ -179,7 +179,7 @@
         {
           "name": "system_role",
           "type": "VARCHAR(10)",
-          "constraints": "NOT NULL; DEFAULT 'STUDENT'; CHECK IN ('STUDENT','STAFF','ADMIN')",
+          "constraints": "NOT NULL; DEFAULT 'STUDENT'; CHECK IN ('STUDENT','STAFF','ADMIN'); tự đổi STUDENT sang STAFF một lần khi xác minh email có account_type = STAFF (ADR-57), còn lại do Quản trị viên cấp",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -550,6 +550,68 @@
           "name": "reject_reason",
           "type": "TEXT",
           "constraints": "NULL; bắt buộc khi REJECTED (CHECK)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "staff_role_requests",
+      "purpose": "Yêu cầu cấp vai trò Cán bộ, giảng viên chờ Quản trị viên duyệt, khi email trường không đủ để tự cấp (QT1, ADR-57). Không chép email; màn duyệt đọc từ users nên ẩn danh hóa không phải xử lý thêm. CHECK: PENDING khi và chỉ khi decided_at NULL.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "user_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; UNIQUE (user_id) WHERE status = 'PENDING'",
+          "index": "UNIQUE ux_staff_role_requests_pending (user_id) WHERE status = 'PENDING'; INDEX idx_staff_role_requests_user (user_id, created_at)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','APPROVED','REJECTED')",
+          "index": "INDEX idx_staff_role_requests_status (status, created_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "decision_reason",
+          "type": "VARCHAR(500)",
+          "constraints": "NULL; bắt buộc khi REJECTED (CHECK)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "decided_by_id",
+          "type": "UUID",
+          "constraints": "NULL; Quản trị viên xử lý",
+          "index": "—",
+          "fk": "users.id",
+          "onDelete": "SET NULL"
+        },
+        {
+          "name": "decided_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; khác NULL khi APPROVED hoặc REJECTED (CHECK)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -5325,6 +5387,146 @@
           "index": "UNIQUE ux_research_links_to_competition (project_id, competition_id) WHERE direction = 'TO_COMPETITION'; UNIQUE ux_research_links_to_research (team_id) WHERE direction = 'TO_RESEARCH'",
           "fk": "—",
           "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "research_topics",
+      "purpose": "Đề tài gợi ý do giảng viên đăng để sinh viên ứng tuyển (ADR-58). Không phải hồ sơ NCKH: chỉ khi giảng viên nhận một sinh viên mới có dòng research_projects. Mỗi đề tài nhận tối đa một người và không mở lại sau khi đóng.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "advisor_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; người đăng, tài khoản STAFF",
+          "index": "INDEX idx_research_topics_advisor (advisor_id, created_at)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "title",
+          "type": "VARCHAR(255)",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "summary",
+          "type": "TEXT",
+          "constraints": "NOT NULL",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'OPEN'; CHECK IN ('OPEN','CLOSED')",
+          "index": "INDEX idx_research_topics_status (status, created_at)",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "research_topic_applications",
+      "purpose": "Đơn ứng tuyển đề tài gợi ý (ADR-58). CHECK: PENDING khi và chỉ khi decided_at NULL; ACCEPTED khi và chỉ khi có project_id. Xóa tài khoản thì message về NULL (QT12).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7 (tăng theo thời gian, không lộ số lượng trên URL)",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "topic_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; một đơn chưa rút cho mỗi sinh viên; tối đa một đơn ACCEPTED",
+          "index": "UNIQUE ux_research_topic_applications_active (topic_id, applicant_id) WHERE status <> 'WITHDRAWN'; UNIQUE ux_research_topic_applications_accepted (topic_id) WHERE status = 'ACCEPTED'",
+          "fk": "research_topics.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "applicant_id",
+          "type": "UUID",
+          "constraints": "NOT NULL; tài khoản STUDENT có định danh trường",
+          "index": "INDEX idx_research_topic_applications_applicant (applicant_id, created_at)",
+          "fk": "users.id",
+          "onDelete": "RESTRICT"
+        },
+        {
+          "name": "message",
+          "type": "VARCHAR(1000)",
+          "constraints": "NULL; bắt buộc khi gửi đơn, NULL sau khi xóa tài khoản",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "status",
+          "type": "VARCHAR(12)",
+          "constraints": "NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','ACCEPTED','DECLINED','WITHDRAWN')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "decision_reason",
+          "type": "VARCHAR(500)",
+          "constraints": "NULL; lời nhắn của giảng viên hoặc lý do hệ thống từ chối khi đề tài đóng",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "decided_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NULL; khác NULL khi đã trả lời hoặc đã rút (CHECK)",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "project_id",
+          "type": "UUID",
+          "constraints": "NULL; bản nháp đề tài tạo khi được nhận (CHECK)",
+          "index": "UNIQUE ux_research_topic_applications_project (project_id)",
+          "fk": "research_projects.id",
+          "onDelete": "RESTRICT"
         },
         {
           "name": "created_at",

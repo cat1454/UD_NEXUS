@@ -138,7 +138,7 @@ export const submitResearchProjectEndpoint = defineEndpoint({
   tags: ["Nghiên cứu khoa học"],
   summary: "Gửi thuyết minh cho GVHD",
   description:
-    "Chủ nhiệm gửi thuyết minh đầy đủ từ DRAFT sang AWAITING_ADVISOR. Chuyển mọi lời mời PENDING sang EXPIRED và ghi sự kiện Outbox báo người được mời và GVHD trong cùng giao dịch. Cần phiên và X-CSRF-Token.",
+    "Chủ nhiệm gửi thuyết minh đầy đủ từ DRAFT sang AWAITING_ADVISOR. Chuyển mọi lời mời PENDING sang EXPIRED và ghi sự kiện Outbox báo người được mời và GVHD trong cùng giao dịch. GVHD đang hướng dẫn đủ số đề tài cho phép (mặc định 2) thì trả `400 VALIDATION_ERROR` ở `advisorId`. Cần phiên và X-CSRF-Token.",
   params: projectIdParams,
   response: {
     status: 200,
@@ -158,7 +158,7 @@ export const advisorDecisionEndpoint = defineEndpoint({
   tags: ["Nghiên cứu khoa học"],
   summary: "GVHD xác nhận hướng dẫn hoặc trả bản nháp",
   description:
-    "Chỉ GVHD được gán của đề tài đã gửi được xác nhận (AWAITING_ADVISOR → AWAITING_UNIT) hoặc trả về bản nháp kèm lý do (AWAITING_ADVISOR → DRAFT). Ghi lịch sử quyết định trong cùng giao dịch. Cần phiên và X-CSRF-Token.",
+    "Chỉ GVHD được gán của đề tài đã gửi được xác nhận (AWAITING_ADVISOR → AWAITING_UNIT) hoặc trả về bản nháp kèm lý do (AWAITING_ADVISOR → DRAFT). Đồng ý khi đang hướng dẫn đủ số đề tài cho phép trả `409 CONFLICT`. Ghi lịch sử quyết định trong cùng giao dịch. Cần phiên và X-CSRF-Token.",
   params: projectIdParams,
   body: advisorDecisionBody,
   response: {

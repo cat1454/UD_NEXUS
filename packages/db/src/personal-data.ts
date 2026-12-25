@@ -96,6 +96,23 @@ export async function collectPersonalData(db: PrismaClient, userId: string, now:
           },
         },
       });
+      const researchTopics = await tx.researchTopic.findMany({
+        where: { advisorId: userId },
+        orderBy: { createdAt: "asc" },
+        select: { title: true, summary: true, status: true, createdAt: true },
+      });
+      const researchTopicApplications = await tx.researchTopicApplication.findMany({
+        where: { applicantId: userId },
+        orderBy: { createdAt: "asc" },
+        select: {
+          topic: { select: { title: true } },
+          message: true,
+          status: true,
+          decisionReason: true,
+          createdAt: true,
+          decidedAt: true,
+        },
+      });
       const feedPosts = await tx.feedPost.findMany({
         where: { authorId: userId },
         orderBy: { createdAt: "asc" },
@@ -139,6 +156,11 @@ export async function collectPersonalData(db: PrismaClient, userId: string, now:
         profile: user,
         consents,
         pblProjects,
+        researchTopics,
+        researchTopicApplications: researchTopicApplications.map(({ topic, ...application }) => ({
+          topic: topic.title,
+          ...application,
+        })),
         teams: memberships.map(({ team, ...membership }) => ({
           name: team.name,
           competition: team.competition.title,

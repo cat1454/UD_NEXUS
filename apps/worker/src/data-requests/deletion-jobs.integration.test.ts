@@ -188,6 +188,37 @@ describe("ẩn danh hóa", () => {
     ]);
   });
 
+  it("rút đơn và xóa lời nhắn ứng tuyển đề tài gợi ý; đóng đề tài mình đăng (ADR-58)", async () => {
+    const [me, other] = [await factories.user(), await factories.user()];
+    const topic = (advisorId: string) =>
+      db.prisma.researchTopic.create({ data: { advisorId, title: "Đề tài", summary: "Tóm tắt" } });
+    const [theirs, mine] = [await topic(other.id), await topic(me.id)];
+    await db.prisma.researchTopicApplication.createMany({
+      data: [
+        { topicId: theirs.id, applicantId: me.id, message: "Lời nhắn của tôi" },
+        { topicId: mine.id, applicantId: other.id, message: "Lời nhắn của bạn" },
+      ],
+    });
+
+    await deleteAccount(me.id);
+
+    const rows = await db.prisma.researchTopicApplication.findMany();
+    expect(rows.find((row) => row.applicantId === me.id)).toMatchObject({
+      status: "WITHDRAWN",
+      message: null,
+    });
+    expect(rows.find((row) => row.applicantId === other.id)).toMatchObject({
+      status: "DECLINED",
+      message: "Lời nhắn của bạn",
+    });
+    expect(await db.prisma.researchTopic.findUnique({ where: { id: mine.id } })).toMatchObject({
+      status: "CLOSED",
+    });
+    expect(await db.prisma.researchTopic.findUnique({ where: { id: theirs.id } })).toMatchObject({
+      status: "OPEN",
+    });
+  });
+
   it("bảng điểm còn nguyên nhưng không còn họ tên", async () => {
     const { me, peer, team, competition, firstSubmission } = await seedActivity(
       db.prisma,

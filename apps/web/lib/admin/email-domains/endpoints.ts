@@ -94,6 +94,7 @@ export const createAdminEmailDomainEndpoint = defineEndpoint({
     "Gắn tên miền thư điện tử mới với một trường thành viên Đại học Đà Nẵng đang hoạt động, loại tài khoản (`STUDENT` | `STAFF`) và nhà cung cấp (`GOOGLE` | `MICROSOFT`) (A02, QT1).",
     "v1.0 chỉ đăng nhập qua Google OIDC; mọi tên miền đang kích hoạt (cả `GOOGLE` và `MICROSOFT`) đều nhận mã OTP 6 số xác minh email trường (ADR-15); `tenantId` tùy chọn để giữ sẵn cho OIDC Microsoft 365 sau v1.0 (chỉ áp dụng khi `provider = MICROSOFT`).",
     "Chặn các tên miền hộp thư cá nhân công cộng (`gmail.com`, `outlook.com`...) và đuôi dùng chung (`edu.vn`...) theo ADR-22.",
+    "`accountType = STAFF` làm email thuộc tên miền tự được cấp vai trò Cán bộ, giảng viên khi xác minh lần đầu, nên trả 409 `CONFLICT` khi đang có tài khoản sinh viên xác minh bằng tên miền đó (ADR-57).",
   ].join("\n\n"),
   tags: ADMIN_DOMAIN_TAGS,
   body: z
@@ -153,7 +154,7 @@ export const updateAdminEmailDomainEndpoint = defineEndpoint({
   operationId: "API-122",
   summary: "Sửa cấu hình hoặc vô hiệu hóa tên miền thư điện tử",
   description: [
-    "Cập nhật `accountType`, `provider`, `tenantId` hoặc bật/tắt `isActive` của tên miền (A02, QT1, QT12). Khi chuyển `provider` sang `GOOGLE`, `tenantId` cũ của Microsoft 365 được tự động xóa về `null`. Chặn bật lại `isActive = true` cho tên miền thuộc trường đang tạm ngừng (`409 CONFLICT`, nhất quán với `POST`).",
+    "Cập nhật `accountType`, `provider`, `tenantId` hoặc bật/tắt `isActive` của tên miền (A02, QT1, QT12). Khi chuyển `provider` sang `GOOGLE`, `tenantId` cũ của Microsoft 365 được tự động xóa về `null`. Chặn bật lại `isActive = true` cho tên miền thuộc trường đang tạm ngừng (`409 CONFLICT`, nhất quán với `POST`). Chuyển sang `STAFF` cũng trả 409 `CONFLICT` khi đang có tài khoản sinh viên xác minh bằng tên miền đó (ADR-57).",
     "Khi dữ liệu thực sự thay đổi, ghi nhận người cập nhật (`updatedById`) và chuyển bản chụp kiểm toán tối thiểu hóa dữ liệu vào kênh ghi `audit_logs` trong cùng giao dịch.",
   ].join("\n\n"),
   tags: ADMIN_DOMAIN_TAGS,

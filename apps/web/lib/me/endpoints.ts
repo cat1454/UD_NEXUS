@@ -1,4 +1,4 @@
-import { STUDENT_CODE_MAX_LENGTH } from "@ud-nexus/core";
+import { STUDENT_CODE_MAX_LENGTH, SYSTEM_ROLES } from "@ud-nexus/core";
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
@@ -81,6 +81,10 @@ export const requestSchoolEmailOtpEndpoint = defineEndpoint({
       description: "Email trường Đại học Đà Nẵng cần xác minh.",
       example: "sv.a@sv1.dut.udn.vn",
     }),
+    forStaffRole: z.boolean().default(false).meta({
+      description:
+        "Đặt `true` ở lối Giảng viên: từ chối email sinh viên của trường có tên miền cán bộ riêng, trước khi gửi mã.",
+    }),
   }),
   response: {
     status: 202,
@@ -109,7 +113,7 @@ export const verifySchoolEmailOtpEndpoint = defineEndpoint({
   summary: "Xác nhận mã OTP 6 số email trường Đại học Đà Nẵng",
   description: [
     "Đối chiếu mã OTP 6 số bằng Redis Lua nguyên tử với phép so sánh hằng thời gian trên băm OTP (tối đa 5 lần sai; lần sai thứ 5 hủy mã ngay).",
-    "Thành công cấp ngay `verificationStatus = DOMAIN_VERIFIED`, gắn `universityId` và `schoolEmail`; giữ nguyên `systemRole` hiện có (ADR-15). Trả `409 CONFLICT` nếu tài khoản đã xác minh hoặc `schoolEmail` đã gắn cho tài khoản khác.",
+    "Thành công cấp ngay `verificationStatus = DOMAIN_VERIFIED`, gắn `universityId` và `schoolEmail`. Tên miền cán bộ (`email_domains.account_type = STAFF`) đổi `systemRole` từ `STUDENT` sang `STAFF` và ghi `audit_logs`, trừ khi tài khoản còn đội thi hoặc đề tài đang mở; không bao giờ cấp `ADMIN` (ADR-57). Trả `409 CONFLICT` nếu tài khoản đã xác minh hoặc `schoolEmail` đã gắn cho tài khoản khác.",
   ].join("\n\n"),
   tags: PROFILE_TAGS,
   body: z.object({
@@ -133,6 +137,7 @@ export const verifySchoolEmailOtpEndpoint = defineEndpoint({
       schoolEmail: z.string(),
       verificationStatus: z.literal("DOMAIN_VERIFIED"),
       verifiedAt: z.string().meta({ format: "date-time" }),
+      systemRole: z.enum(SYSTEM_ROLES).meta({ description: "Vai trò sau khi xác minh." }),
     }),
   },
   errors: [

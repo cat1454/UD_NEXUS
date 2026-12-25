@@ -38,6 +38,7 @@ export {
   type ResearchProgressInput,
   type ResearchProgressKind,
 } from "./research-progress";
+export { buildResearchTopicEvent, type ResearchTopicNotice } from "./research-topic";
 export { formatNotificationTime } from "./time";
 export { buildResultsPublishedEvent, type ResultsPublishedInput } from "./results";
 export {
@@ -50,6 +51,10 @@ export {
   type TeamCreatedFromContactInput,
   type TeamMemberJoinedInput,
 } from "./team";
+export {
+  buildStaffRoleRequestDecidedEvent,
+  type StaffRoleRequestDecidedInput,
+} from "./staff-role-request";
 export {
   buildStudentVerificationDecidedEvent,
   type StudentVerificationDecidedInput,

@@ -7,11 +7,17 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import type { ConsentPurpose } from "@ud-nexus/core";
 
 import { Button, ErrorAlert, Icon } from "@/components/ui";
+import { cx } from "@/components/ui/cx";
 
 import {
   CONSENT_ITEMS,
   GOOGLE_ACCOUNT_URL,
+  LECTURER_LINK_PATH,
+  LOGIN_PATH,
   PRIVACY_POLICY_PATH,
+  RECEIVED_INVITATIONS_PATH,
+  googleStartUrl,
+  type LoginAudience,
   type LoginError,
   type Problem,
 } from "./login-logic";
@@ -30,11 +36,15 @@ export function LoginCard({ children, busy }: { children: ReactNode; busy?: bool
 interface StepsProps {
   /** `0` khi chưa biết phiên đang ở bước nào (đang tải): giữ chỗ nhưng không đánh dấu bước nào. */
   readonly current: 0 | 1 | 2;
+  readonly audience?: LoginAudience;
 }
 
-/** Hai bước của luồng; bước đang ở có `aria-current="step"` và chữ đậm (không chỉ đổi màu). */
-export function LoginSteps({ current }: StepsProps) {
-  const steps = ["Đăng nhập bằng Google", "Chấp thuận dữ liệu cá nhân"] as const;
+const STEPS = ["Đăng nhập bằng Google", "Chấp thuận dữ liệu cá nhân"] as const;
+const LECTURER_STEPS = [...STEPS, "Xác minh email cán bộ"] as const;
+
+/** Các bước của luồng; bước đang ở có `aria-current="step"` và chữ đậm (không chỉ đổi màu). */
+export function LoginSteps({ current, audience = "student" }: StepsProps) {
+  const steps = audience === "lecturer" ? LECTURER_STEPS : STEPS;
   return (
     <ol className="mb-5 flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Các bước">
       {steps.map((label, index) => {
@@ -88,7 +98,57 @@ function GoogleAccountLink() {
   );
 }
 
+const AUDIENCES = [
+  { value: "student", label: "Sinh viên" },
+  { value: "lecturer", label: "Giảng viên" },
+] as const;
+
+/** Hai lối vào là hai địa chỉ riêng nên gửi liên kết hay bấm Quay lại đều giữ đúng lối. */
+function AudienceSwitch({ current }: { readonly current: LoginAudience }) {
+  return (
+    <nav
+      aria-label="Bạn là"
+      className="mb-5 grid grid-cols-2 gap-1 rounded-md bg-surface-sunken p-1"
+    >
+      {AUDIENCES.map(({ value, label }) => (
+        <Link
+          key={value}
+          href={{
+            pathname: LOGIN_PATH,
+            ...(value === "lecturer" ? { query: { returnTo: LECTURER_LINK_PATH } } : {}),
+          }}
+          replace
+          prefetch={false}
+          aria-current={value === current ? "page" : undefined}
+          className={cx(
+            "inline-flex min-h-touch items-center justify-center rounded-md px-3 text-center font-medium",
+            value === current
+              ? "bg-surface text-primary shadow-sm"
+              : "text-muted hover:text-primary-hover",
+          )}
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+const SIGN_IN_COPY: Readonly<Record<LoginAudience, { title: string; description: string }>> = {
+  student: {
+    title: "Đăng nhập vào UD_NEXUS",
+    description:
+      "Lần đầu đăng nhập, hệ thống tự tạo tài khoản. Email trường dùng Google nhận huy hiệu ngay, email khác xác minh bằng mã OTP gửi về email trường.",
+  },
+  lecturer: {
+    title: "Đăng nhập dành cho giảng viên",
+    description:
+      "Dùng tài khoản Google bất kỳ, kể cả Gmail cá nhân. Lần đầu, bạn nhập email cán bộ của trường và mã OTP để vào khu Giảng viên.",
+  },
+};
+
 interface SignInCardProps {
+  readonly audience?: LoginAudience;
   readonly error: LoginError | null;
   /** Lỗi từ hành động khác (vd. phiên hết hạn khi đang chấp thuận), hiển thị thay cho `error`. */
   readonly notice?: Problem | null;
@@ -96,7 +156,14 @@ interface SignInCardProps {
   readonly onSignIn: () => void;
 }
 
-export function SignInCard({ error, notice, isRedirecting, onSignIn }: SignInCardProps) {
+export function SignInCard({
+  audience = "student",
+  error,
+  notice,
+  isRedirecting,
+  onSignIn,
+}: SignInCardProps) {
+  const copy = SIGN_IN_COPY[audience];
   const problem = notice ?? error;
   const hint =
     error?.kind === "email-not-verified" && !notice ? (
@@ -109,11 +176,9 @@ export function SignInCard({ error, notice, isRedirecting, onSignIn }: SignInCar
     );
   return (
     <LoginCard busy={isRedirecting}>
-      <h1 className="text-2xl">Đăng nhập vào UD_NEXUS</h1>
-      <p className="mt-2 mb-5 text-muted">
-        Email trường dùng Google nhận huy hiệu ngay. Email khác xác minh bằng mã OTP gửi về email
-        trường.
-      </p>
+      <AudienceSwitch current={audience} />
+      <h1 className="text-2xl">{copy.title}</h1>
+      <p className="mt-2 mb-5 text-muted">{copy.description}</p>
       {problem && (
         <ErrorAlert
           className="mb-5"
@@ -137,11 +202,21 @@ export function SignInCard({ error, notice, isRedirecting, onSignIn }: SignInCar
         </Link>
         .
       </p>
+      <p className="mt-4 border-t border-border pt-4 text-sm text-muted">
+        <strong className="font-semibold text-text">
+          Được mời vào Ban tổ chức, làm giám khảo hoặc cố vấn?
+        </strong>{" "}
+        Đăng nhập bằng đúng email nhận lời mời.{" "}
+        <a href={googleStartUrl(RECEIVED_INVITATIONS_PATH)} className={TEXT_LINK}>
+          Đăng nhập và xem lời mời
+        </a>
+      </p>
     </LoginCard>
   );
 }
 
 interface ConsentCardProps {
+  readonly audience?: LoginAudience;
   readonly isSubmitting: boolean;
   readonly problem: Problem | null;
   readonly onSubmit: (chosen: ReadonlySet<ConsentPurpose>) => void;
@@ -150,6 +225,7 @@ interface ConsentCardProps {
 }
 
 export function ConsentCard({
+  audience = "student",
   isSubmitting,
   problem,
   onSubmit,
@@ -188,7 +264,10 @@ export function ConsentCard({
       <form onSubmit={handleSubmit} noValidate>
         <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
           <legend className="mb-3 p-0 text-sm font-semibold">Mục đích sử dụng dữ liệu</legend>
-          {CONSENT_ITEMS.map((item) => {
+          {CONSENT_ITEMS.filter(
+            // Giảng viên không có mã số sinh viên nên không hỏi mục này.
+            (item) => audience === "student" || item.purpose !== "STUDENT_CODE",
+          ).map((item) => {
             const descriptionId = `${baseId}-${item.purpose}`;
             return (
               <div key={item.purpose} className="rounded-md border border-border-control p-3">

@@ -18,6 +18,13 @@ export const GOOGLE_ACCOUNT_URL = "https://myaccount.google.com";
 /** Bản chính sách công khai, xem được trước khi chấp thuận. Khác SC-07 (`/me/privacy`), nơi thu hồi. */
 export const PRIVACY_POLICY_PATH = "/privacy";
 
+/** Khu Giảng viên và trang liên kết email cán bộ (ADR-57). */
+export const LECTURER_HOME_PATH = "/lecturer";
+export const LECTURER_LINK_PATH = "/lecturer/link";
+export const RECEIVED_INVITATIONS_PATH = "/invitations";
+
+export type LoginAudience = "student" | "lecturer";
+
 const PLACEHOLDER_ORIGIN = "http://return-to.invalid";
 
 /**
@@ -47,6 +54,14 @@ export function resolveClientPostLoginTarget(returnTo: string, systemRole?: stri
   const target = safeReturnTo(returnTo);
   if (target === "/" && systemRole === "STUDENT") return "/feed";
   return target;
+}
+
+/** Lối đăng nhập suy từ trang đích, nên liên kết tới khu Giảng viên tự mở đúng lối. Không cấp quyền gì. */
+export function loginAudienceOf(returnTo: string): LoginAudience {
+  const { pathname } = new URL(safeReturnTo(returnTo), PLACEHOLDER_ORIGIN);
+  return pathname === LECTURER_HOME_PATH || pathname.startsWith(`${LECTURER_HOME_PATH}/`)
+    ? "lecturer"
+    : "student";
 }
 
 /** Địa chỉ API-01. Về trang chủ thì bỏ `returnTo` vì đó là giá trị mặc định của máy chủ. */
