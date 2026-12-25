@@ -31,6 +31,12 @@ const TEXT_FIELDS = [
   ["method", "Phương pháp", "Cách thu thập và đánh giá dữ liệu"],
 ] as const;
 
+const ADVISOR_CAPACITY_TEXT = {
+  FULL: "Giảng viên này đang hướng dẫn đủ số đề tài nên chưa xác nhận thêm được. Trao đổi trước với giảng viên hoặc chọn người khác.",
+  CROWDED:
+    "Giảng viên này đã nhận nhiều sinh viên hơn số suất hướng dẫn còn lại. Hỏi giảng viên trước khi gửi thuyết minh.",
+} as const;
+
 const searchAdvisors = async (term: string, signal: AbortSignal): Promise<LookupOption[]> =>
   (await searchResearchAdvisors(term, signal)).data.map((row) => ({
     id: row.userId,
@@ -123,6 +129,9 @@ export function ProposalForm({ project, onChanged, onStale }: ProposalFormProps)
           setNames((current) => ({ ...current, advisor: option.name }));
         }}
       />
+      {project.advisorCapacity !== null && draft.advisorId === project.advisor?.userId && (
+        <p className="text-sm text-text">{ADVISOR_CAPACITY_TEXT[project.advisorCapacity]}</p>
+      )}
       <LookupField
         label="Đơn vị chủ trì"
         hint="Tìm theo tên khoa, trường, đoàn thể hoặc câu lạc bộ đã được duyệt."

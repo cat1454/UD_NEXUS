@@ -6,6 +6,7 @@ import { RECEIVED_INVITATIONS_PATH } from "@/components/login/login-logic";
 import { navigation, type Viewer } from "@/components/shell/navigation";
 import { Card, EmptyState } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
+import { acceptedStudentsText, slotsLeft } from "@/lib/research/advisor-slots";
 import type { LecturerOverview } from "@/lib/lecturer/overview";
 import { formatVietnamDateTime } from "@/lib/teams/view-models";
 
@@ -18,9 +19,8 @@ export function LecturerOverviewView({
   readonly viewer: Viewer;
   readonly overview: LecturerOverview;
 }) {
-  const { waitingProjects, waitingCount, advisingCount, advisorMaxProjects, invitationCount } =
-    overview;
-  const slotsLeft = Math.max(advisorMaxProjects - advisingCount, 0);
+  const { waitingProjects, waitingCount, slots, invitationCount } = overview;
+  const left = slotsLeft(slots);
   const otherWorkspaces = navigation(viewer, "/lecturer").choices.filter(
     (choice) => choice.root !== "/" && choice.root !== "/lecturer",
   );
@@ -49,11 +49,12 @@ export function LecturerOverviewView({
           </Link>
         </div>
         <p className="text-muted">
-          Bạn đang hướng dẫn {advisingCount}/{advisorMaxProjects} đề tài.{" "}
-          {slotsLeft > 0
-            ? `Bạn còn nhận được ${slotsLeft} đề tài.`
+          Bạn đang hướng dẫn {slots.advising}/{slots.max} đề tài.{" "}
+          {left > 0
+            ? `Bạn còn nhận được ${left} đề tài.`
             : "Bạn chưa nhận thêm được cho tới khi một đề tài hoàn thành."}
         </p>
+        {slots.accepted > 0 && <p className="text-text">{acceptedStudentsText(slots)}</p>}
         {waitingProjects.length === 0 ? (
           <EmptyState
             headingLevel={3}

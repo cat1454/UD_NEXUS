@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CSRF_HEADER, SESSION_COOKIE, createSession, deriveCsrfToken } from "@/lib/auth/session";
 
 import { defaultResearchDeps } from "./deps";
+import { getResearchProjectRoute } from "./read";
 import {
   applyToTopicRoute,
   createResearchTopicRoute,
@@ -242,6 +243,49 @@ describe("API-210, 211, 213: xử lý đơn", () => {
     );
     const again = await send(DECIDE, "PATCH", asLecturer, { params, body: { accept: false } });
     expect(again.status).toBe(409);
+  });
+
+  it("nhận nhiều hơn số suất thì chủ nhiệm được báo ngay trên bản nháp", async () => {
+    const { lecturer, student, other, asLecturer, asStudent, asOther } = await actors();
+    const unit = await factory.organizerUnit({ status: "APPROVED" });
+    const advised = (leadId: string) =>
+      db.prisma.researchProject.create({
+        data: {
+          leadId,
+          advisorId: lecturer.id,
+          unitId: unit.id,
+          title: "Đề tài khác",
+          summary: "S",
+          question: "Q",
+          objective: "O",
+          method: "M",
+          status: "ACTIVE",
+        },
+      });
+    await advised(other.id);
+    const accept = async (headers: Headers, title: string) => {
+      const id = await postTopic(asLecturer, title);
+      const applicationId = await apply(headers, id);
+      const decided = await send(DECIDE, "PATCH", asLecturer, {
+        params: { id, applicationId },
+        body: { accept: true },
+      });
+      return decided.body.projectId;
+    };
+    const capacity = async (id: string) => {
+      const response = await getResearchProjectRoute(deps)(
+        new Request(`http://localhost/api/v1/research-projects/${id}`, { headers: asStudent }),
+        { params: Promise.resolve({ id }) },
+      );
+      return ((await response.json()) as { advisorCapacity: string | null }).advisorCapacity;
+    };
+
+    const projectId = await accept(asStudent, "Đề tài một");
+    expect(await capacity(projectId)).toBeNull();
+    await accept(asOther, "Đề tài hai");
+    expect(await capacity(projectId)).toBe("CROWDED");
+    await advised(student.id);
+    expect(await capacity(projectId)).toBe("FULL");
   });
 
   it("nhận hai đơn cùng lúc chỉ tạo một đề tài", async () => {

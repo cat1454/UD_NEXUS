@@ -17,6 +17,7 @@ import { ObjectStorageError } from "@ud-nexus/object-storage";
 import { authorizedApiRoute } from "@/lib/api/route";
 import { requireSession } from "@/lib/auth/guard";
 
+import { advisorCapacity, loadAdvisorSlots } from "./advisor-slots";
 import type { ResearchDeps, ResearchReportDeps } from "./deps";
 import {
   downloadResearchReportEndpoint,
@@ -148,7 +149,14 @@ export function getResearchProjectRoute(deps: ResearchDeps) {
       });
       if (!project) throw new ApiError("NOT_FOUND");
       const roles = (await rolesByProject(prisma, userId, [project.id])).get(project.id) ?? [];
-      return Response.json(toDetail(project, roles));
+      // Chỉ chủ nhiệm bản nháp cần biết trước giảng viên có thể không xác nhận được.
+      const capacity =
+        project.status === "DRAFT" && project.advisor !== null && roles.includes("LEAD")
+          ? advisorCapacity(
+              await loadAdvisorSlots(prisma, project.advisor.id, deps.advisorMaxProjects),
+            )
+          : null;
+      return Response.json({ ...toDetail(project, roles), advisorCapacity: capacity });
     };
   });
 }
