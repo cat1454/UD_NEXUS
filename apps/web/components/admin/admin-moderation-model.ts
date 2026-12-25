@@ -255,6 +255,8 @@ export interface DecisionOption<T extends string> {
   readonly confirmLabel: string;
   readonly variant: "primary" | "danger";
   readonly noteRequired: boolean;
+  /** Ai sẽ đọc lý do; hiện dưới ô nhập. */
+  readonly noteHint?: string;
 }
 
 export function verdictOptions(
@@ -268,6 +270,7 @@ export function verdictOptions(
       confirmLabel: "Xử lý vi phạm",
       variant: "danger",
       noteRequired: true,
+      noteHint: "Người vi phạm sẽ đọc được nguyên văn lý do này. Không nêu ai đã báo cáo.",
     },
     {
       value: "DISMISS",

@@ -136,6 +136,10 @@ describe("lựa chọn khi xử lý khiếu nại", () => {
     expect(buildAppealBody("ACCEPT_KEEP_REMOVED", "x")).toMatchObject({ restoreContent: false });
     expect(buildAppealBody("REJECT", " x ")).toEqual({ decision: "REJECT", note: "x" });
   });
+
+  it("báo trước người vi phạm sẽ đọc lý do kết luận", () => {
+    expect(verdictOptions("WARNING")[0]?.noteHint).toContain("Người vi phạm sẽ đọc được");
+  });
 });
 
 describe("nhãn hiển thị", () => {

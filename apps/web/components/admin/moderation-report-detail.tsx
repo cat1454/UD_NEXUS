@@ -149,7 +149,7 @@ export function ModerationReportDetail({
           legend="Kết luận"
           options={verdictOptions(level)}
           noteLabel="Lý do kết luận"
-          notePlaceholder="Nêu rõ căn cứ để người xử lý sau đối chiếu được."
+          notePlaceholder="Nêu nội dung vi phạm quy định nào."
           submit={(verdict, note) =>
             requestPortalJson<ResolveResult>(
               `/api/v1/moderation/reports/${report.reportId}/resolve`,
