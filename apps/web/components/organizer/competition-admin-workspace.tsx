@@ -16,6 +16,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { TextField } from "@/components/ui/text-field";
 import { BackupLeadNotice } from "@/components/organizer/backup-lead-notice";
 import { CompetitionSectionLinks } from "@/components/organizer/competition-section-links";
+import { DropScheduleCard } from "@/components/organizer/drop-schedule-card";
 import { RoundExtension } from "@/components/organizer/round-extension";
 import {
   archiveOrganizerCompetition,
@@ -27,6 +28,7 @@ import {
   getPublicCompetitionExtensionState,
   OrganizerApiError,
   publishOrganizerCompetition,
+  updateDropSchedule,
   updateOrganizerCompetition,
   updateOrganizerRoundStatus,
   uploadOrganizerBanner,
@@ -533,6 +535,17 @@ export function CompetitionAdminWorkspace({
           </p>
         )}
       </Card>
+
+      {(competition.status === "DRAFT" || competition.status === "PUBLISHED") && (
+        <DropScheduleCard
+          competition={competition}
+          nowMs={nowMs}
+          saving={saving}
+          onSave={(body) =>
+            runAction(() => updateDropSchedule(competitionId, body), "Đã lưu lịch Phiên ghép đội.")
+          }
+        />
+      )}
 
       <Card
         title="Ảnh bìa cuộc thi (Banner)"

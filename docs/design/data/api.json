@@ -1716,8 +1716,8 @@
       "method": "PATCH",
       "path": "/api/v1/organizer/competitions/{competitionId}",
       "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao)",
-      "input": "PATCH fields; absent means preserve. rounds/rubric replace when present and retain IDs for existing items; no ID creates. rounds cannot be empty; removing referenced rounds is 409 RESOURCE_IN_USE. rubric has 3–5 items; edits/removal with score_items is 409 CONFLICT. dropQuestions replaces when present; [] clears; null is invalid. dropSchedule absent preserves; [] removes only unreferenced official SCHEDULED sessions. Có thể gửi prizeStructure và eligibilitySummary, null để xóa. contactEmail (tùy chọn, null để bỏ; đúng định dạng email, hiện công khai, không cấp quyền nào).",
-      "responses": "200 / 404 NOT_FOUND / 409 RESOURCE_IN_USE (xóa vòng còn dữ liệu tham chiếu) / 409 CONFLICT (sửa tiêu chí khi đã có điểm, trùng slug, hoặc sửa/xóa phiên drop_sessions đã rời SCHEDULED)"
+      "input": "PATCH fields; absent means preserve. rounds/rubric replace when present and retain IDs for existing items; no ID creates. rounds cannot be empty; removing referenced rounds is 409 RESOURCE_IN_USE. rubric has 3–5 items; edits/removal with score_items is 409 CONFLICT. dropQuestions replaces when present; [] clears; null is invalid. dropSchedule absent preserves; [] removes only unreferenced official SCHEDULED sessions. Khi PUBLISHED chỉ nhận dropSchedule kèm reason (1–500 ký tự, ghi audit_logs): thay các phiên sắp tới chưa có người đăng ký, phiên đã qua giữ nguyên, phải còn ít nhất một phiên. Có thể gửi prizeStructure và eligibilitySummary, null để xóa. contactEmail (tùy chọn, null để bỏ; đúng định dạng email, hiện công khai, không cấp quyền nào).",
+      "responses": "200 / 400 VALIDATION_ERROR (phiên không trước hạn nộp bài vòng 1; đã phát hành mà thiếu reason hoặc chọn ngày đã qua) / 404 NOT_FOUND / 409 RESOURCE_IN_USE (xóa vòng còn dữ liệu tham chiếu) / 409 CONFLICT (sửa tiêu chí khi đã có điểm, trùng slug, hoặc sửa/xóa phiên drop_sessions đã rời SCHEDULED hoặc đã có người đăng ký, sửa trường khác khi đã phát hành)"
     },
     {
       "id": "API-85",

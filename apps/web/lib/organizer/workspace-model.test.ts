@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dropScheduleBody,
   roundActionBlockedReason,
   rulesFileText,
+  upcomingDropDates,
   formatOrganizerDate,
   groupLabel,
   mergeExtensionCounts,
@@ -94,6 +96,21 @@ describe("organizer workspace model", () => {
     expect(reason({ status: "OPEN" }, deadline - 1)).toContain("Đóng được sau hạn nộp");
     expect(reason({ status: "OPEN" }, deadline)).toBeUndefined();
     expect(reason({ status: "JUDGING" }, deadline)).toContain("Công bố kết quả");
+  });
+
+  it("đổi ngày chọn thành phiên 20:00 giờ Việt Nam và chỉ sửa phiên sắp tới", () => {
+    const { dropSchedule } = dropScheduleBody(["2027-01-05", "2027-01-02", "2027-01-05"]);
+    expect(dropSchedule).toEqual([
+      { startsAt: "2027-01-02T13:00:00.000Z" },
+      { startsAt: "2027-01-05T13:00:00.000Z" },
+    ]);
+    const sessions = dropSchedule.map((item, index) => ({
+      ...detail.dropSchedule[0]!,
+      ...item,
+      id: String(index),
+      batch: 0,
+    }));
+    expect(upcomingDropDates(sessions, Date.parse("2027-01-03T00:00:00Z"))).toEqual(["2027-01-05"]);
   });
 
   it("báo thể lệ bắt buộc ở bản nháp và không mời tải lên sau khi phát hành", () => {

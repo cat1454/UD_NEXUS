@@ -220,6 +220,17 @@ export function getPublicCompetitionExtensionState(
   return request(`/api/v1/competitions/${encodeURIComponent(slug)}`);
 }
 
+/** API-84: thay lịch Phiên ghép đội; cuộc thi đã phát hành thì bắt buộc có lý do. */
+export function updateDropSchedule(
+  id: string,
+  body: { readonly dropSchedule: readonly { startsAt: string }[]; readonly reason?: string },
+): Promise<unknown> {
+  return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body,
+  });
+}
+
 export function updateOrganizerCompetition(
   id: string,
   body: {

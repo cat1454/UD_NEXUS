@@ -465,6 +465,24 @@ export function createCreateOrganizerCompetitionHandler(
   };
 }
 
+/** Bản nháp sửa được mọi trường; đã phát hành chỉ dời được lịch Phiên ghép đội, kèm lý do (API-84). */
+function assertEditable(status: string, body: Readonly<Record<string, unknown>>): void {
+  if (status === "DRAFT") return;
+  const isScheduleOnly = Object.keys(body).every((key) => ["dropSchedule", "reason"].includes(key));
+  if (status !== "PUBLISHED" || !isScheduleOnly) {
+    throw new ApiError("CONFLICT", {
+      message: "Cuộc thi đã phát hành nên không sửa được thông tin này.",
+      hint: "Sau khi phát hành chỉ đổi được lịch Phiên ghép đội chưa có người đăng ký.",
+    });
+  }
+  if (body.reason === undefined) {
+    throw new ApiError("VALIDATION_ERROR", {
+      message: "Cần ghi lý do khi đổi lịch cuộc thi đã phát hành.",
+      hint: "Nhập lý do rồi lưu lại.",
+    });
+  }
+}
+
 export function createUpdateOrganizerCompetitionHandler(
   deps: OrganizerCompetitionsDeps,
 ): ApiHandler<typeof updateOrganizerCompetitionEndpoint> {
@@ -489,7 +507,7 @@ export function createUpdateOrganizerCompetitionHandler(
             minUniversities: true,
           },
         });
-        if (current.status !== "DRAFT") throw new ApiError("CONFLICT");
+        assertEditable(current.status, body);
 
         const minTeamSize = body.teamSizeMin ?? current.minTeamSize;
         const maxTeamSize = body.teamSizeMax ?? current.maxTeamSize;
@@ -655,7 +673,7 @@ export function createUpdateOrganizerCompetitionHandler(
             competitionId: params.competitionId,
             schedule: body.dropSchedule,
             prompt: body.dropPrompt,
-            isPublished: false,
+            isPublished: current.status === "PUBLISHED",
             now: deps.now(),
           });
         }
@@ -730,8 +748,11 @@ export function createUpdateOrganizerCompetitionHandler(
             minTeamSize: updated.minTeamSize,
             maxTeamSize: updated.maxTeamSize,
             minUniversities: updated.minUniversities,
-            changedFields: Object.keys(body).sort(),
+            changedFields: Object.keys(body)
+              .filter((key) => key !== "reason")
+              .sort(),
           },
+          ...(body.reason === undefined ? {} : { reason: body.reason }),
           correlationId: toAuditCorrelationId(correlationId),
         });
         return updated;

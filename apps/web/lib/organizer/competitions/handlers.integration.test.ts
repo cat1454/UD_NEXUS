@@ -520,6 +520,47 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     expect(created.status).toBe(400);
   });
 
+  it("API-84 sau phát hành chỉ dời được phiên chưa ai đăng ký, kèm lý do", async () => {
+    const f = await createdCompetition();
+    await addRulesFile(f.competitionId);
+    const context = competitionContext(f.competitionId);
+    const publish = competitionRequest("POST", f.competitionId, f.headers);
+    expect((await routes().publish(publish, context)).status).toBe(200);
+    const patch = async (body: unknown) =>
+      (await routes().patch(patchRequest(f.competitionId, f.headers, body), context)).status;
+    const moved = [{ startsAt: "2027-01-01T13:00:00.000Z" }];
+
+    expect(await patch({ title: "Tên khác", reason: "Đổi tên" })).toBe(409);
+    expect(await patch({ dropSchedule: moved })).toBe(400);
+    expect(await patch({ dropSchedule: [], reason: "Bỏ phiên" })).toBe(409);
+    expect(await patch({ dropSchedule: moved, reason: "Trùng lịch thi" })).toBe(200);
+    const sessions = await db.prisma.dropSession.findMany({
+      where: { competitionId: f.competitionId },
+      orderBy: { batch: "asc" },
+    });
+    expect(sessions.map(({ startsAt }) => startsAt.toISOString())).toEqual([
+      "2027-01-01T13:00:00.000Z",
+      "2027-01-01T13:05:00.000Z",
+    ]);
+    expect(
+      await db.prisma.auditLog.count({
+        where: { targetId: f.competitionId, reason: "Trùng lịch thi" },
+      }),
+    ).toBe(1);
+
+    await db.prisma.dropRegistration.create({
+      data: {
+        sessionId: sessions[0]!.id,
+        userId: f.user.id,
+        kind: "INDIVIDUAL",
+        universityId: f.unit.universityId!,
+        statement: "Ý tưởng",
+        primaryAxis: "TECH_DATA",
+      },
+    });
+    expect(await patch({ dropSchedule: f.body.dropSchedule, reason: "Dời lại" })).toBe(409);
+  });
+
   it("API-85 nêu rõ mục còn thiếu khi bản nháp chưa đủ điều kiện phát hành", async () => {
     const f = await createdCompetition();
     await db.prisma.dropSession.deleteMany({ where: { competitionId: f.competitionId } });

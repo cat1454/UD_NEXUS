@@ -110,6 +110,25 @@ export function organizerDateTimeLocal(value: string) {
   return new Date(date.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16);
 }
 
+/** Ngày (giờ Việt Nam) của các phiên chính sắp tới, dùng cho ô chọn ngày. */
+export function upcomingDropDates(
+  schedule: OrganizerCompetitionDetail["dropSchedule"],
+  nowMs: number,
+): readonly string[] {
+  return schedule
+    .filter(({ batch, startsAt }) => batch === 0 && Date.parse(startsAt) > nowMs)
+    .map(({ startsAt }) => organizerDateTimeLocal(startsAt).slice(0, 10));
+}
+
+/** Đổi các ngày đã chọn thành lịch gửi API-84: 20:00 giờ Việt Nam, xếp tăng dần, bỏ ngày trùng. */
+export function dropScheduleBody(dates: readonly string[]) {
+  return {
+    dropSchedule: [...new Set(dates)]
+      .toSorted()
+      .map((date) => ({ startsAt: new Date(`${date}T20:00:00+07:00`).toISOString() })),
+  };
+}
+
 /** Mô tả thẻ thể lệ theo trạng thái cuộc thi; API-85 không cho phát hành khi thiếu thể lệ. */
 export function rulesFileText(
   competition: Pick<OrganizerCompetitionDetail, "status" | "rulesFileUploaded">,
