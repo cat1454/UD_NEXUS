@@ -33,6 +33,44 @@ export function nextRoundStatus(status: string) {
   return NEXT_ROUND_STATUS[status];
 }
 
+type RoundGate = Pick<
+  OrganizerCompetitionDetail["rounds"][number],
+  "seq" | "status" | "opensAt" | "deadlineAt" | "resultsPublishedAt"
+>;
+
+/**
+ * Lý do máy chủ chắc chắn từ chối bước kế tiếp của vòng (API-87), để khóa nút trước khi bấm. Điều kiện
+ * chỉ máy chủ biết (liên kết, tệp, giám khảo) vẫn báo sau khi bấm.
+ */
+export function roundActionBlockedReason(
+  competition: { readonly status: string; readonly rounds: readonly RoundGate[] },
+  round: RoundGate,
+  nowMs: number,
+): string | undefined {
+  switch (nextRoundStatus(round.status)) {
+    case "OPEN": {
+      if (competition.status !== "PUBLISHED") return "Cuộc thi chưa phát hành.";
+      const previous = competition.rounds.find((item) => item.seq === round.seq - 1);
+      if (previous && (previous.status !== "DONE" || previous.resultsPublishedAt === null)) {
+        return `Vòng ${previous.seq} chưa kết thúc.`;
+      }
+      return nowMs < Date.parse(round.opensAt)
+        ? `Mở được từ ${formatOrganizerDate(round.opensAt)}.`
+        : undefined;
+    }
+    case "CLOSED":
+      return nowMs < Date.parse(round.deadlineAt)
+        ? `Đóng được sau hạn nộp ${formatOrganizerDate(round.deadlineAt)}.`
+        : undefined;
+    case "DONE":
+      return round.resultsPublishedAt === null
+        ? "Công bố kết quả ở mục Kết quả vòng trước."
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
 export function extensionCountsByRound(state: PublicCompetitionExtensionState) {
   return new Map(state.rounds.map((round) => [round.id, round.extensionCount]));
 }

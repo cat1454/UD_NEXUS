@@ -41,6 +41,7 @@ export interface OrganizerCompetitionDetail {
     readonly opensAt: string;
     readonly deadlineAt: string;
     readonly judgingDeadlineAt: string | null;
+    readonly resultsPublishedAt: string | null;
     readonly mentoringEnabled: boolean;
     readonly mentorSessionsPerTeam: number | null;
     readonly extensionCount?: number;

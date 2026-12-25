@@ -377,6 +377,7 @@ export const getOrganizerCompetitionEndpoint = defineEndpoint({
           opensAt: isoDateTime,
           deadlineAt: isoDateTime,
           judgingDeadlineAt: isoDateTime.nullable(),
+          resultsPublishedAt: isoDateTime.nullable(),
           mentoringEnabled: z.boolean(),
           mentorSessionsPerTeam: z.number().int().nullable(),
         }),

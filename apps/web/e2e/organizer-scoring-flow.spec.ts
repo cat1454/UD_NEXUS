@@ -225,6 +225,8 @@ test("T-119 BTC tạo cuộc thi, phân công, chấm, công bố rồi xuất E
         where: { id: round.id },
         data: { submissionDeadline: new Date(Date.now() - HOUR_MS) },
       });
+      // Hạn vừa đổi trong CSDL; nút khóa theo hạn đang hiện trên trang nên phải tải lại.
+      await btc.goto(adminUrl);
       await advanceRound(btc, "Đóng nhận bài", "Đã đóng");
       return seeded;
     });

@@ -2900,7 +2900,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}",
       "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao); thành viên đơn vị cấp trên (chỉ xem)",
       "input": "Path: competitionId",
-      "responses": "200 detail in any state including DRAFT for active LEAD/COLLABORATOR in owning unit, including editable scalar values, collection IDs and ordered rounds/rubric/official drop schedule; 404 NOT_FOUND outside active unit membership. councilRequired=true khi áp dụng xét duyệt. Gồm prizeStructure, eligibilitySummary, contactEmail và bannerUploaded."
+      "responses": "200 detail in any state including DRAFT for active LEAD/COLLABORATOR in owning unit, including editable scalar values, collection IDs and ordered rounds (gồm resultsPublishedAt)/rubric/official drop schedule; 404 NOT_FOUND outside active unit membership. councilRequired=true khi áp dụng xét duyệt. Gồm prizeStructure, eligibilitySummary, contactEmail và bannerUploaded."
     },
     {
       "id": "API-165",

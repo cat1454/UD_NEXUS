@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  roundActionBlockedReason,
   formatOrganizerDate,
   groupLabel,
   mergeExtensionCounts,
@@ -37,6 +38,7 @@ const detail: OrganizerCompetitionDetail = {
       opensAt: "2026-12-01T00:00:00.000Z",
       deadlineAt: "2026-12-10T00:00:00.000Z",
       judgingDeadlineAt: null,
+      resultsPublishedAt: null,
       mentoringEnabled: false,
       mentorSessionsPerTeam: null,
     },
@@ -70,5 +72,26 @@ describe("organizer workspace model", () => {
   it("converts stored timestamps to GMT+7 local date-time input values", () => {
     expect(organizerDateTimeLocal("2026-12-20T00:00:00.000Z")).toBe("2026-12-20T07:00");
     expect(organizerDateTimeLocal("invalid")).toBe("");
+  });
+
+  it("nêu lý do chưa chuyển được vòng theo giờ và trạng thái", () => {
+    const base = detail.rounds[0]!;
+    const opensAt = Date.parse(base.opensAt);
+    const deadline = Date.parse(base.deadlineAt);
+    const reason = (
+      round: Partial<typeof base>,
+      nowMs: number,
+      competition: Partial<OrganizerCompetitionDetail> = {},
+    ) => roundActionBlockedReason({ ...detail, ...competition }, { ...base, ...round }, nowMs);
+
+    expect(reason({ status: "UPCOMING" }, opensAt - 1)).toContain("Mở được từ");
+    expect(reason({ status: "UPCOMING" }, opensAt)).toBeUndefined();
+    expect(reason({ status: "UPCOMING" }, opensAt, { status: "DRAFT" })).toContain(
+      "chưa phát hành",
+    );
+    expect(reason({ status: "UPCOMING", seq: 2 }, opensAt)).toBe("Vòng 1 chưa kết thúc.");
+    expect(reason({ status: "OPEN" }, deadline - 1)).toContain("Đóng được sau hạn nộp");
+    expect(reason({ status: "OPEN" }, deadline)).toBeUndefined();
+    expect(reason({ status: "JUDGING" }, deadline)).toContain("Công bố kết quả");
   });
 });
