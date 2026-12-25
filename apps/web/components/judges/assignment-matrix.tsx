@@ -263,8 +263,8 @@ export function AssignmentMatrix({
             Ma trận phân công bài × Giám khảo
           </h2>
           <p className="text-sm text-muted">
-            Chọn giám khảo trong danh sách để thêm phân công. Muốn thay giám khảo quá hạn, bấm Thay
-            thế ngay trong ô.
+            Chọn giám khảo trong danh sách để thêm phân công. Giám khảo báo bận hoặc quá hạn thì bấm
+            Thay thế ngay trong ô, khi bảng điểm chưa khóa.
           </p>
         </div>
 
@@ -511,7 +511,7 @@ export function AssignmentMatrix({
                           const statusInfo = describeAssignmentStatus(existing.status);
                           const scoreInfo = describeScoreStatus(existing.scoreStatus);
                           const overdue = isAssignmentOverdue(existing, serverNowMs);
-                          const replaceable = canReplaceAssignment(existing, serverNowMs);
+                          const replaceable = canReplaceAssignment(existing);
                           const unlockable = canUnlockScore(existing);
                           return (
                             <td
@@ -541,10 +541,14 @@ export function AssignmentMatrix({
                                   <Button
                                     variant="secondary"
                                     size="sm"
-                                    className="mt-0.5 w-fit"
+                                    className="relative mt-0.5 w-fit"
                                     onClick={() => onRequestReplace(existing, activeJudgeIds)}
                                   >
                                     Thay thế
+                                    <span className="sr-only">
+                                      {" "}
+                                      {existing.judgeName} ở bài {existing.teamName}
+                                    </span>
                                   </Button>
                                 )}
                                 {teams && eligibility !== "ELIGIBLE" && (

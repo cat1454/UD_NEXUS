@@ -34,6 +34,7 @@ function makeJudge(overrides: Partial<CompetitionJudgeItem> = {}): CompetitionJu
     conflictFaculties: [],
     facultyReviews: [],
     assignmentCount: 0,
+    openAssignmentCount: 0,
     ...overrides,
   };
 }
@@ -119,25 +120,20 @@ describe("groupAssignmentsBySubmission & coverage", () => {
 describe("overdue, replace, unlock and round assignability", () => {
   const serverNowMs = Date.parse("2026-12-19T12:00:00.000Z");
 
-  it("chỉ cho phép thay thế khi ASSIGNED/IN_PROGRESS và đã quá hạn so với giờ máy chủ", () => {
-    expect(
-      canReplaceAssignment({ status: "ASSIGNED", dueAt: "2026-12-19T11:59:59.000Z" }, serverNowMs),
-    ).toBe(true);
-    expect(
-      canReplaceAssignment(
-        { status: "IN_PROGRESS", dueAt: "2026-12-19T11:00:00.000Z" },
-        serverNowMs,
-      ),
-    ).toBe(true);
-    expect(
-      canReplaceAssignment({ status: "ASSIGNED", dueAt: "2026-12-19T12:00:00.000Z" }, serverNowMs),
-    ).toBe(false);
+  it("thay được giám khảo chưa khóa điểm, kể cả khi còn hạn", () => {
+    expect(canReplaceAssignment({ status: "ASSIGNED" })).toBe(true);
+    expect(canReplaceAssignment({ status: "IN_PROGRESS" })).toBe(true);
+    expect(canReplaceAssignment({ status: "LOCKED" })).toBe(false);
+    expect(canReplaceAssignment({ status: "REPLACED" })).toBe(false);
+  });
+
+  it("bài đã khóa điểm không tính là quá hạn", () => {
     expect(
       isAssignmentOverdue({ status: "LOCKED", dueAt: "2026-12-18T00:00:00.000Z" }, serverNowMs),
     ).toBe(false);
     expect(
-      canReplaceAssignment({ status: "REPLACED", dueAt: "2026-12-18T00:00:00.000Z" }, serverNowMs),
-    ).toBe(false);
+      isAssignmentOverdue({ status: "ASSIGNED", dueAt: "2026-12-18T00:00:00.000Z" }, serverNowMs),
+    ).toBe(true);
   });
 
   it("chỉ cho mở khóa bảng điểm khi cả assignment và score đều LOCKED", () => {

@@ -68,7 +68,7 @@ export function createListCompetitionJudgesHandler(
                 judgeId: { in: judgeIds },
                 status: { in: [...ACTIVE_ASSIGNMENT_STATUSES] },
               },
-              select: { judgeId: true },
+              select: { judgeId: true, status: true },
             }),
           ]);
 
@@ -122,6 +122,11 @@ export function createListCompetitionJudgesHandler(
             },
             orderBy: [{ reviewedAt: "desc" }, { id: "desc" }],
           });
+    const openAssignmentCounts = new Map<string, number>();
+    for (const { judgeId, status } of assignments) {
+      if (status === "LOCKED") continue;
+      openAssignmentCounts.set(judgeId, (openAssignmentCounts.get(judgeId) ?? 0) + 1);
+    }
     const assignmentCounts = new Map<string, number>();
     for (const assignment of assignments) {
       assignmentCounts.set(assignment.judgeId, (assignmentCounts.get(assignment.judgeId) ?? 0) + 1);
@@ -173,6 +178,7 @@ export function createListCompetitionJudgesHandler(
                 })
               : [],
           assignmentCount: judgeId ? (assignmentCounts.get(judgeId) ?? 0) : 0,
+          openAssignmentCount: judgeId ? (openAssignmentCounts.get(judgeId) ?? 0) : 0,
         };
       }),
       { headers: { "cache-control": "private, no-store" } },

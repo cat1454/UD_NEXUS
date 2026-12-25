@@ -20,6 +20,7 @@ const sampleJudges: readonly CompetitionJudgeItem[] = [
     conflictFaculties: [],
     facultyReviews: [],
     assignmentCount: 2,
+    openAssignmentCount: 2,
   },
   {
     invitationId: "01950000-0000-7000-8000-000000000012",
@@ -31,6 +32,7 @@ const sampleJudges: readonly CompetitionJudgeItem[] = [
     conflictFaculties: [],
     facultyReviews: [],
     assignmentCount: 0,
+    openAssignmentCount: 0,
   },
   {
     invitationId: "01950000-0000-7000-8000-000000000013",
@@ -42,6 +44,7 @@ const sampleJudges: readonly CompetitionJudgeItem[] = [
     conflictFaculties: [],
     facultyReviews: [],
     assignmentCount: 0,
+    openAssignmentCount: 0,
   },
   {
     invitationId: "01950000-0000-7000-8000-000000000014",
@@ -53,6 +56,7 @@ const sampleJudges: readonly CompetitionJudgeItem[] = [
     conflictFaculties: [],
     facultyReviews: [],
     assignmentCount: 0,
+    openAssignmentCount: 0,
   },
 ];
 
@@ -122,7 +126,7 @@ describe("AssignmentMatrix", () => {
     mentorSessionsPerTeam: null,
   };
 
-  it("cảnh báo bài thiếu giám khảo (không tính REPLACED), hiện nút Thay thế khi quá hạn và ghi rõ vùng cuộn bàn phím", () => {
+  it("cảnh báo bài thiếu giám khảo (không tính REPLACED), hiện nút Thay thế khi chưa khóa điểm và ghi rõ vùng cuộn bàn phím", () => {
     const markup = html(
       <AssignmentMatrix
         round={round}

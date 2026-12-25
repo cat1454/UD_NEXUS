@@ -86,9 +86,9 @@ export const replaceJudgeAssignmentEndpoint = defineEndpoint({
   method: "post",
   path: "/api/v1/organizer/judge-assignments/{assignmentId}/replace",
   operationId: "API-99",
-  summary: "Thay Giám khảo quá hạn chấm",
+  summary: "Thay Giám khảo chưa khóa bảng điểm",
   description:
-    "Chỉ thay phân công ASSIGNED hoặc IN_PROGRESS có dueAt nhỏ hơn giờ máy chủ; giữ nguyên lịch sử và điểm của phân công cũ.",
+    "Thay phân công ASSIGNED hoặc IN_PROGRESS, cả trước và sau hạn chấm, bắt buộc có lý do; giữ nguyên lịch sử và điểm của phân công cũ. Phân công mới giữ hạn của phân công cũ.",
   tags: ["Chấm điểm"],
   params: z.object({ assignmentId: z.uuid() }),
   body: z.strictObject({ newJudgeId: z.uuid(), reason: z.string().trim().min(1).max(1000) }),

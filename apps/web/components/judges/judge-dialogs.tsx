@@ -1,6 +1,6 @@
 "use client";
 // Các hộp thoại thao tác nghiệp vụ SC-28: thu hồi/rút giám khảo (API-168),
-// thay giám khảo quá hạn (API-99) và mở khóa bảng điểm (API-100).
+// thay giám khảo chưa khóa điểm (API-99) và mở khóa bảng điểm (API-100).
 import { useId, useRef, useState } from "react";
 
 import { ConfirmDialog, ErrorAlert, Icon } from "@/components/ui";
@@ -293,7 +293,7 @@ export function ReplaceJudgeDialog({
       open={assignment !== null}
       onClose={resetAndClose}
       onConfirm={() => void handleConfirm()}
-      title="Thay thế giám khảo quá hạn"
+      title="Thay thế giám khảo"
       description={
         assignment
           ? `Đội ${assignment.teamName} — phân công hiện tại của ${assignment.judgeName} (hạn ${formatJudgingDateTime(assignment.dueAt)}). Hệ thống kiểm tra lại điều kiện khi bạn xác nhận.`

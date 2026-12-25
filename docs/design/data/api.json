@@ -1908,7 +1908,7 @@
       "path": "/api/v1/organizer/competitions/{competitionId}/judges",
       "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: competitionId",
-      "responses": "200 [{invitationId, judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, conflictFaculties, facultyReviews[{teamId,status,reviewedAt,reviewedById,reason,evidence,reviewedMemberCount}], assignmentCount}]; coiDeclared lấy từ invitations.coi_declared_at, phân biệt chưa khai báo với đã khai báo rỗng; invitation chưa có acceptedById trả judgeId/name = null; với khai báo khoa, trả trạng thái xác nhận mới nhất chỉ khi faculty_review_version và roster thành viên hiện tại còn khớp, còn lại PENDING_REVIEW; không suy trùng hoặc không trùng từ dữ liệu chưa xác minh; assignmentCount chỉ tính ASSIGNED/IN_PROGRESS/LOCKED / 404 NOT_FOUND"
+      "responses": "200 [{invitationId, judgeId, name, invitationStatus, coiDeclared, conflictTeamIds, conflictFaculties, facultyReviews[{teamId,status,reviewedAt,reviewedById,reason,evidence,reviewedMemberCount}], assignmentCount, openAssignmentCount}]; coiDeclared lấy từ invitations.coi_declared_at, phân biệt chưa khai báo với đã khai báo rỗng; invitation chưa có acceptedById trả judgeId/name = null; với khai báo khoa, trả trạng thái xác nhận mới nhất chỉ khi faculty_review_version và roster thành viên hiện tại còn khớp, còn lại PENDING_REVIEW; không suy trùng hoặc không trùng từ dữ liệu chưa xác minh; assignmentCount chỉ tính ASSIGNED/IN_PROGRESS/LOCKED; openAssignmentCount là phần chưa khóa điểm, còn thì chưa rút giám khảo được / 404 NOT_FOUND"
     },
     {
       "id": "API-98",
@@ -1934,12 +1934,12 @@
         "QT9",
         "QT12"
       ],
-      "title": "Thay giám khảo quá hạn chấm",
+      "title": "Thay giám khảo chưa khóa điểm",
       "method": "POST",
       "path": "/api/v1/organizer/judge-assignments/{assignmentId}/replace",
       "roles": "BTC của cuộc thi: Chủ trì, Cộng tác viên được giao",
       "input": "Path: assignmentId / Body: newJudgeId, reason",
-      "responses": "200 {assignmentId,status:REPLACED,replacedById,replacement:{assignmentId,judgeId,status:ASSIGNED}}; chỉ cho assignment ASSIGNED/IN_PROGRESS có dueAt khác NULL và dueAt < giờ máy chủ; giữ score/history, không thay LOCKED/REPLACED, không thay cùng/đã active judge, không làm dưới 2 giám khảo hợp lệ; audit và báo cả người nhận bài lẫn người bị thay trong cùng transaction / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED / 409 COI_CONFLICT / 409 CONFLICT"
+      "responses": "200 {assignmentId,status:REPLACED,replacedById,replacement:{assignmentId,judgeId,status:ASSIGNED}}; cho assignment ASSIGNED/IN_PROGRESS, trước hay sau hạn chấm; giữ score/history, không thay LOCKED/REPLACED, không thay cùng/đã active judge, không làm dưới 2 giám khảo hợp lệ; audit và báo cả người nhận bài lẫn người bị thay trong cùng transaction / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED / 409 COI_CONFLICT / 409 CONFLICT"
     },
     {
       "id": "API-100",

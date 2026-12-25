@@ -34,6 +34,7 @@ export const listCompetitionJudgesEndpoint = defineEndpoint({
           }),
         ),
         assignmentCount: z.number().int().nonnegative(),
+        openAssignmentCount: z.number().int().nonnegative(),
       }),
     ),
   },

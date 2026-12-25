@@ -69,7 +69,12 @@ export function createRevokeJudgeInvitationHandler(
               status: { in: ["ASSIGNED", "IN_PROGRESS"] },
             },
           });
-          if (active > 0) throw new ApiError("CONFLICT");
+          if (active > 0) {
+            throw new ApiError("CONFLICT", {
+              message: `Giám khảo còn ${active} bài chưa khóa điểm.`,
+              hint: "Thay người ở các bài đó trong bảng phân công, rồi rút giám khảo.",
+            });
+          }
           await appendAuditLog(tx, {
             actorId,
             actorRole: competition.role,

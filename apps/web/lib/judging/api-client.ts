@@ -80,6 +80,8 @@ export interface CompetitionJudgeItem {
   readonly conflictFaculties: readonly string[];
   readonly facultyReviews: readonly JudgeFacultyReviewItem[];
   readonly assignmentCount: number;
+  /** Bài chưa khóa điểm trong cả cuộc thi; còn thì chưa rút giám khảo được. */
+  readonly openAssignmentCount: number;
 }
 
 export interface RoundJudgeAssignmentRow {
@@ -374,7 +376,7 @@ export function createJudgeAssignments(
   );
 }
 
-/** API-99: Thay giám khảo quá hạn chấm. */
+/** API-99: Thay giám khảo chưa khóa bảng điểm. */
 export function replaceJudgeAssignment(
   assignmentId: string,
   payload: { readonly newJudgeId: string; readonly reason: string },

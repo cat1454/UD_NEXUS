@@ -68,6 +68,7 @@ function sampleJudges() {
       conflictFaculties: [],
       facultyReviews: [],
       assignmentCount: 2,
+      openAssignmentCount: 2,
     },
     {
       invitationId: "01950000-0000-7000-8000-000000000952",
@@ -89,6 +90,7 @@ function sampleJudges() {
         },
       ],
       assignmentCount: 1,
+      openAssignmentCount: 1,
     },
     {
       invitationId: "01950000-0000-7000-8000-000000000953",
@@ -100,6 +102,7 @@ function sampleJudges() {
       conflictFaculties: [],
       facultyReviews: [],
       assignmentCount: 0,
+      openAssignmentCount: 0,
     },
     {
       invitationId: "01950000-0000-7000-8000-000000000954",
@@ -111,6 +114,7 @@ function sampleJudges() {
       conflictFaculties: [],
       facultyReviews: [],
       assignmentCount: 0,
+      openAssignmentCount: 0,
     },
   ];
 }
@@ -376,7 +380,9 @@ test.describe("SC-28 Hội đồng chấm", () => {
     await expect(page.getByText("Kết quả vòng thi đã công bố")).toBeVisible();
     await page.getByRole("button", { name: "Hủy" }).click();
 
-    await page.getByRole("button", { name: "Thay thế" }).click();
+    // Còn hạn hay quá hạn đều thay được khi điểm chưa khóa, nên mỗi nút phải nêu tên giám khảo.
+    await expect(page.getByRole("button", { name: /^Thay thế/ })).toHaveCount(2);
+    await page.getByRole("button", { name: /^Thay thế PGS\.TS Nguyễn An/ }).click();
     await page.getByLabel(/Giám khảo thay thế/).selectOption(JUDGE_2);
     await page.getByLabel(/Lý do thay thế/).fill("Quá hạn chấm vòng chung kết");
     await page.getByRole("button", { name: "Xác nhận thay giám khảo" }).click();

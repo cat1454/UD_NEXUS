@@ -52,7 +52,10 @@ function setup({
     judgeConflict: { findMany: findConflicts },
     judgeFacultyReview: { findMany: vi.fn().mockResolvedValue(reviews) },
     judgeAssignment: {
-      findMany: vi.fn().mockResolvedValue([{ judgeId }, { judgeId }]),
+      findMany: vi.fn().mockResolvedValue([
+        { judgeId, status: "ASSIGNED" },
+        { judgeId, status: "LOCKED" },
+      ]),
     },
   } as unknown as PrismaClient;
   const get = apiRoute(
@@ -118,6 +121,7 @@ describe("API-97 competition judges", () => {
         conflictFaculties: [],
         facultyReviews: [],
         assignmentCount: 2,
+        openAssignmentCount: 1,
       },
       {
         invitationId: "018f0000-0000-7000-8000-000000000016",
@@ -129,6 +133,7 @@ describe("API-97 competition judges", () => {
         conflictFaculties: [],
         facultyReviews: [],
         assignmentCount: 0,
+        openAssignmentCount: 0,
       },
     ]);
     expect(JSON.stringify(body)).not.toContain("private@example.test");

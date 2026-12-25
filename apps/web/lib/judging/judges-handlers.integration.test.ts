@@ -105,6 +105,7 @@ describe("API-97 competition judges on PostgreSQL", () => {
         conflictFaculties: [],
         facultyReviews: [],
         assignmentCount: 0,
+        openAssignmentCount: 0,
       },
       {
         invitationId: pending.id,
@@ -116,6 +117,7 @@ describe("API-97 competition judges on PostgreSQL", () => {
         conflictFaculties: [],
         facultyReviews: [],
         assignmentCount: 0,
+        openAssignmentCount: 0,
       },
     ]);
     expect(JSON.stringify(body)).not.toContain("private-invitee@example.test");
