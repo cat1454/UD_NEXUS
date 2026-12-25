@@ -31,6 +31,31 @@ export async function assertUnitOfficerScope(
   if (!project) throw new ApiError("NOT_FOUND");
 }
 
+/**
+ * GVHD là cán bộ duy nhất xử lý được hồ sơ của đơn vị: họ không được tự duyệt (QT14) nên đề tài sẽ
+ * kẹt. Đơn vị chưa có cán bộ nào là chuyện khác, không chặn ở đây.
+ */
+export async function isAdvisorOnlyOfficer(
+  tx: Prisma.TransactionClient,
+  project: { readonly id: string; readonly leadId: string; readonly unitId: string | null },
+  advisorId: string | null,
+): Promise<boolean> {
+  if (project.unitId === null || advisorId === null) return false;
+  const [officers, members] = await Promise.all([
+    tx.organizerMember.findMany({
+      where: { organizerUnitId: project.unitId, revokedAt: null },
+      select: { userId: true },
+    }),
+    tx.researchMember.findMany({
+      where: { projectId: project.id, status: "ACCEPTED" },
+      select: { userId: true },
+    }),
+  ]);
+  const team = new Set([project.leadId, ...members.map(({ userId }) => userId)]);
+  const reviewers = officers.filter(({ userId }) => !team.has(userId));
+  return reviewers.length > 0 && reviewers.every(({ userId }) => userId === advisorId);
+}
+
 /** Khóa đề tài và tư cách cán bộ, rồi kiểm lại phiên, tài khoản và phạm vi dưới khóa. */
 export async function lockUnitOfficerProject(
   tx: Prisma.TransactionClient,

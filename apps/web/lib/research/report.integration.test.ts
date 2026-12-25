@@ -347,8 +347,8 @@ describe("API-143 · ghi kết quả nghiệm thu (R07, QT15)", () => {
     await db.prisma.researchMember.create({
       data: { projectId: project.id, userId: member.id, status: "ACCEPTED" },
     });
-    // Chủ nhiệm và cộng sự kiêm cán bộ đơn vị vẫn không tự nghiệm thu được.
-    for (const user of [lead, member]) {
+    // Chủ nhiệm, cộng sự và GVHD kiêm cán bộ đơn vị vẫn không tự nghiệm thu được.
+    for (const user of [lead, member, advisor]) {
       await db.prisma.organizerMember.create({
         data: { organizerUnitId: unit.id, userId: user.id, role: "COLLABORATOR" },
       });

@@ -30,6 +30,7 @@ import {
   runResearchTransaction,
   type ResearchLockedUser,
 } from "./tx";
+import { isAdvisorOnlyOfficer } from "./unit-officer";
 
 const SUBMIT_TX_MESSAGES = {
   timeoutMessage: "Giao dịch gửi thuyết minh quá hạn.",
@@ -147,6 +148,14 @@ async function executeSubmit(
       project.advisorId !== null && (await isAdvisorFull(tx, deps, project.advisorId)),
     unitApproved: unit?.status === "APPROVED",
   });
+  if (unit?.status === "APPROVED" && (await isAdvisorOnlyOfficer(tx, project, project.advisorId))) {
+    fields.push({
+      location: "body",
+      field: "unitId",
+      message:
+        "Đơn vị này chỉ có giảng viên hướng dẫn của bạn làm cán bộ nên không ai duyệt được. Chọn đơn vị khác hoặc nhờ đơn vị thêm cán bộ.",
+    });
+  }
   if (fields.length > 0) {
     throw new ApiError("VALIDATION_ERROR", {
       message: "Thuyết minh chưa đầy đủ hoặc giảng viên/đơn vị chủ trì không hợp lệ.",
@@ -301,6 +310,13 @@ async function executeAdvisorDecision(
     throw new ApiError("CONFLICT", {
       message: "Đơn vị chủ trì của đề tài không còn ở trạng thái phê duyệt.",
       hint: "Trả đề tài về bản nháp để chủ nhiệm chọn đơn vị chủ trì hợp lệ khác.",
+    });
+  }
+
+  if (body.accept && (await isAdvisorOnlyOfficer(tx, project, session.userId))) {
+    throw new ApiError("CONFLICT", {
+      message: "Bạn là cán bộ duy nhất của đơn vị chủ trì nên đề tài sẽ không có người duyệt.",
+      hint: "Thêm một cán bộ khác vào đơn vị rồi đồng ý, hoặc trả lại để chủ nhiệm chọn đơn vị khác.",
     });
   }
 

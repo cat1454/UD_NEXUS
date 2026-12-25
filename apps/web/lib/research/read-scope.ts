@@ -3,12 +3,14 @@ import { RESEARCH_VIEWER_ROLES, type ResearchViewerRole } from "@ud-nexus/core/r
 import type { Prisma } from "@ud-nexus/db";
 
 /**
- * Cán bộ đơn vị chủ trì: còn hiệu lực trong đơn vị đã duyệt và GVHD đã từng đồng ý. Chủ nhiệm và
- * cộng sự không có tư cách cán bộ với đề tài của chính mình dù cũng thuộc đơn vị.
+ * Cán bộ đơn vị chủ trì: còn hiệu lực trong đơn vị đã duyệt và GVHD đã từng đồng ý. Chủ nhiệm,
+ * cộng sự và GVHD không có tư cách cán bộ với đề tài của chính mình dù cũng thuộc đơn vị.
  */
 export function unitOfficerWhere(userId: string): Prisma.ResearchProjectWhereInput {
   return {
     leadId: { not: userId },
+    // Bản nháp bị trả về có thể đang bỏ trống GVHD, nên không dùng riêng `not` (NULL bị loại).
+    OR: [{ advisorId: null }, { advisorId: { not: userId } }],
     members: { none: { userId, status: "ACCEPTED" } },
     unit: { status: "APPROVED", members: { some: { userId, revokedAt: null } } },
     decisions: { some: { stage: "ADVISOR", approved: true } },

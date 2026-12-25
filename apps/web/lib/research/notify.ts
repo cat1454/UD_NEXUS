@@ -14,8 +14,8 @@ const AUDIENCE = {
 } as const satisfies Record<ResearchProgressKind, string>;
 
 /**
- * Báo đúng nhóm người của từng bước. Nhóm (chủ nhiệm và cộng sự đã nhận lời) không nhận với tư cách
- * cán bộ đơn vị, cùng quy tắc với `unitOfficerWhere`.
+ * Báo đúng nhóm người của từng bước. Nhóm (chủ nhiệm và cộng sự đã nhận lời) và GVHD không nhận với
+ * tư cách cán bộ đơn vị, cùng quy tắc với `unitOfficerWhere`.
  */
 export async function notifyResearchProgress(
   tx: Prisma.TransactionClient,
@@ -46,7 +46,7 @@ export async function notifyResearchProgress(
   // Đơn vị không còn được duyệt thì cán bộ không mở được hồ sơ nên không báo.
   const officers = (project.unit?.status === "APPROVED" ? project.unit.members : [])
     .map((member) => member.userId)
-    .filter((userId) => !team.includes(userId));
+    .filter((userId) => !team.includes(userId) && !advisor.includes(userId));
   const recipients = {
     ADVISOR: advisor,
     TEAM: team,

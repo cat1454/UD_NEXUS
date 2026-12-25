@@ -606,6 +606,38 @@ describe("API-140 · GVHD xác nhận hướng dẫn / trả bản nháp (R04, Q
     expect(((await returned.json()) as { status: string }).status).toBe("DRAFT");
   });
 
+  it("đơn vị chỉ có GVHD làm cán bộ: chặn ở bước gửi và bước đồng ý, thêm cán bộ khác thì qua", async () => {
+    const { advisor, unit, project, leadHeaders, advisorHeaders } = await readyProjectFixture();
+    await db.prisma.organizerMember.create({
+      data: { organizerUnitId: unit.id, userId: advisor.id, role: "LEAD" },
+    });
+    const blocked = await expectError(
+      await submitReq(leadHeaders, project.id),
+      400,
+      "VALIDATION_ERROR",
+    );
+    expect(blocked.details?.fields?.map(({ field }) => field)).toEqual(["unitId"]);
+
+    await db.prisma.researchProject.update({
+      where: { id: project.id },
+      data: { status: "AWAITING_ADVISOR" },
+    });
+    await expectError(
+      await decideReq(advisorHeaders, project.id, { accept: true }),
+      409,
+      "CONFLICT",
+    );
+
+    const officer = await factory.user({ systemRole: "STAFF" });
+    await db.prisma.organizerMember.create({
+      data: { organizerUnitId: unit.id, userId: officer.id, role: "COLLABORATOR" },
+    });
+    expect((await decideReq(advisorHeaders, project.id, { accept: true })).status).toBe(200);
+    // Chỉ báo cán bộ xử lý được, không báo GVHD với tư cách cán bộ.
+    const toUnit = (await noticesOf(project.id)).find(({ type }) => type === "RESEARCH_TO_UNIT");
+    expect(toUnit?.recipientIds).toEqual([officer.id]);
+  });
+
   it("NCKH-TC-09: trả về → sửa & gửi lại → đồng ý → đơn vị trả về → gửi lại luôn về AWAITING_ADVISOR và giữ đủ lịch sử", async () => {
     const { project, leadHeaders, advisor, advisorHeaders } = await readyProjectFixture("DRAFT");
     const invitee = await createStudent();

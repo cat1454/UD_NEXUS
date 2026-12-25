@@ -198,6 +198,16 @@ describe("API-141 · phân quyền", () => {
     }
   });
 
+  it("GVHD đồng thời là Chủ trì đơn vị không tự duyệt đề tài mình hướng dẫn", async () => {
+    const { project, unit, advisor, headers } = await fixture();
+    await db.prisma.organizerMember.create({
+      data: { organizerUnitId: unit.id, userId: advisor.id, role: "LEAD" },
+    });
+    await expectError(await decide(await login(advisor), project.id), 404, "NOT_FOUND");
+    expect(await unitDecisions(project.id)).toHaveLength(0);
+    expect((await decide(headers, project.id)).status).toBe(200);
+  });
+
   it("đơn vị không còn được duyệt thì cán bộ nhận 404", async () => {
     const { project, unit, headers } = await fixture();
     await db.prisma.organizerUnit.update({
