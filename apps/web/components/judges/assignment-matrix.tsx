@@ -425,7 +425,7 @@ export function AssignmentMatrix({
                           </span>
                         ) : (
                           <span className="text-xs font-normal text-success">
-                            Đã khai báo xung đột
+                            Đã khai báo, không xung đột
                           </span>
                         )}
                       </div>
