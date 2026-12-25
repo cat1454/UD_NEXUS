@@ -1763,7 +1763,7 @@
       "path": "/api/v1/organizer/rounds/{roundId}/status",
       "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao)",
       "input": "Path: roundId / Body: status (OPEN|CLOSED|JUDGING|DONE)",
-      "responses": "200 {roundId, status, competitionStatus}; OPEN yêu cầu competition PUBLISHED và opensAt đã đến; vòng sau yêu cầu vòng liền trước DONE với kết quả ADVANCED PUBLISHED; CLOSED chỉ tại/sau submissionDeadline và enqueue kiểm tra lại liên kết; JUDGING yêu cầu link check đúng phiên bản, tệp CLEAN và ít nhất 2 giám khảo hiện đủ điều kiện cho mỗi bài; DONE yêu cầu mọi kết quả vòng PUBLISHED / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED / 409 CONFLICT"
+      "responses": "200 {roundId, status, competitionStatus}; OPEN yêu cầu competition PUBLISHED và opensAt đã đến; vòng sau yêu cầu vòng liền trước DONE với kết quả ADVANCED PUBLISHED; CLOSED chỉ tại/sau submissionDeadline và enqueue kiểm tra lại liên kết; JUDGING yêu cầu link check đúng phiên bản, tệp CLEAN và ít nhất 2 giám khảo hiện đủ điều kiện cho mỗi bài; DONE yêu cầu mọi kết quả vòng PUBLISHED / 404 NOT_FOUND / 409 MIN_JUDGES_REQUIRED / 409 CONFLICT (message, hint và details.reason nêu đúng điều kiện chưa đạt)"
     },
     {
       "id": "API-88",

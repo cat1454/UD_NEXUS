@@ -1109,14 +1109,20 @@ describe("API-87 PATCH round status on PostgreSQL", () => {
         { params: Promise.resolve({ roundId: round.id }) },
       );
 
-    expect((await updateStatus("OPEN")).status).toBe(409);
+    const tooEarly = await updateStatus("OPEN");
+    expect(tooEarly.status).toBe(409);
+    expect(await tooEarly.json()).toMatchObject({ details: { reason: "ROUND_NOT_STARTED" } });
     await db.prisma.round.update({
       where: { id: round.id },
       data: { opensAt: new Date(now.getTime() - 60_000) },
     });
     expect((await updateStatus("JUDGING")).status).toBe(409);
     expect((await updateStatus("OPEN")).status).toBe(200);
-    expect((await updateStatus("CLOSED")).status).toBe(409);
+    const beforeDeadline = await updateStatus("CLOSED");
+    expect(beforeDeadline.status).toBe(409);
+    expect(await beforeDeadline.json()).toMatchObject({
+      details: { reason: "DEADLINE_NOT_REACHED" },
+    });
     await db.prisma.round.update({
       where: { id: round.id },
       data: { submissionDeadline: now },
