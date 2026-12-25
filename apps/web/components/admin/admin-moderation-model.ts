@@ -36,13 +36,25 @@ export interface ResolveResult {
 /** Body và kết quả của API-126 (PATCH). */
 export interface AppealDecisionBody {
   readonly decision: "ACCEPT" | "REJECT";
+  readonly restoreContent?: boolean;
   readonly note: string;
+}
+
+/** Lựa chọn trong hộp thoại: chấp nhận tách hai nhánh để người xử lý nói rõ nội dung có hiện lại không. */
+export type AppealChoice = "ACCEPT_RESTORE" | "ACCEPT_KEEP_REMOVED" | "REJECT";
+
+export function buildAppealBody(choice: AppealChoice, note: string): AppealDecisionBody {
+  const trimmed = note.trim();
+  return choice === "REJECT"
+    ? { decision: "REJECT", note: trimmed }
+    : { decision: "ACCEPT", restoreContent: choice === "ACCEPT_RESTORE", note: trimmed };
 }
 
 export interface AppealDecisionResult {
   readonly appealId: string;
   readonly status: "ACCEPTED" | "REJECTED";
   readonly accountStatus: "ACTIVE" | "ANON_RESTRICTED" | "SUSPENDED";
+  readonly contentRestored: boolean;
 }
 
 /** Kết quả của API-124. */
@@ -268,11 +280,20 @@ export function verdictOptions(
   ];
 }
 
-export const APPEAL_DECISION_OPTIONS: readonly DecisionOption<AppealDecisionBody["decision"]>[] = [
+export const APPEAL_DECISION_OPTIONS: readonly DecisionOption<AppealChoice>[] = [
   {
-    value: "ACCEPT",
-    label: "Chấp nhận khiếu nại",
-    effect: "Quyết định xử lý bị thu hồi và không còn tính vào lịch sử vi phạm.",
+    value: "ACCEPT_RESTORE",
+    label: "Chấp nhận và cho nội dung hiện lại",
+    effect:
+      "Quyết định xử lý bị thu hồi, không còn tính vào lịch sử vi phạm. Nội dung đã gỡ hiện lại, trừ khi tác giả tự xóa.",
+    confirmLabel: "Thu hồi quyết định",
+    variant: "primary",
+    noteRequired: true,
+  },
+  {
+    value: "ACCEPT_KEEP_REMOVED",
+    label: "Chấp nhận, vẫn gỡ nội dung",
+    effect: "Quyết định xử lý bị thu hồi, không còn tính vào lịch sử vi phạm. Nội dung vẫn bị gỡ.",
     confirmLabel: "Thu hồi quyết định",
     variant: "primary",
     noteRequired: true,
@@ -323,7 +344,9 @@ const ACCOUNT_STATUS_TEXT: Readonly<Record<AppealDecisionResult["accountStatus"]
 export function appealDoneText(result: AppealDecisionResult): string {
   const decision =
     result.status === "ACCEPTED"
-      ? "Đã chấp nhận khiếu nại và thu hồi quyết định xử lý."
+      ? `Đã chấp nhận khiếu nại và thu hồi quyết định xử lý. ${
+          result.contentRestored ? "Nội dung đã hiện lại." : "Nội dung vẫn bị gỡ."
+        }`
       : "Đã từ chối khiếu nại, quyết định xử lý giữ nguyên.";
   return `${decision} ${ACCOUNT_STATUS_TEXT[result.accountStatus]}`;
 }

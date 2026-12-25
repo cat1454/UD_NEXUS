@@ -2351,8 +2351,8 @@
       "method": "GET | PATCH",
       "path": "/api/v1/moderation/appeals[/{appealId}]",
       "roles": "Quản trị viên ĐHĐN",
-      "input": "Query (GET): status / Body (PATCH): decision (ACCEPT|REJECT), note",
-      "responses": "200 / 200 ACCEPT đặt sanctions.revoked_at và tính lại users.account_status (và anon_restricted_until) trong cùng giao dịch theo các chế tài chưa thu hồi và còn hiệu lực còn lại: giữ SUSPENDED nếu vẫn còn ACCOUNT_LOCK khác đang hiệu lực, giữ ANON_RESTRICTED nếu còn hạn chế 7 ngày chưa hết hạn, chỉ khôi phục ACTIVE khi không còn chế tài hạn chế nào; ghi audit_logs / 400 VALIDATION_ERROR (thiếu note) / 404 NOT_FOUND / 409 CONFLICT"
+      "input": "Query (GET): status / Body (PATCH): decision (ACCEPT|REJECT), restoreContent (tùy chọn, chỉ có tác dụng khi ACCEPT), note",
+      "responses": "200 / 200 ACCEPT đặt sanctions.revoked_at và tính lại users.account_status (và anon_restricted_until) trong cùng giao dịch theo các chế tài chưa thu hồi và còn hiệu lực còn lại: giữ SUSPENDED nếu vẫn còn ACCOUNT_LOCK khác đang hiệu lực, giữ ANON_RESTRICTED nếu còn hạn chế 7 ngày chưa hết hạn, chỉ khôi phục ACTIVE khi không còn chế tài hạn chế nào; restoreContent = true cho nội dung đã gỡ hiện lại, trừ bài do chính tác giả xóa, và trả contentRestored; báo kết quả cho người khiếu nại, không kèm note; ghi audit_logs / 400 VALIDATION_ERROR (thiếu note) / 404 NOT_FOUND / 409 CONFLICT"
     },
     {
       "id": "API-127",

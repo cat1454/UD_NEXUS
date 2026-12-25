@@ -154,11 +154,12 @@ export const decideModerationAppealEndpoint = defineEndpoint({
   operationId: "API-126-PATCH",
   summary: "Giải quyết khiếu nại",
   description:
-    "Chỉ dành cho Quản trị viên Đại học Đà Nẵng. ACCEPT thu hồi chế tài và tính lại trạng thái tài khoản trong cùng giao dịch.",
+    "Chỉ dành cho Quản trị viên Đại học Đà Nẵng. ACCEPT thu hồi chế tài và tính lại trạng thái tài khoản trong cùng giao dịch; gửi kèm `restoreContent: true` thì nội dung đã gỡ hiện lại, trừ nội dung do chính tác giả xóa. Người khiếu nại được báo kết quả.",
   tags: ADMIN_TAGS,
   params: z.object({ appealId: z.uuid().transform((value) => value.toLowerCase()) }),
   body: z.strictObject({
     decision: z.enum(["ACCEPT", "REJECT"]),
+    restoreContent: z.boolean().optional().meta({ description: "Chỉ có tác dụng khi ACCEPT." }),
     note: z
       .string()
       .trim()
@@ -173,6 +174,7 @@ export const decideModerationAppealEndpoint = defineEndpoint({
       appealId: z.uuid(),
       status: z.enum(["ACCEPTED", "REJECTED"]),
       accountStatus: z.enum(["ACTIVE", "ANON_RESTRICTED", "SUSPENDED"]),
+      contentRestored: z.boolean(),
     }),
   },
   errors: [

@@ -464,6 +464,67 @@ describe("PostgreSQL integration — API-123/125/126 moderation", () => {
     ).toBe(1);
   });
 
+  it("báo kết quả cho người khiếu nại và chỉ hiện lại nội dung khi người xử lý chọn", async () => {
+    const target = await factories.user({ systemRole: "STUDENT" });
+    const decide = async (restoreContent: boolean) => {
+      const sanction = await priorViolation(target.id, "WARNING", "PENDING");
+      const appeal = await db.prisma.appeal.findUniqueOrThrow({
+        where: { sanctionId: sanction.id },
+      });
+      const report = await db.prisma.moderationReport.findUniqueOrThrow({
+        where: { id: sanction.reportId! },
+      });
+      const response = await routes().decideAppeal(
+        ...appealRequest(appeal.id, { decision: "ACCEPT", restoreContent, note: "Hợp lệ." }),
+      );
+      expect(response.status).toBe(200);
+      const event = await db.prisma.outboxEvent.findFirstOrThrow({
+        where: { aggregateId: appeal.id },
+      });
+      const post = await db.prisma.feedPost.findUniqueOrThrow({ where: { id: report.targetId } });
+      return {
+        body: (await response.json()) as unknown,
+        payload: event.payload,
+        status: post.status,
+      };
+    };
+
+    expect(await decide(true)).toMatchObject({
+      body: { contentRestored: true },
+      payload: { type: "MODERATION_APPEAL_ACCEPTED", recipientIds: [target.id] },
+      status: "VISIBLE",
+    });
+    expect(await decide(false)).toMatchObject({
+      body: { contentRestored: false },
+      status: "REMOVED",
+    });
+  });
+
+  it("không hiện lại bài mà chính tác giả đã xóa trước khi có kết luận", async () => {
+    const target = await factories.user({ systemRole: "STUDENT" });
+    const post = await createPost(target.id, "REMOVED");
+    const report = await createReport(target.id, post.id, undefined, "OPEN");
+    const resolved = await routes().resolveReport(
+      ...resolveRequest(report.id, {
+        verdict: "VIOLATION",
+        sanctionLevel: "WARNING",
+        note: "Tin rác",
+      }),
+    );
+    expect(resolved.status).toBe(200);
+    const sanction = await db.prisma.sanction.findFirstOrThrow({ where: { reportId: report.id } });
+    const appeal = await db.prisma.appeal.create({
+      data: { sanctionId: sanction.id, userId: target.id, statement: "Xem lại" },
+    });
+    const response = await routes().decideAppeal(
+      ...appealRequest(appeal.id, { decision: "ACCEPT", restoreContent: true, note: "Hợp lệ." }),
+    );
+    expect(await response.json()).toMatchObject({ status: "ACCEPTED", contentRestored: false });
+    expect(await db.prisma.feedPost.findUniqueOrThrow({ where: { id: post.id } })).toMatchObject({
+      status: "REMOVED",
+    });
+  });
+
   it("rejects duplicate decisions and non-admin access", async () => {
     const studentUser = await factories.user({ systemRole: "STUDENT" });
     const studentHeaders = await headersFor(studentUser);

@@ -253,7 +253,12 @@ test("SC-38: chấp nhận khiếu nại bắt buộc có lý do", async ({ page
     bodies.push(route.request().postDataJSON());
     appeals = [];
     return route.fulfill({
-      json: { appealId: APPEAL_ID, status: "ACCEPTED", accountStatus: "ACTIVE" },
+      json: {
+        appealId: APPEAL_ID,
+        status: "ACCEPTED",
+        accountStatus: "ACTIVE",
+        contentRestored: true,
+      },
     });
   });
 
@@ -267,7 +272,7 @@ test("SC-38: chấp nhận khiếu nại bắt buộc có lý do", async ({ page
   await page.getByRole("button", { name: "Xử lý khiếu nại" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(appeal.statement)).toBeVisible();
-  await dialog.getByRole("radio", { name: "Chấp nhận khiếu nại" }).check();
+  await dialog.getByRole("radio", { name: "Chấp nhận và cho nội dung hiện lại" }).check();
   const submit = dialog.getByRole("button", { name: "Thu hồi quyết định" });
   await expect(submit).toBeDisabled();
   await dialog.getByLabel("Lý do quyết định").fill("Bằng chứng không đủ");
@@ -278,7 +283,9 @@ test("SC-38: chấp nhận khiếu nại bắt buộc có lý do", async ({ page
   ).toBeVisible();
   await expect(page.getByText("Không còn khiếu nại chờ xử lý")).toBeVisible();
   await expect(page.getByRole("group", { name: "Danh sách khiếu nại" })).toBeFocused();
-  expect(bodies).toEqual([{ decision: "ACCEPT", note: "Bằng chứng không đủ" }]);
+  expect(bodies).toEqual([
+    { decision: "ACCEPT", restoreContent: true, note: "Bằng chứng không đủ" },
+  ]);
 });
 
 test("SC-38: khung xương khi tải, lỗi API có thử lại, lọc gửi đúng tham số", async ({
