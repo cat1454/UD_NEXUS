@@ -20,6 +20,7 @@ import { requireAdminSession } from "@/lib/auth/guard";
 import { hasOpenStudentWork } from "@/lib/auth/staff-role";
 import { getPrisma } from "@/lib/db";
 import { lockUserIdentityForUpdate } from "@/lib/locks/team";
+import { closeTopicsOfFormerAdvisor } from "@/lib/research/close-topics";
 
 import type { listSystemRolesEndpoint, updateSystemRoleEndpoint } from "./endpoints";
 
@@ -116,6 +117,9 @@ export function createUpdateSystemRoleHandler(
         });
       }
       await assertNoRoleBoundWork(tx, params.userId, target.systemRole as SystemRole);
+      if (target.systemRole === "STAFF") {
+        await closeTopicsOfFormerAdvisor(tx, { advisorId: params.userId, now, correlationId });
+      }
 
       const user = await tx.user.update({
         where: { id: params.userId },

@@ -17,4 +17,5 @@ export const RESEARCH_TOPIC_REASON_MAX_LENGTH = 500;
 export const RESEARCH_TOPIC_CLOSED_REASONS = {
   TAKEN: "Giảng viên đã nhận sinh viên khác cho đề tài này.",
   CLOSED: "Giảng viên đã đóng đề tài gợi ý này.",
+  ADVISOR_LEFT: "Người đăng không còn là giảng viên trên hệ thống.",
 } as const;

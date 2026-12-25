@@ -2257,7 +2257,7 @@
       "path": "/api/v1/admin/system-roles[/{userId}]",
       "roles": "Quản trị viên ĐHĐN",
       "input": "Query (GET): systemRole, keyword, page, size / Body (PATCH): systemRole (STUDENT|STAFF|ADMIN), reason bắt buộc (1–500 ký tự sau khi trim)",
-      "responses": "200 {data: [...], meta} / 200 tài khoản sau khi đổi, ghi audit_logs SYSTEM_ROLE_CHANGED trong cùng giao dịch và có hiệu lực ngay với phiên đang mở / 400 VALIDATION_ERROR / 403 FORBIDDEN (tự đổi vai trò của mình hoặc người gọi vừa bị gỡ quyền) / 404 NOT_FOUND / 409 CONFLICT (vai trò không đổi; cấp quyền cho tài khoản bị khóa; sinh viên còn đội thi hoặc đề tài chưa đóng; cán bộ đang hướng dẫn đề tài chưa đóng)"
+      "responses": "200 {data: [...], meta} / 200 tài khoản sau khi đổi, ghi audit_logs SYSTEM_ROLE_CHANGED trong cùng giao dịch và có hiệu lực ngay với phiên đang mở; rời STAFF thì đóng đề tài gợi ý đang mở, từ chối đơn đang chờ và báo sinh viên / 400 VALIDATION_ERROR / 403 FORBIDDEN (tự đổi vai trò của mình hoặc người gọi vừa bị gỡ quyền) / 404 NOT_FOUND / 409 CONFLICT (vai trò không đổi; cấp quyền cho tài khoản bị khóa; sinh viên còn đội thi hoặc đề tài chưa đóng; cán bộ đang hướng dẫn đề tài chưa đóng)"
     },
     {
       "id": "API-121",

@@ -165,4 +165,33 @@ describe("API-182 cấp và thu hồi vai trò hệ thống", () => {
     expect((await body("?systemRole=ADMIN")).data).toHaveLength(1);
     expect((await body("?keyword=%25")).data).toHaveLength(0);
   });
+
+  it("thu hồi vai trò giảng viên thì đóng đề tài gợi ý, từ chối đơn đang chờ và báo sinh viên", async () => {
+    const admin = await login("ADMIN");
+    const advisor = await login("STAFF");
+    const student = await login("STUDENT");
+    const topic = await db.prisma.researchTopic.create({
+      data: { advisorId: advisor.id, title: "Cảm biến ngập", summary: "Tóm tắt" },
+    });
+    const application = await db.prisma.researchTopicApplication.create({
+      data: { topicId: topic.id, applicantId: student.id },
+    });
+
+    expect((await change(admin, advisor.id, "STUDENT")).status).toBe(200);
+
+    expect(
+      await db.prisma.researchTopic.findUniqueOrThrow({ where: { id: topic.id } }),
+    ).toMatchObject({ status: "CLOSED" });
+    expect(
+      await db.prisma.researchTopicApplication.findUniqueOrThrow({ where: { id: application.id } }),
+    ).toMatchObject({
+      status: "DECLINED",
+      decisionReason: "Người đăng không còn là giảng viên trên hệ thống.",
+    });
+    const [event] = await db.prisma.outboxEvent.findMany({ where: { aggregateId: topic.id } });
+    expect(event?.payload).toMatchObject({
+      type: "RESEARCH_TOPIC_DECLINED",
+      recipientIds: [student.id],
+    });
+  });
 });
