@@ -194,6 +194,7 @@ export function createListMonitoredTeamsHandler(
             });
             for (const [id, entry] of byTeam) eligibility.get(id)![judgeId] = entry.status;
           }
+          await applyLockedScoreEligibility(tx, scope.competition.id, page, eligibility);
         }
         return Response.json({
           data: page.map((team) => ({
@@ -217,6 +218,44 @@ export function createListMonitoredTeamsHandler(
       { isolationLevel: "RepeatableRead" },
     );
   };
+}
+
+/** Ô đã khóa điểm theo cùng quy tắc với xếp hạng, gồm cả giám khảo đã rút (API-168). */
+async function applyLockedScoreEligibility(
+  tx: Prisma.TransactionClient,
+  competitionId: string,
+  teams: readonly { readonly submissionId: string | null }[],
+  eligibility: ReadonlyMap<string, Record<string, string>>,
+) {
+  const submissionIds = teams.flatMap(({ submissionId }) => (submissionId ? [submissionId] : []));
+  const locked = await tx.judgeAssignment.findMany({
+    where: {
+      competitionId,
+      submissionId: { in: submissionIds },
+      status: "LOCKED",
+      score: { status: "LOCKED" },
+    },
+    select: {
+      judgeId: true,
+      submission: { select: { teamId: true } },
+      score: { select: { lockedAt: true } },
+    },
+  });
+  const byJudge = new Map<string, Map<string, Date | null>>();
+  for (const { judgeId, submission, score } of locked) {
+    const lockedAt = byJudge.get(judgeId) ?? new Map<string, Date | null>();
+    lockedAt.set(submission.teamId, score?.lockedAt ?? null);
+    byJudge.set(judgeId, lockedAt);
+  }
+  for (const [judgeId, scoreLockedAtByTeam] of byJudge) {
+    const byTeam = await loadJudgeEligibilityForTeams(tx, {
+      competitionId,
+      judgeId,
+      teamIds: [...scoreLockedAtByTeam.keys()],
+      scoreLockedAtByTeam,
+    });
+    for (const [teamId, { status }] of byTeam) eligibility.get(teamId)![judgeId] = status;
+  }
 }
 
 const DEFAULT_MESSAGES: Readonly<Record<TeamMonitorGroup, string>> = {

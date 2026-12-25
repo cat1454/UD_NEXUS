@@ -33,26 +33,43 @@ export async function loadJudgeEligibilityForTeam(
     judgeId: string;
     teamId: string;
     assignmentStatus?: string | null;
+    /** Chỉ truyền khi xét bảng điểm đã khóa, xem `loadJudgeEligibilityForTeams`. */
+    scoreLockedAt?: Date | null;
   },
 ): Promise<CurrentJudgeEligibility> {
   const byTeam = await loadJudgeEligibilityForTeams(tx, {
     competitionId: input.competitionId,
     judgeId: input.judgeId,
     teamIds: [input.teamId],
+    ...(input.scoreLockedAt === undefined
+      ? {}
+      : { scoreLockedAtByTeam: new Map([[input.teamId, input.scoreLockedAt]]) }),
   });
   return { ...byTeam.get(input.teamId)!, assignmentStatus: input.assignmentStatus ?? null };
 }
 
-/** Batch QT9 facts for one judge/competition with the same lock and eligibility rules. */
+/**
+ * Batch QT9 facts for one judge/competition with the same lock and eligibility rules.
+ *
+ * Đội có trong `scoreLockedAtByTeam` được xét theo bảng điểm đã khóa: điểm vẫn tính khi giám khảo bị
+ * rút sau đó (API-168) hoặc chỉ nhận hướng dẫn đội sau lúc khóa điểm.
+ */
 export async function loadJudgeEligibilityForTeams(
   tx: Prisma.TransactionClient,
-  input: { competitionId: string; judgeId: string; teamIds: readonly string[] },
+  input: {
+    competitionId: string;
+    judgeId: string;
+    teamIds: readonly string[];
+    scoreLockedAtByTeam?: ReadonlyMap<string, Date | null>;
+  },
 ): Promise<Map<string, CurrentJudgeEligibility>> {
   const teamIds = [...new Set(input.teamIds)];
   const byTeam = new Map<string, CurrentJudgeEligibility>();
   if (teamIds.length === 0) return byTeam;
 
-  const [invitation, conflicts, activeMembers, bookings] = await Promise.all([
+  // Chỉ tính khi giảng viên đã đồng ý, để đội không loại được giám khảo bằng cách tự điền tên họ.
+  const advisorApproval = { actorId: input.judgeId, stage: "ADVISOR", approved: true };
+  const [invitation, conflicts, activeMembers, bookings, advisedLinks] = await Promise.all([
     tx.invitation.findFirst({
       where: {
         kind: "JUDGE",
@@ -78,6 +95,26 @@ export async function loadJudgeEligibilityForTeams(
         slot: { competitionId: input.competitionId, mentorId: input.judgeId },
       },
       select: { teamId: true, status: true },
+    }),
+    tx.researchCompetitionLink.findMany({
+      where: {
+        competitionId: input.competitionId,
+        teamId: { in: teamIds },
+        project: { decisions: { some: advisorApproval } },
+      },
+      select: {
+        teamId: true,
+        project: {
+          select: {
+            decisions: {
+              where: advisorApproval,
+              orderBy: { createdAt: "asc" },
+              take: 1,
+              select: { createdAt: true },
+            },
+          },
+        },
+      },
     }),
   ]);
 
@@ -116,6 +153,15 @@ export async function loadJudgeEligibilityForTeams(
     mentorHistory.set(booking.teamId, statuses);
   }
 
+  const advisedTeams = new Set(
+    advisedLinks
+      .filter(({ teamId, project }) => {
+        const lockedAt = input.scoreLockedAtByTeam?.get(teamId);
+        return !lockedAt || project.decisions.some(({ createdAt }) => createdAt <= lockedAt);
+      })
+      .map(({ teamId }) => teamId),
+  );
+
   for (const teamId of teamIds) {
     let facultyReviewStatus: "PENDING_REVIEW" | "CONFLICT" | "CLEARED" | null = null;
     if (facultyDeclared) {
@@ -142,6 +188,8 @@ export async function loadJudgeEligibilityForTeams(
         facultyDeclared,
         facultyReviewStatus,
         mentorHistoryStatuses: mentorHistory.get(teamId) ?? [],
+        advisesTeam: advisedTeams.has(teamId),
+        scoreLocked: input.scoreLockedAtByTeam?.has(teamId) ?? false,
         assignmentStatus: null,
       }),
     );
@@ -233,6 +281,7 @@ export async function loadRoundRankings(
       competitionId,
       judgeId,
       teamIds: [...cards.keys()],
+      scoreLockedAtByTeam: new Map([...cards].map(([teamId, { lockedAt }]) => [teamId, lockedAt])),
     });
     for (const [teamId, { values, lockedAt }] of cards) {
       if (eligibility.get(teamId)?.eligible) {

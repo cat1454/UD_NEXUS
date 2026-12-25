@@ -580,7 +580,7 @@ export function AssignmentMatrix({
                                 ? eligibility === "FACULTY_REVIEW_PENDING"
                                   ? "Chờ rà soát theo khoa"
                                   : eligibility === "COI_CONFLICT"
-                                    ? "Xung đột lợi ích hoặc từng cố vấn"
+                                    ? "Xung đột lợi ích, từng cố vấn hoặc hướng dẫn đội"
                                     : "Chưa đủ điều kiện"
                                 : !checked && selectedIds.length >= MAX_MANUAL_JUDGES_PER_BATCH
                                   ? `Tối đa ${MAX_MANUAL_JUDGES_PER_BATCH} giám khảo mỗi lượt`

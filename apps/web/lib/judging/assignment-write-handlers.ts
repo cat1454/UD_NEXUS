@@ -23,6 +23,7 @@ import {
   assertAssignableJudge,
   competitionOrganizerIds,
 } from "@/lib/access/organizer-judge-separation";
+import { notifyJudgeAssignment } from "./assignment-notice";
 import { loadJudgeEligibilityForTeam } from "./eligibility-data";
 import type {
   createJudgeAssignmentsEndpoint,
@@ -133,6 +134,7 @@ export function createJudgeAssignmentsHandler(
           status: string;
         }[] = [];
         const currentBySubmission = new Map<string, JudgeEligibilityAssignment[]>();
+        const newAssignmentIds = new Map<string, [string, ...string[]]>();
 
         for (const input of body.assignments) {
           const submission = bySubmission.get(input.submissionId);
@@ -145,7 +147,12 @@ export function createJudgeAssignmentsHandler(
               status: { in: ["ASSIGNED", "IN_PROGRESS", "LOCKED"] },
             },
             orderBy: [{ assignedAt: "asc" }, { id: "asc" }],
-            select: { id: true, judgeId: true, status: true },
+            select: {
+              id: true,
+              judgeId: true,
+              status: true,
+              score: { select: { status: true, lockedAt: true } },
+            },
           });
           const eligibilityRows: JudgeEligibilityAssignment[] = [];
           for (const row of existing) {
@@ -154,6 +161,7 @@ export function createJudgeAssignmentsHandler(
               judgeId: row.judgeId,
               teamId: submission.teamId,
               assignmentStatus: row.status,
+              ...lockedScoreOf(row),
             });
             eligibilityRows.push({
               judgeId: row.judgeId,
@@ -267,12 +275,24 @@ export function createJudgeAssignmentsHandler(
               assignmentStatus: assignment.status,
             });
             loadByJudge.set(judgeId, (loadByJudge.get(judgeId) ?? 0) + 1);
+            const batch = newAssignmentIds.get(assignment.judgeId);
+            if (batch) batch.push(assignment.id);
+            else newAssignmentIds.set(assignment.judgeId, [assignment.id]);
           }
           currentBySubmission.set(submission.id, eligibilityRows);
         }
 
         if ([...currentBySubmission.values()].some((rows) => !hasMinimumEligibleJudges(rows))) {
           throw new ApiError("MIN_JUDGES_REQUIRED");
+        }
+        for (const [judgeId, assignmentIds] of newAssignmentIds) {
+          await notifyJudgeAssignment(tx, {
+            kind: "ASSIGNED",
+            judgeId,
+            roundId: round.id,
+            assignmentIds,
+            dueAt: round.judgingDeadline,
+          });
         }
         return { data: created };
       },
@@ -373,7 +393,11 @@ export function createReplaceJudgeAssignmentHandler(
             status: { in: ["ASSIGNED", "IN_PROGRESS", "LOCKED"] },
           },
           orderBy: [{ assignedAt: "asc" }, { id: "asc" }],
-          select: { judgeId: true, status: true },
+          select: {
+            judgeId: true,
+            status: true,
+            score: { select: { status: true, lockedAt: true } },
+          },
         });
         const eligibilityRows: JudgeEligibilityAssignment[] = [];
         for (const row of rows) {
@@ -383,6 +407,7 @@ export function createReplaceJudgeAssignmentHandler(
             judgeId: row.judgeId,
             teamId: old.submission.teamId,
             assignmentStatus: row.status,
+            ...lockedScoreOf(row),
           });
           eligibilityRows.push({
             judgeId: row.judgeId,
@@ -428,6 +453,19 @@ export function createReplaceJudgeAssignmentHandler(
           },
           correlationId: toAuditCorrelationId(correlationId),
           createdAt: now,
+        });
+        const notice = { roundId: old.roundId, dueAt: old.dueAt ?? old.round.judgingDeadline };
+        await notifyJudgeAssignment(tx, {
+          ...notice,
+          kind: "ASSIGNED",
+          judgeId: replacement.judgeId,
+          assignmentIds: [replacement.id],
+        });
+        await notifyJudgeAssignment(tx, {
+          ...notice,
+          kind: "REPLACED",
+          judgeId: old.judgeId,
+          assignmentIds: [old.id],
         });
         return {
           assignmentId: old.id,
@@ -516,6 +554,12 @@ export function createUnlockJudgeScoreHandler(
           assignmentStatus: score.assignment.status,
         });
         if (eligibility.status === "COI_CONFLICT") throw new ApiError("COI_CONFLICT");
+        if (eligibility.status === "JUDGE_REVOKED") {
+          throw new ApiError("CONFLICT", {
+            message: "Giám khảo đã rút khỏi cuộc thi nên không mở khóa bảng điểm này được.",
+            hint: "Điểm đã khóa vẫn tính vào kết quả. Cần thêm ý kiến thì phân công giám khảo khác.",
+          });
+        }
         if (eligibility.status !== "ELIGIBLE") throw new ApiError("CONFLICT");
         const now = deps.now();
         await tx.score.update({
@@ -569,6 +613,16 @@ export function createUnlockJudgeScoreHandler(
     );
     return Response.json(result, { headers: { "cache-control": "private, no-store" } });
   };
+}
+
+/** Bảng điểm đã khóa vẫn tính khi giám khảo bị rút, nên đếm đủ giám khảo theo cùng quy tắc xếp hạng. */
+function lockedScoreOf(row: {
+  readonly status: string;
+  readonly score: { readonly status: string; readonly lockedAt: Date | null } | null;
+}) {
+  return row.status === "LOCKED" && row.score?.status === "LOCKED"
+    ? { scoreLockedAt: row.score.lockedAt }
+    : {};
 }
 
 function countEligibleRows(rows: readonly JudgeEligibilityAssignment[]) {

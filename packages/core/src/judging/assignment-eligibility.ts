@@ -14,6 +14,10 @@ export interface JudgeAssignmentEligibilityInput {
   readonly facultyDeclared: boolean;
   readonly facultyReviewStatus: "PENDING_REVIEW" | "CONFLICT" | "CLEARED" | null;
   readonly mentorHistoryStatuses: readonly string[];
+  /** Đã nhận hướng dẫn đề tài nghiên cứu gắn với đội; tính như từng cố vấn đội. */
+  readonly advisesTeam: boolean;
+  /** Đang xét bảng điểm đã khóa: rút giám khảo (API-168) không làm mất điểm đã chấm. */
+  readonly scoreLocked?: boolean;
   readonly assignmentStatus: string | null;
 }
 
@@ -35,14 +39,16 @@ export function judgeAssignmentEligibility(
 ): JudgeAssignmentEligibility {
   let status: JudgeAssignmentEligibilityStatus = "ELIGIBLE";
 
-  if (input.invitationStatus === "REVOKED") {
+  const isRevoked = input.invitationStatus === "REVOKED";
+  if (isRevoked && !input.scoreLocked) {
     status = "JUDGE_REVOKED";
-  } else if (!input.grantValid || input.invitationStatus !== "ACCEPTED") {
+  } else if (!isRevoked && (!input.grantValid || input.invitationStatus !== "ACCEPTED")) {
     status = "INVITATION_NOT_ACCEPTED";
   } else if (!input.coiDeclared) {
     status = "COI_UNDECLARED";
   } else if (
     input.teamConflict ||
+    input.advisesTeam ||
     input.facultyReviewStatus === "CONFLICT" ||
     input.mentorHistoryStatuses.some(
       (bookingStatus) => bookingStatus === "BOOKED" || bookingStatus === "DONE",
