@@ -13,6 +13,7 @@ Kế hoạch triển khai tốc độ cao tới **demo 09/01/2027** cho nhóm 5 
 | [07 · GitHub](07-github.md) | Board 5 cột, trường Project, lệnh đồng bộ, thay đổi kế hoạch |
 | [08 · Tiến độ và lộ trình](08-tien-do-va-lo-trinh.md) | Khoảng thiếu đến MVP, tải từng người, dự báo đến demo và danh sách kiểm tra khi họp |
 | [12 · Vận hành toàn hệ thống](12-van-hanh-he-thong.md) | Vai trò, luồng từ mở đơn vị đến lưu trữ, phần đã có, đang làm và kế hoạch |
+| [Kịch bản demo 09/01/2027 (T-140)](kich-ban-demo-t140.md) | Kịch bản demo 15 phút, slide offline/PDF 16:9, video dự phòng, Q&A và biên bản diễn tập |
 | [`plan.json`](plan.json) | Nguồn dữ liệu duy nhất của tuần, milestone, task, vai trò |
 
 ## Trạng thái thiết lập GitHub

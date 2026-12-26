@@ -1,0 +1,1506 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>UD_NEXUS — Slide Demo 09/01/2027</title>
+  <style>
+    /* Design tokens đồng bộ từ docs/design/tokens.css — chạy offline 100%, không CDN ngoài */
+    :root {
+      --color-primary: #0155ae;
+      --color-primary-hover: #0a4572;
+      --color-primary-subtle: #eaf3fd;
+      --color-cta: #0a4572;
+      --color-cta-hover: #083657;
+      --color-accent: #f6ce2e;
+      --color-hero-bg: #eaf3fd;
+      --color-success: #15803d;
+      --color-success-subtle: #f0fdf4;
+      --color-warning: #92400e;
+      --color-warning-strong: #b45309;
+      --color-warning-subtle: #fffbeb;
+      --color-danger: #b91c1c;
+      --color-danger-subtle: #fef2f2;
+      --color-info: #0e7490;
+      --color-info-subtle: #ecfeff;
+      --color-system: #6d28d9;
+      --color-system-subtle: #f5f3ff;
+      --color-text: #0f172a;
+      --color-text-muted: #475569;
+      --color-surface: #ffffff;
+      --color-surface-page: #f8fafc;
+      --color-surface-sunken: #f1f5f9;
+      --color-border: #cbd5e1;
+      --color-border-control: #64748b;
+      --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.10);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #0b1929;
+      font-family: var(--font-sans);
+      color: var(--color-text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Chế độ trình chiếu: căn giữa khung 1280x720 */
+    body.deck-mode {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .stage {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+      transform-origin: center center;
+    }
+
+    .slide {
+      display: none;
+      position: absolute;
+      inset: 0;
+      width: 1280px;
+      height: 720px;
+      background: var(--color-surface);
+      padding: 40px 52px 54px;
+      overflow: hidden;
+      flex-direction: column;
+      justify-content: space-between;
+      border-radius: 0;
+    }
+
+    .slide.active {
+      display: flex;
+    }
+
+    /* Thanh màu nhấn đầu slide */
+    .slide::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 6px;
+      background: linear-gradient(90deg, var(--color-cta) 0%, var(--color-primary) 72%, var(--color-accent) 72%, var(--color-accent) 100%);
+    }
+
+    /* Slide bìa & slide kết nền tối ĐHĐN */
+    .slide.hero {
+      background: linear-gradient(135deg, #083657 0%, #0a4572 48%, #0155ae 100%);
+      color: #ffffff;
+      padding: 56px 64px 60px;
+    }
+    .slide.hero::before {
+      height: 8px;
+      background: var(--color-accent);
+    }
+
+    /* Header của từng slide thường */
+    .s-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      border-bottom: 1px solid var(--color-border);
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+    }
+    .kicker {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--color-primary);
+      background: var(--color-primary-subtle);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .hero .kicker {
+      background: rgba(246, 206, 46, 0.18);
+      color: var(--color-accent);
+      border: 1px solid rgba(246, 206, 46, 0.45);
+    }
+    h1.hero-title {
+      font-size: 56px;
+      line-height: 1.1;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 14px 0 12px;
+    }
+    h2 {
+      font-size: 29px;
+      line-height: 1.2;
+      font-weight: 700;
+      color: var(--color-cta);
+      letter-spacing: -0.015em;
+    }
+    .hero h2 { color: #ffffff; }
+    .subtitle {
+      font-size: 14px;
+      color: var(--color-text-muted);
+      margin-top: 4px;
+      line-height: 1.45;
+    }
+    .brand-tag {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--color-cta);
+      white-space: nowrap;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: var(--color-surface-page);
+      border: 1px solid var(--color-border);
+    }
+
+    /* Nội dung chính */
+    .s-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+      min-height: 0;
+    }
+
+    /* Footer slide */
+    .s-foot {
+      position: absolute;
+      left: 52px;
+      right: 52px;
+      bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--color-text-muted);
+      border-top: 1px solid #e2e8f0;
+      padding-top: 8px;
+    }
+    .hero .s-foot {
+      color: rgba(255, 255, 255, 0.78);
+      border-top-color: rgba(255, 255, 255, 0.18);
+      left: 64px;
+      right: 64px;
+    }
+
+    /* Lưới & Thẻ */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+    .col-60-40 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 20px; }
+    .col-40-60 { display: grid; grid-template-columns: 1fr 1.45fr; gap: 20px; }
+
+    .card {
+      background: var(--color-surface-page);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card.white { background: var(--color-surface); }
+    .card.primary { background: var(--color-primary-subtle); border-color: #bfdbfe; }
+    .card.success { background: var(--color-success-subtle); border-color: #bbf7d0; }
+    .card.warning { background: var(--color-warning-subtle); border-color: #fde68a; }
+    .card.system { background: var(--color-system-subtle); border-color: #ddd6fe; }
+    .card.info { background: var(--color-info-subtle); border-color: #a5f3fc; }
+    .card.danger { background: var(--color-danger-subtle); border-color: #fecaca; }
+
+    .card h3 {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--color-cta);
+      margin-bottom: 8px;
+      line-height: 1.3;
+    }
+    .card.success h3 { color: var(--color-success); }
+    .card.warning h3 { color: var(--color-warning); }
+    .card.system h3 { color: var(--color-system); }
+    .card.info h3 { color: var(--color-info); }
+    .card.danger h3 { color: var(--color-danger); }
+
+    .card p, .card li {
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--color-text);
+    }
+    .card ul {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .muted { color: var(--color-text-muted); }
+
+    /* KPI / Chỉ số nổi bật */
+    .kpi-card {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-top: 4px solid var(--color-primary);
+      border-radius: var(--radius-md);
+      padding: 16px 14px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+    }
+    .kpi-card.accent { border-top-color: var(--color-accent); }
+    .kpi-card.green { border-top-color: var(--color-success); }
+    .kpi-card.purple { border-top-color: var(--color-system); }
+    .kpi-val {
+      font-size: 32px;
+      font-weight: 800;
+      color: var(--color-cta);
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+    .kpi-card.green .kpi-val { color: var(--color-success); }
+    .kpi-card.purple .kpi-val { color: var(--color-system); }
+    .kpi-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--color-text-muted);
+      margin-top: 6px;
+      line-height: 1.3;
+    }
+
+    /* Nhãn nhỏ (Pill) */
+    .pill {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--color-primary-subtle);
+      color: var(--color-primary);
+      font-family: var(--font-mono);
+    }
+    .pill.gold { background: var(--color-accent); color: var(--color-cta); }
+    .pill.green { background: var(--color-success-subtle); color: var(--color-success); border: 1px solid #bbf7d0; }
+    .pill.purple { background: var(--color-system-subtle); color: var(--color-system); border: 1px solid #ddd6fe; }
+    .pill.amber { background: var(--color-warning-subtle); color: var(--color-warning); border: 1px solid #fde68a; }
+    .pill.dark { background: var(--color-cta); color: #ffffff; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: #e2e8f0;
+      color: #0f172a;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .hero code {
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+    }
+
+    /* Bảng gọn đẹp */
+    table.tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      background: #ffffff;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+    table.tbl th {
+      background: var(--color-cta);
+      color: #ffffff;
+      font-weight: 600;
+      text-align: left;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    table.tbl td {
+      padding: 7px 10px;
+      border-top: 1px solid #e2e8f0;
+      vertical-align: top;
+      line-height: 1.4;
+    }
+    table.tbl tr:nth-child(even) td { background: #f8fafc; }
+
+    /* Thanh biểu đồ ngang */
+    .bar-row {
+      display: grid;
+      grid-template-columns: 165px 1fr 90px;
+      gap: 10px;
+      align-items: center;
+      font-size: 12.5px;
+    }
+    .bar-track {
+      height: 18px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--color-primary);
+    }
+    .bar-fill.green { background: var(--color-success); }
+    .bar-fill.amber { background: var(--color-warning-strong); }
+    .bar-fill.danger { background: var(--color-danger); }
+
+    /* Sơ đồ bước (flow) */
+    .flow {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .flow-step {
+      flex: 1;
+      background: #ffffff;
+      border: 1px solid var(--color-border);
+      border-top: 3px solid var(--color-primary);
+      border-radius: 10px;
+      padding: 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .flow-step.gold { border-top-color: var(--color-accent); }
+    .flow-step.green { border-top-color: var(--color-success); }
+    .flow-step.purple { border-top-color: var(--color-system); }
+    .flow-step .step-no {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--color-primary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .flow-step strong { font-size: 13.5px; color: var(--color-cta); }
+    .flow-step span { font-size: 12px; color: var(--color-text-muted); line-height: 1.4; }
+    .flow-arrow {
+      display: flex;
+      align-items: center;
+      color: var(--color-primary);
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    /* Hộp ghi chú diễn giả (chỉ hiện khi bấm S) */
+    .notes-panel {
+      display: none;
+      position: fixed;
+      right: 20px;
+      bottom: 64px;
+      width: 440px;
+      max-height: 240px;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.95);
+      color: #f8fafc;
+      border: 1px solid rgba(246, 206, 46, 0.55);
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 13px;
+      line-height: 1.5;
+      z-index: 200;
+      box-shadow: var(--shadow-md);
+    }
+    .notes-panel.open { display: block; }
+    .notes-panel h4 {
+      color: var(--color-accent);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 6px;
+    }
+    .speaker-note { display: none; }
+
+    /* Thanh điều khiển trình chiếu */
+    .deck-controls {
+      position: fixed;
+      bottom: 14px;
+      right: 20px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(8px);
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      z-index: 150;
+      color: #ffffff;
+      font-size: 12px;
+    }
+    .deck-controls button {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      border: 0;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: var(--font-sans);
+    }
+    .deck-controls button:hover { background: var(--color-primary); }
+    .deck-controls .counter {
+      min-width: 56px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+    }
+
+    /* Chế độ xem lưới tổng quan (phím G) — co giãn theo viewport, không chồng/tràn ở 1280px */
+    body.overview-mode {
+      display: block;
+      overflow-y: auto;
+      padding: 28px;
+      background: #0f172a;
+    }
+    body.overview-mode .stage {
+      width: 100%;
+      height: auto;
+      transform: none !important;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px;
+    }
+    @media (max-width: 1120px) {
+      body.overview-mode .stage {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 820px) {
+      body.overview-mode .stage {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    body.overview-mode .slide-slot {
+      display: block;
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      border-radius: 10px;
+      border: 2px solid transparent;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+      background: var(--color-surface);
+    }
+    body.overview-mode .slide-slot:hover,
+    body.overview-mode .slide-slot:focus-visible,
+    body.overview-mode .slide-slot.is-current {
+      border-color: var(--color-accent);
+      outline: 3px solid rgba(246, 206, 46, 0.45);
+      outline-offset: 2px;
+    }
+    body.overview-mode .slide {
+      display: flex;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1280px;
+      height: 720px;
+      transform-origin: top left;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      pointer-events: none;
+    }
+    body.overview-mode .slide-slot .ov-badge {
+      display: flex;
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      background: rgba(10, 69, 114, 0.94);
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(246, 206, 46, 0.85);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      pointer-events: none;
+    }
+    .slide-slot { display: contents; }
+    .ov-badge { display: none; }
+
+    /* In PDF chuẩn 16:9 */
+    @page {
+      size: 1280px 720px;
+      margin: 0;
+    }
+    @media print {
+      html, body, body.deck-mode, body.overview-mode {
+        display: block !important;
+        width: 1280px !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .stage {
+        position: static !important;
+        width: 1280px !important;
+        height: auto !important;
+        transform: none !important;
+        display: block !important;
+      }
+      .slide-slot {
+        display: contents !important;
+      }
+      .slide {
+        display: flex !important;
+        position: relative !important;
+        width: 1280px !important;
+        height: 720px !important;
+        transform: none !important;
+        zoom: 1 !important;
+        page-break-after: always;
+        break-after: page;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        pointer-events: auto !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .slide:last-child { page-break-after: auto; break-after: auto; }
+      .deck-controls, .notes-panel, .ov-badge { display: none !important; }
+    }
+  </style>
+</head>
+<body class="deck-mode">
+  <main class="stage" id="stage">
+
+    <!-- SLIDE 1: TRANG BÌA -->
+    <section class="slide hero active" data-title="Trang bìa — UD_NEXUS">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="kicker">Báo cáo Demo &amp; Nghiệm thu v1.0 · 09/01/2027</span>
+        <span class="pill gold">ĐẠI HỌC ĐÀ NẴNG</span>
+      </div>
+      <div style="margin:auto 0;">
+        <h1 class="hero-title">UD_NEXUS</h1>
+        <h2 style="font-size:28px; font-weight:600; color:#eaf3fd; max-width:920px; line-height:1.3;">
+          Hệ sinh thái Đổi mới Sáng tạo &amp; Nghiên cứu Liên trường Đại học Đà Nẵng
+        </h2>
+        <p style="font-size:17px; color:rgba(255,255,255,0.86); margin-top:18px; max-width:820px; line-height:1.55;">
+          Tập trung hóa tổ chức cuộc thi liên trường, ghép đội đa ngành ẩn danh <strong>12 phút</strong>,
+          Bảng tin ý tưởng ẩn danh <strong>72 giờ</strong>, chấm điểm 60/40 &amp; vòng đời đề tài NCKH / Lab-to-Market.
+        </p>
+        <div style="display:flex; gap:12px; margin-top:30px; flex-wrap:wrap;">
+          <span style="background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.24); padding:10px 16px; border-radius:10px; font-size:13.5px;">
+            <strong style="color:#f6ce2e;">65</strong> chức năng (QT1–QT17)
+          </span>
+          <span style="background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.24); padding:10px 16px; border-radius:10px; font-size:13.5px;">
+            <strong style="color:#f6ce2e;">9</strong> trường thành viên ĐHĐN
+          </span>
+          <span style="background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.24); padding:10px 16px; border-radius:10px; font-size:13.5px;">
+            <strong style="color:#f6ce2e;">0 AI/LLM</strong> ở v1.0 (xác định 100%)
+          </span>
+          <span style="background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.24); padding:10px 16px; border-radius:10px; font-size:13.5px;">
+            <strong style="color:#f6ce2e;">194</strong> task · 6 tuần (03/12 → 09/01)
+          </span>
+        </div>
+      </div>
+      <div class="s-foot">
+        <span>Nhóm thực hiện: Phú (TV1) · Tuyền (TV2) · Ngọc (TV3) · Thư (TV4) · Đạt (TV5)</span>
+        <span>01 / 12 · github.com/cat1454/UD_NEXUS</span>
+      </div>
+      <div class="speaker-note">
+        <strong>00:00–00:45 · TV5/TV1:</strong> Chào Hội đồng. Giới thiệu ngắn gọn UD_NEXUS là nền tảng tích hợp cho toàn hệ thống Đại học Đà Nẵng, hoàn thành trong 6 tuần (03/12/2026–09/01/2027) bởi nhóm 5 thành viên. Hôm nay nhóm sẽ trình bày tổng quan 5 phút và demo trực tiếp 5 cảnh (~10 phút).
+      </div>
+    </section>
+
+    <!-- SLIDE 2: BÀI TOÁN & NGUYÊN TẮC VẬN HÀNH -->
+    <section class="slide" data-title="Bài toán & Nguyên tắc vận hành">
+      <div class="s-head">
+        <div>
+          <span class="kicker">01 · Bối cảnh &amp; Nguyên tắc</span>
+          <h2>Từ rời rạc giữa các trường đến một hệ sinh thái tự chủ</h2>
+        </div>
+        <span class="brand-tag">UD_NEXUS v1.0</span>
+      </div>
+      <div class="s-body">
+        <div class="grid-2">
+          <div class="card danger">
+            <h3>Thực trạng trước khi có UD_NEXUS</h3>
+            <ul>
+              <li><strong>Cuộc thi phân mảnh:</strong> Mỗi trường/CLB dùng biểu mẫu, Zalo, Excel riêng — sinh viên khó theo dõi và lưu hồ sơ năng lực.</li>
+              <li><strong>Khó ghép đội đa ngành:</strong> Sinh viên thường chỉ quen bạn cùng lớp/khoa, ngại mở lời với người lạ, thiếu cơ chế gặp gỡ an toàn.</li>
+              <li><strong>Chấm thi &amp; công bố thủ công:</strong> Dễ xảy ra xung đột lợi ích (COI), gửi nhầm điểm chi tiết hoặc sửa kết quả thiếu nhật ký kiểm toán.</li>
+              <li><strong>Đứt gãy NCKH – Khởi nghiệp:</strong> Đề tài NCKH và dự án thi không liên kết nguồn gốc và quyền truy cập khi chuyển tiếp.</li>
+            </ul>
+          </div>
+          <div class="card primary">
+            <h3>Bốn nguyên tắc vận hành cốt lõi</h3>
+            <ul>
+              <li><strong>1. Đơn vị tổ chức tự chủ:</strong> BTC đặt thể lệ, chọn giám khảo, công bố giải. Quản trị ĐHĐN không sửa được điểm (cây Đoàn/Hội duyệt 1 cấp, tự duyệt sau 15 ngày).</li>
+              <li><strong>2. Liên trường là tùy chọn:</strong> BTC bật khi cuộc thi cần; vẫn hỗ trợ đầy đủ cuộc thi nội bộ cấp trường/khoa/CLB.</li>
+              <li><strong>3. Miễn phí cho sinh viên:</strong> Sinh viên 9 trường dùng miễn phí; định hướng gói doanh nghiệp riêng cho đối tác theo dõi dự án.</li>
+              <li><strong>4. Bảo vệ danh tính &amp; điểm:</strong> Ghép đội và Bảng tin dùng bí danh; kết quả Lớp 1 công khai không lộ điểm chi tiết của đội khác.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card warning" style="display:flex; justify-content:space-between; align-items:center; gap:20px; padding:12px 18px;">
+          <div>
+            <strong style="color:var(--color-warning); font-size:14px;">Chốt phạm vi v1.0: Không sử dụng AI/LLM</strong>
+            <span style="font-size:13px; color:var(--color-text); margin-left:8px;">
+              Lọc nhận định, ghép phòng, bí danh và câu hỏi gợi mở đều chạy theo quy tắc xác định (deterministic) — dễ kiểm toán, minh bạch, 0 chi phí API bên ngoài.
+            </span>
+          </div>
+          <span class="pill amber">QT1–QT17</span>
+        </div>
+      </div>
+      <div class="s-foot">
+        <span>Đối chiếu: docs/project/12-van-hanh-he-thong.md &amp; UD_NEXUS_Dac-ta-de-tai.xlsx</span>
+        <span>02 / 12</span>
+      </div>
+      <div class="speaker-note">
+        <strong>00:45–01:45 · TV5:</strong> Nhấn mạnh 4 nguyên tắc vận hành và quyết định không dùng AI/LLM trong v1.0: mọi quy tắc lọc và ghép phòng đều xác định, minh bạch và kiểm thử được bằng unit/integration test.
+      </div>
+    </section>
+
+    <!-- SLIDE 3: QUY MÔ & PHẠM VI HỆ THỐNG -->
+    <section class="slide" data-title="Quy mô & Phạm vi v1.0">
+      <div class="s-head">
+        <div>
+          <span class="kicker">02 · Quy mô hệ thống</span>
+          <h2>Phạm vi đầy đủ từ đặc tả đến thiết kế và mã nguồn</h2>
+        </div>
+        <span class="brand-tag">Đặc tả v1.1</span>
+      </div>
+      <div class="s-body">
+        <div class="grid-4">
+          <div class="kpi-card">
+            <div class="kpi-val">65</div>
+            <div class="kpi-label">Chức năng đặc tả<br />49 Cơ bản + 16 Nâng cao</div>
+          </div>
+          <div class="kpi-card accent">
+            <div class="kpi-val">17</div>
+            <div class="kpi-label">Quy tắc nghiệp vụ<br />QT1 → QT17 có test</div>
+          </div>
+          <div class="kpi-card green">
+            <div class="kpi-val">169</div>
+            <div class="kpi-label">Endpoint API REST<br />Zod + OpenAPI/Swagger</div>
+          </div>
+          <div class="kpi-card purple">
+            <div class="kpi-val">57</div>
+            <div class="kpi-label">Bảng CSDL thiết kế<br />49 Prisma migrations</div>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="card white">
+            <h3><span class="pill">Lõi</span> Thi &amp; Đơn vị tổ chức</h3>
+            <ul>
+              <li>Đăng nhập Google OIDC + xác minh email trường / OTP 6 số (<code>QT1</code>).</li>
+              <li>Cây đơn vị Đoàn/Hội/Khoa/CLB, duyệt 1 cấp, tự duyệt sau 15 ngày (<code>QT2</code>).</li>
+              <li>Cổng cuộc thi, đội thi liên trường mã mời Crockford Base32 (<code>QT3</code>).</li>
+              <li>Soạn thảo đa phiên bản, kiểm tra liên kết SSRF &amp; PDF (<code>QT7/QT8</code>).</li>
+            </ul>
+          </div>
+          <div class="card white">
+            <h3><span class="pill purple">Nổi bật</span> Ghép đội &amp; Bảng tin</h3>
+            <ul>
+              <li>Phiên ghép đội ẩn danh <strong>12 phút</strong>: phòng 1-1 và Đội vs 1 ứng viên (<code>QT4</code>).</li>
+              <li>Bảng tin ý tưởng ẩn danh 4 nhãn bình luận, phản ứng không lộ tên (<code>N05</code>).</li>
+              <li>Kênh kết nối 1-1 <strong>72 giờ</strong> + định danh song phương <code>QT5</code> (hạn 24h).</li>
+              <li>Kiểm duyệt vi phạm <code>QT11</code>, hạn chế ẩn danh 7 ngày, nhật ký kiểm toán.</li>
+            </ul>
+          </div>
+          <div class="card white">
+            <h3><span class="pill green">Mở rộng</span> Chấm thi &amp; NCKH</h3>
+            <ul>
+              <li>Khai báo xung đột lợi ích COI (<code>QT9</code>), giao diện chấm bố cục 60/40.</li>
+              <li>Công bố kết quả 2 lớp (<code>QT10</code>), xuất Excel; chứng nhận <em>(đang làm, T-118)</em>.</li>
+              <li>Vòng đời NCKH <code>R01–R08</code>: thuyết minh, GVHD, duyệt, nghiệm thu.</li>
+              <li>Lab-to-Market 2 chiều (<code>R09–R10</code>), giữ liên kết nguồn và quyền riêng.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="s-foot">
+        <span>Đối chiếu: README.md · docs/design/README.md · packages/db/prisma/migrations (49 bản)</span>
+        <span>03 / 12</span>
+      </div>
+      <div class="speaker-note">
+        <strong>01:45–02:30 · TV5:</strong> Điểm nhanh 4 con số nền tảng (65 chức năng, QT1–QT17, 169 API, 57 bảng / 49 migrations) và 3 khối chức năng lớn mà lát nữa sẽ đi qua trong 5 cảnh demo.
+      </div>
+    </section>
+
+    <!-- SLIDE 4: KIẾN TRÚC KỸ THUẬT -->
+    <section class="slide" data-title="Kiến trúc kỹ thuật">
+      <div class="s-head">
+        <div>
+          <span class="kicker">03 · Kiến trúc hệ thống</span>
+          <h2>Monorepo 3 tiến trình độc lập, dùng chung tầng nghiệp vụ thuần</h2>
+        </div>
+        <span class="brand-tag">PostgreSQL 17 · Redis 8</span>
+      </div>
+      <div class="s-body">
+        <div class="grid-3">
+          <div class="card primary">
+            <h3>Web App · <code>apps/web :3000</code></h3>
+            <ul>
+              <li>Next.js 16 (App Router), TypeScript strict, Tailwind CSS.</li>
+              <li>REST API kiểm tra đầu vào Zod, tài liệu OpenAPI.</li>
+              <li>Hỗ trợ đa tiến trình (<code>WEB_PROCESSES</code>, ADR-54).</li>
+              <li>Kiểm tra cấu trúc PDF trực tiếp khi tải lên (ADR-53).</li>
+            </ul>
+          </div>
+          <div class="card system">
+            <h3>Realtime · <code>apps/realtime :4001</code></h3>
+            <ul>
+              <li>Node.js Socket.IO + Redis Adapter (<code>/drop</code>).</li>
+              <li>Gộp lô tra phiên, prepared statement, <code>SO_REUSEPORT</code>.</li>
+              <li>Đồng hồ máy chủ duy nhất cho phiên 12 phút.</li>
+              <li>Cảnh báo giới hạn 1 tin/giây, không lưu đệm thu hồi phiên.</li>
+            </ul>
+          </div>
+          <div class="card info">
+            <h3>Worker · <code>apps/worker :4002</code></h3>
+            <ul>
+              <li>BullMQ trên Redis <code>noeviction</code>.</li>
+              <li>Hẹn giờ công bố kết quả, hết hạn kênh 72h / 7 ngày.</li>
+              <li>Transactional Outbox gửi email &amp; Web Push an toàn.</li>
+              <li>Dọn dẹp tệp, nhắc hạn duyệt đơn vị 15 ngày.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card white">
+            <h3>Tầng dùng chung (không import chéo giữa các app)</h3>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+              <span class="pill dark">packages/core</span>
+              <span class="pill">packages/db</span>
+              <span class="pill">packages/mailer</span>
+              <span class="pill">packages/link-check</span>
+              <span class="pill">packages/results-publisher</span>
+            </div>
+            <p class="muted" style="margin-top:10px;">
+              Phần quy tắc thuần của <code>QT1–QT17</code> nằm trong <code>packages/core</code> (không phụ thuộc Next.js/Prisma), phối hợp kiểm tra ràng buộc và giao dịch tại CSDL cùng các app.
+            </p>
+          </div>
+          <div class="card white">
+            <h3>Hạ tầng &amp; An toàn vận hành</h3>
+            <ul>
+              <li><strong>PostgreSQL 17</strong> (mọi môi trường, không dùng SQLite) + <strong>Redis 8</strong>.</li>
+              <li><strong>MinIO (S3-compatible)</strong> bucket riêng tư cho tệp dự thi &amp; thể lệ PDF.</li>
+              <li><strong>Mailpit</strong> (dev) / SMTP ĐHĐN (staging, production) với SPF/DKIM/DMARC.</li>
+              <li>Chống SSRF nhiều lớp ở <code>packages/link-check</code> (pin DNS/IP, chỉ HTTPS:443).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="s-foot">
+        <span>Đối chiếu: AGENTS.md · docs/project/05-trien-khai.md · docs/project/06-tradeoff.md</span>
+        <span>04 / 12</span>
+      </div>
+      <div class="speaker-note">
+        <strong>02:30–03:15 · TV1 (hoặc TV5):</strong> Giải thích vì sao tách 3 tiến trình (Web/Realtime/Worker): Realtime cô lập tải WebSocket khỏi REST, Worker chạy job nền bền bỉ qua BullMQ + Outbox, và 3 tiến trình dùng chung <code>packages/core</code>.
+      </div>
+    </section>
+
+    <!-- SLIDE 5: LUỒNG CỐT LÕI 1 -->
+    <section class="slide" data-title="Cổng cuộc thi, Đội thi & Nộp bài">
+      <div class="s-head">
+        <div>
+          <span class="kicker">04 · Luồng cốt lõi (Cảnh 1 &amp; 3)</span>
+          <h2>Từ xác minh sinh viên đến nộp bài đa phiên bản an toàn</h2>
+        </div>
+        <span class="brand-tag">QT1 · QT2 · QT3 · QT7 · QT8</span>
+      </div>
+      <div class="s-body">
+        <div class="flow">
+          <div class="flow-step">
+            <span class="step-no">Bước 1 · QT1</span>
+            <strong>Xác minh sinh viên</strong>
+            <span>Google OIDC tên miền ĐHĐN hoặc email cá nhân xác minh OTP 6 số (HMAC) / Admin duyệt thủ công.</span>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step gold">
+            <span class="step-no">Bước 2 · QT2</span>
+            <strong>Đơn vị &amp; Cuộc thi</strong>
+            <span>Cây Đoàn/Hội/Khoa/CLB duyệt 1 cấp, tự duyệt sau 15 ngày. Cổng cuộc thi công khai &amp; tìm kiếm lọc theo URL.</span>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step green">
+            <span class="step-no">Bước 3 · QT3</span>
+            <strong>Lập đội liên trường</strong>
+            <span>Mã mời Crockford Base32 (6 ký tự, bỏ I/L/O/U). Kiểm tra đủ thành viên &amp; điều kiện liên trường khi BTC bật.</span>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step purple">
+            <span class="step-no">Bước 4 · QT7/QT8</span>
+            <strong>Nộp bài đa phiên bản</strong>
+            <span>Tự lưu phiên bản, khóa trường đang sửa, kiểm cấu trúc PDF &amp; quét link chống SSRF (sửa lỗi trong 24h).</span>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card white">
+            <h3>Chống gian lận &amp; mất dữ liệu khi nộp bài</h3>
+            <ul>
+              <li>Khóa trường theo phiên sửa tránh hai thành viên ghi đè lên nhau.</li>
+              <li>Mỗi lần lưu tạo bản ghi <code>submission_versions</code>, cho phép xem lịch sử và khôi phục bản cũ trước hạn.</li>
+              <li>Kiểm tra whitelist tên miền công khai (Drive/Docs/Figma/GitHub) — chặn IP nội bộ, redirect độc hại.</li>
+            </ul>
+          </div>
+          <div class="card primary">
+            <h3>Trải nghiệm cho sinh viên &amp; di động</h3>
+            <ul>
+              <li>Thiết kế <strong>mobile-first 375 px</strong>, hỗ trợ PWA và Web Push nhắc hạn.</li>
+              <li>Chống mất thay đổi chưa lưu khi rời trang; giữ bộ lọc, tab, số trang trên URL.</li>
+              <li>Lỗi nhập liệu trả mã + hướng dẫn khắc phục rõ ràng, tự đưa con trỏ về ô lỗi.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="s-foot">
+        <span>Màn hình demo: / · /competitions · /teams · /teams/[id]/submissions/[roundId]</span>
+        <span>05 / 12</span>
+      </div>
+      <div class="speaker-note">
+        <strong>03:15–03:50 · TV2:</strong> Nhấn mạnh mã mời Crockford Base32 tránh nhầm ký tự, cơ chế tự lưu đa phiên bản kèm khóa trường, và kiểm tra cấu trúc PDF + link SSRF thay thế ClamAV giúp tiết kiệm RAM máy chủ.
+      </div>
+    </section>
+
+    <!-- SLIDE 6: PHIÊN GHÉP ĐỘI ẨN DANH -->
+    <section class="slide" data-title="Phiên ghép đội ẩn danh 12 phút">
+      <div class="s-head">
+        <div>
+          <span class="kicker">05 · Điểm nhấn sáng tạo (Cảnh 2)</span>
+          <h2>Phiên ghép đội ẩn danh theo độ phân kỳ tư duy (12 phút)</h2>
+        </div>
+        <span class="brand-tag">QT4 · QT5 · N01–N04</span>
+      </div>
+      <div class="s-body">
+        <div class="grid-3">
+          <div class="card system">
+            <h3>Hai kiểu phòng chuyên biệt</h3>
+            <ul>
+              <li><strong>Phòng 1 vs 1:</strong> Ghép hai sinh viên chưa có đội, ưu tiên <em>khác trường</em> rồi <em>khác mảng tư duy</em>.</li>
+              <li><strong>Đội vs 1 ứng viên:</strong> Đội đang tuyển (<code>RECRUITING</code>) gặp ứng viên có mảng mạnh đúng nhu cầu; Trưởng nhóm quyết định nhận.</li>
+              <li><strong>Phiên thử (<code>is_trial</code>):</strong> BTC/Admin mở ngay để demo &amp; E2E, không tính vào thống kê thật.</li>
+            </ul>
+          </div>
+          <div class="card primary">
+            <h3>4 mảng tư duy &amp; lọc xác định</h3>
+            <ul>
+              <li><code>TECH_DATA</code> · Kỹ thuật &amp; Dữ liệu</li>
+              <li><code>BUSINESS_MODEL</code> · Mô hình kinh doanh</li>
+              <li><code>PEOPLE_EXPERIENCE</code> · Con người &amp; Trải nghiệm</li>
+              <li><code>OPERATIONS_POLICY</code> · Vận hành &amp; Chính sách</li>
+            </ul>
+            <p class="muted" style="margin-top:8px;">
+              Lọc nhận định: ≥ 40 ký tự, không trùng lặp, không chép đề, không số điện thoại/liên kết.
+            </p>
+          </div>
+          <div class="card success">
+            <h3>Đồng hồ 12 phút &amp; 3 kết cục</h3>
+            <ul>
+              <li><strong>Phút 0–10:</strong> Thảo luận ẩn danh với bí danh theo mảng (VD: “Cú Công nghệ”), có câu hỏi gợi mở do BTC soạn.</li>
+              <li><strong>Phút 10–12:</strong> Mỗi bên chọn độc lập:</li>
+              <li style="list-style:none; margin-left:-12px;">
+                <span class="pill green">REVEAL</span>
+                <span class="pill">SAVE_CONNECTION</span>
+                <span class="pill amber">END</span>
+              </li>
+              <li><strong>Kết cục = mức thấp hơn</strong> của hai bên (bảo vệ định danh song phương <code>QT5</code>).</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card white" style="display:flex; justify-content:space-between; align-items:center; gap:20px; padding:13px 18px;">
+          <div>
+            <strong>Hậu phiên — Kênh 7 ngày &amp; Thẻ tổng kết (Takeaway Card):</strong>
+            <span class="muted" style="margin-left:6px;">
+              Lưu đề bài, nhận định và các ý đã ghim để đội tiếp tục trao đổi hoặc chuyển thẳng sang khởi tạo bài nộp nháp.
+            </span>
+          </div>
+          <span class="pill purple">Không lộ danh tính ở API/WS</span>
+        </div>
+      </div>
+      <div class="s-foot">
+        <span>Màn hình demo: /drop · /drop/rooms/[roomId] · /saved-connections/[id]</span>
+        <span>06 / 12</span>
+      </div>
+      <div class="speaker-note">
+        <strong>03:50–04:30 · TV1:</strong> Chỉ rõ sự khác biệt của UD_NEXUS: ghép theo độ phân kỳ tư duy thay vì hồ sơ cá nhân, mọi payload REST/Socket.IO chỉ trả allow-list trường không chứa user_id/email/trường cho tới khi cả hai cùng đồng ý.
+      </div>
+    </section>
+
+    <!-- SLIDE 7: BẢNG TIN Ý TƯỞNG ẨN DANH & AN TOÀN -->
+    <section class="slide" data-title="Bảng tin ý tưởng ẩn danh & Kiểm duyệt">
+      <div class="s-head">
+        <div>
+          <span class="kicker">06 · Tương tác mở &amp; Kiểm duyệt (Cảnh 2 &amp; 5)</span>
+          <h2>Bảng tin ý tưởng ẩn danh, kết nối 72 giờ và kiểm duyệt QT11</h2>
+        </div>
+        <span class="brand-tag">QT5 · QT6 · QT11 · N05–N06</span>
+      </div>
+      <div class="s-body">
+        <div class="col-60-40">
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="card white">
+              <h3>Vòng đời kết nối từ Bảng tin (<code>QT5</code>, <code>QT6</code>)</h3>
+              <div class="flow" style="margin-top:8px;">
+                <div class="flow-step">
+                  <span class="step-no">1 · Bình luận</span>
+                  <strong>4 nhãn rõ nghĩa</strong>
+                  <span>Đặt câu hỏi · Góp ý · Bổ sung · Đề xuất cùng làm</span>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step gold">
+                  <span class="step-no">2 · Kết nối</span>
+                  <strong>Chờ xác nhận 72h</strong>
+                  <span>Chủ bài hoặc người bình luận gửi; quá 72h tự hết hạn</span>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step green">
+                  <span class="step-no">3 · Trao đổi</span>
+                  <strong>Kênh 1-1 ẩn danh 72h</strong>
+                  <span>Chưa lộ tên; cả 2 chọn Xem danh tính (hạn +24h) mới mở</span>
+                </div>
+              </div>
+            </div>
+            <div class="grid-3">
+              <div class="card warning">
+                <h3><code>REQUESTED</code></h3>
+                <p>Yêu cầu mới gửi, không báo từ chối nếu bên kia không nhận (giảm áp lực tâm lý).</p>
+              </div>
+              <div class="card primary">
+                <h3><code>OPEN</code></h3>
+                <p>Kênh 1-1 đang mở trong 72h, có tin nhắn chưa đọc và tùy chọn rút lại lựa chọn mở tên.</p>
+              </div>
+              <div class="card success">
+                <h3><code>REVEALED</code></h3>
+                <p>Cả hai cùng đồng thuận → hiển thị họ tên, trường và email để lập đội ngay.</p>
+              </div>
+            </div>
+          </div>
+          <div class="card info">
+            <h3>Hàng rào an toàn &amp; Kiểm duyệt (<code>QT11</code>)</h3>
+            <ul>
+              <li><strong>Báo cáo vi phạm (<code>U11</code>):</strong> Người dùng gắn nhãn nội dung xấu; hệ thống chụp <code>evidence_snapshot</code> tại thời điểm báo cáo.</li>
+              <li><strong>Hàng đợi kiểm duyệt (<code>/admin/moderation</code>):</strong> Tạm ẩn nội dung, giữ lại bằng chứng phục vụ đối chiếu và khiếu nại (<code>/me/appeals</code>).</li>
+              <li><strong>Hạn chế ẩn danh 7 ngày:</strong> Tài khoản <code>ANON_RESTRICTED</code> bị chặn đăng bài/bình luận/vào phiên nhưng vẫn xem thông báo &amp; bài nộp đội.</li>
+              <li><strong>Khóa khẩn cấp (<code>SUSPENDED</code>):</strong> Thu hồi toàn bộ phiên Web và Socket.IO ngay ở yêu cầu kế tiếp.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="s-foot">
+        <span>Màn hình demo: /feed · /connections/[id] · /admin/moderation</span>
+        <span>07 / 12</span>
+      </div>
+      <div class="speaker-note">
+        <strong>04:30–05:00 · TV4/TV3:</strong> Chỉ ra cơ chế "không báo từ chối" và "hủy được khi bên kia chưa đồng ý" giúp sinh viên an tâm kết nối mà không sợ mất mặt hay lộ danh tính ngoài ý muốn.
+      </div>
+    </section>
+
+    <!-- SLIDE 8: CHẤM ĐIỂM 60/40, CÔNG BỐ 2 LỚP & NCKH -->
+    <section class="slide" data-title="Chấm điểm 60/40, Công bố 2 lớp & NCKH">
+      <div class="s-head">
+        <div>
+          <span class="kicker">07 · Chấm thi &amp; Nghiên cứu Khoa học (Cảnh 4 &amp; 5)</span>
+          <h2>Chấm điểm minh bạch 60/40, công bố nguyên tử và Lab-to-Market</h2>
+        </div>
+        <span class="brand-tag">QT9 · QT10 · R01–R10</span>
+      </div>
+      <div class="s-body">
+        <div class="grid-2">
+          <div class="card white">
+            <h3>Giám khảo &amp; Ban Tổ Chức (<code>QT9 · QT10</code>)</h3>
+            <ul>
+              <li><strong>Khai báo COI (<code>QT9</code>):</strong> Kiểm tra xung đột đã khai báo cùng các quan hệ cố vấn/hướng dẫn theo đặc tả trước khi phân công chấm.</li>
+              <li><strong>Bố cục chấm 60/40 (<code>SC-32 / J02</code>):</strong> Bên trái 60% xem bài nộp &amp; PDF/liên kết; bên phải 40% thang điểm, nhận xét và nút khóa phiếu.</li>
+              <li><strong>Thao tác chỉ đọc không khóa cuộc thi:</strong> Sửa ở <code>T-537</code> giúp nhiều giám khảo xem/chấm song song mượt mà.</li>
+              <li><strong>Công bố nguyên tử 2 lớp (<code>QT10</code>):</strong>
+                <ul>
+                  <li><em>Lớp 1 (Công khai):</em> Giải thưởng, thứ hạng, tóm tắt dự án — <strong>không lộ điểm chi tiết</strong>.</li>
+                  <li><em>Lớp 2 (Đội thi):</em> Điểm trung bình, nhận xét tổng hợp, khiếu nại phúc khảo.</li>
+                </ul>
+              </li>
+              <li><strong>Nhật ký bất biến (<code>A04</code>):</strong> Mọi thao tác công bố, khóa điểm, duyệt đơn vị đều ghi <code>audit_logs</code>.</li>
+            </ul>
+          </div>
+          <div class="card primary">
+            <h3>Nghiên cứu Khoa học &amp; Lab-to-Market (<code>R01–R10</code>)</h3>
+            <div class="flow" style="flex-direction:column; gap:8px; margin-top:4px;">
+              <div class="flow-step" style="border-top-width:1px; border-left:4px solid var(--color-primary);">
+                <strong>1. Lập thuyết minh &amp; Tuyển cộng sự (R01–R02)</strong>
+                <span>Đề tài gợi ý từ giảng viên (T-545) hoặc sinh viên tự khởi tạo nhóm liên trường.</span>
+              </div>
+              <div class="flow-step" style="border-top-width:1px; border-left:4px solid var(--color-warning-strong);">
+                <strong>2. GVHD xác nhận &amp; Đơn vị duyệt (R03–R05 · QT14)</strong>
+                <span>GVHD xác nhận hướng dẫn; Hội đồng/Đơn vị chủ trì xét duyệt thuyết minh theo quyền riêng.</span>
+              </div>
+              <div class="flow-step" style="border-top-width:1px; border-left:4px solid var(--color-success);">
+                <strong>3. Tổng kết, Nghiệm thu &amp; Chuyển tiếp (R06–R10)</strong>
+                <span>Nộp báo cáo tổng kết, biên bản nghiệm thu; chuyển tiếp 2 chiều <strong>Đề tài ↔ Dự án thi</strong> vẫn giữ liên kết nguồn và tách biệt quyền truy cập (<code>QT16/QT17</code>).</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="s-foot">
+        <span>Màn hình demo: /judge/assignments/[id] · /organizer/competitions/[id]/results · /research</span>
+        <span>08 / 12</span>
+      </div>
+      <div class="speaker-note">
+        <strong>05:00–05:30 · TV3:</strong> Nhấn mạnh 2 bảo đảm cốt lõi: (1) BTC công bố một lần nguyên tử để tránh lộ kết quả nửa chừng; (2) Chuyển tiếp Lab-to-Market tạo hồ sơ mới chứ không gộp quyền, bảo vệ tài liệu mật của đề tài gốc.
+      </div>
+    </section>
+
+    <!-- SLIDE 9: DỮ LIỆU DEMO & BẢN ĐỒ 5 CẢNH -->
+    <section class="slide" data-title="Dữ liệu mẫu & Bản đồ 5 cảnh Demo">
+      <div class="s-head">
+        <div>
+          <span class="kicker">08 · Chuyển sang Demo trực tiếp</span>
+          <h2>Một lệnh <code>db:seed:demo</code> dựng đủ dữ liệu cho cả 5 vai trò</h2>
+        </div>
+        <span class="brand-tag">T-121 · T-383</span>
+      </div>
+      <div class="s-body">
+        <div class="grid-5">
+          <div class="kpi-card"><div class="kpi-val">12</div><div class="kpi-label">Cuộc thi mẫu<br />đủ 5 trạng thái</div></div>
+          <div class="kpi-card accent"><div class="kpi-val">34</div><div class="kpi-label">Đội thi<br />có mã mời mẫu</div></div>
+          <div class="kpi-card green"><div class="kpi-val">32</div><div class="kpi-label">Bài nộp<br />nháp &amp; đã nộp</div></div>
+          <div class="kpi-card purple"><div class="kpi-val">67</div><div class="kpi-label">Phiếu chấm<br />&amp; 26 kết quả</div></div>
+          <div class="kpi-card"><div class="kpi-val">22</div><div class="kpi-label">Khung ghép đội<br />BKSHARK 2027</div></div>
+        </div>
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th style="width:90px;">Cảnh</th>
+              <th style="width:125px;">Thời lượng</th>
+              <th style="width:140px;">Vai trò</th>
+              <th>Đường dẫn &amp; Điểm nhấn trực tiếp</th>
+              <th style="width:110px;">Quy tắc</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Cảnh 1</strong></td>
+              <td>05:30 – 07:00</td>
+              <td>Khách</td>
+              <td><code>/</code> → <code>/competitions</code> → <code>demo-bkshark-2027</code> → <code>results</code> (Lớp 1 công khai)</td>
+              <td><span class="pill">G01 · QT10</span></td>
+            </tr>
+            <tr>
+              <td><strong>Cảnh 2</strong></td>
+              <td>07:00 – 09:30</td>
+              <td>SV (<code>sv-dut</code>)</td>
+              <td><code>/me</code> (4 trục) → <code>/drop</code> &amp; phòng thử → <code>/saved-connections</code> → <code>/feed</code> → <code>/connections</code></td>
+              <td><span class="pill purple">QT4 · QT5</span></td>
+            </tr>
+            <tr>
+              <td><strong>Cảnh 3</strong></td>
+              <td>09:30 – 11:00</td>
+              <td>SV (<code>sv-dut</code>)</td>
+              <td><code>/teams</code> → <code>/teams/recruiting</code> → Đội Bách Việt AI → Soạn/nộp bài nháp v2</td>
+              <td><span class="pill">QT3 · QT7/8</span></td>
+            </tr>
+            <tr>
+              <td><strong>Cảnh 4</strong></td>
+              <td>11:00 – 13:15</td>
+              <td>GK &amp; BTC</td>
+              <td><code>/judge/assignments</code> → <code>conflicts</code> → Phiếu 60/40 · <code>/organizer</code> → Công bố 2 lớp → <code>stats</code></td>
+              <td><span class="pill amber">QT9 · QT10</span></td>
+            </tr>
+            <tr>
+              <td><strong>Cảnh 5</strong></td>
+              <td>13:15 – 15:00</td>
+              <td>NCKH &amp; Admin</td>
+              <td><code>/research</code> · <code>topics</code> → <code>/admin</code> · <code>units</code> · <code>moderation</code> · <code>audit-logs</code> · <code>stats</code></td>
+              <td><span class="pill green">QT2 · QT11 · R</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="s-foot">
+        <span>Mã mời nhanh: BK27SH (BKSHARK Pioneer) · DN26A8 (Đội B · Smart Da Nang) · BK269H (Đội Bách Việt AI)</span>
+        <span>09 / 12</span>
+      </div>
+      <div class="speaker-note">
+        <strong>05:30–05:45 · TV5:</strong> Chuyển cửa sổ sang trình duyệt thật đang mở sẵn tại <code>localhost:3000</code> (hoặc staging). Nếu mạng trục trặc quá 30 giây, chuyển ngay sang video dự phòng <code>video-du-phong-demo-ud-nexus.webm</code>.
+      </div>
+    </section>
+
+    <!-- SLIDE 10: CHẤT LƯỢNG, HIỆU NĂNG & BẢO MẬT -->
+    <section class="slide" data-title="Chất lượng, Hiệu năng & Bảo mật">
+      <div class="s-head">
+        <div>
+          <span class="kicker">09 · Kiểm chứng kỹ thuật</span>
+          <h2>Đã kiểm thử tải WebSocket, rà soát bảo mật, sao lưu và WCAG 2.2 AA</h2>
+        </div>
+        <span class="brand-tag">T-087 · T-124 · T-112 · T-113</span>
+      </div>
+      <div class="s-body">
+        <div class="grid-2">
+          <div class="card white">
+            <h3>Độ trễ &amp; kết nối Realtime (đo cục bộ)</h3>
+            <p class="muted" style="font-size:12px; margin-bottom:8px;">
+              Tách từng phép đo và điều kiện (<code>T-087</code> → <code>T-124</code> → tối ưu kết nối 23/12/2026).
+            </p>
+            <table class="tbl" style="font-size:11.8px;">
+              <thead>
+                <tr>
+                  <th>Mốc đo (1.000 phiên)</th>
+                  <th style="width:125px;">P95 chuyển tin</th>
+                  <th>Ghi chú điều kiện</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>T-087</strong> (16/12)</td>
+                  <td><strong style="color:var(--color-danger);">6.155 ms</strong></td>
+                  <td>Chưa tối ưu, lượt đầu (1 rớt; đo lại 18.076 ms, 0 rớt)</td>
+                </tr>
+                <tr>
+                  <td><strong>T-124 vòng 1</strong></td>
+                  <td><strong style="color:var(--color-warning);">149 ms</strong></td>
+                  <td>Lượt tốt nhất (chưa đạt 3 lượt)</td>
+                </tr>
+                <tr>
+                  <td><strong>T-124 vòng 2</strong></td>
+                  <td><strong style="color:var(--color-primary);">148 / 43 / 44 ms</strong></td>
+                  <td>Pool 20 · đạt 3 lượt liên tiếp</td>
+                </tr>
+                <tr>
+                  <td><strong>Tối ưu 23/12</strong></td>
+                  <td><strong style="color:var(--color-success);">30 ms / 16 ms</strong></td>
+                  <td>1 / 4 tiến trình (giữ 40 s, điều kiện khác)</td>
+                </tr>
+              </tbody>
+            </table>
+            <p style="font-size:12px; margin-top:10px; color:var(--color-text-muted); line-height:1.45;">
+              <strong>10.000 WS (4 tiến trình, 4 nhân):</strong> xác thực kết nối trong <strong>2,2–3,2 giây</strong> (3.128–4.509 kết nối/giây); kết nối <strong>và vào phòng</strong> mất <strong>17,1 giây</strong>.
+            </p>
+          </div>
+          <div class="card white">
+            <h3>Ma trận kiểm chứng chất lượng hệ thống</h3>
+            <table class="tbl" style="font-size:11.8px;">
+              <tbody>
+                <tr>
+                  <td style="width:132px;"><strong>Ma trận QT (T-120)</strong></td>
+                  <td>Mốc <code>54799da</code> (22/12): có ca hợp lệ &amp; vi phạm; còn ghi khoảng trống (<code>QT12</code> dọn 180 ngày, <code>QT15</code> API, <code>QT16/17</code> chiều đội → đề tài) để bổ sung sau T-162/T-165.</td>
+                </tr>
+                <tr>
+                  <td><strong>Bảo mật (T-112)</strong></td>
+                  <td><strong>0 CRITICAL / 0 HIGH</strong> trong phạm vi đã rà (ghép <code>71d5727</code>, 17/12); 38 ca SSRF đạt; <strong>M-1/M-2/M-3/M-5 đã sửa</strong>; M-4 &amp; L-1 theo ADR-28, L-2/L-3 chấp nhận theo lý do riêng; <code>pnpm audit</code> sạch sau <code>T-091</code> (23/12).</td>
+                </tr>
+                <tr>
+                  <td><strong>Sao lưu (T-113)</strong></td>
+                  <td>Nguồn <strong>159 MB trên đĩa</strong> → bản mã hóa <strong>10,35 MB</strong> (10,7 s); nạp dữ liệu <strong>7,2 s</strong> (<strong>9,3 s</strong> cả lệnh). Khớp <strong>số dòng 35/35 bảng</strong> + băm cột/ràng buộc/index riêng.</td>
+                </tr>
+                <tr>
+                  <td><strong>Tiếp cận (T-128)</strong></td>
+                  <td>Axe WCAG 2.2 AA tự động trên 3 khung <strong>375 / 1024 / 1280 px</strong> + kiểm tra zoom 200%, độ tương phản cao, focus bàn phím.</td>
+                </tr>
+                <tr>
+                  <td><strong>CI tự động</strong></td>
+                  <td>Prettier, ESLint a11y, Typecheck strict, Vitest, Build, DB Migrate, Compose Smoke &amp; Playwright E2E (3 shard).</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="s-foot">
+        <span>Ghi chú trung thực: số đo hiệu năng trên máy phát triển cục bộ (không suy rộng trực tiếp ra production ĐHĐN).</span>
+        <span>10 / 12</span>
+      </div>
+      <div class="speaker-note">
+        <strong>Q&amp;A / Chốt số liệu:</strong> Nêu trung thực điều kiện đo (cục bộ), không phóng đại. Điểm nổi bật là hành trình đo → phát hiện nghẽn Prisma/backlog → tối ưu gộp lô + prepared statement + SO_REUSEPORT kéo P95 từ 6.155 ms xuống 16 ms.
+      </div>
+    </section>
+
+    <!-- SLIDE 11: LỘ TRÌNH 6 TUẦN & ĐỘI NGŨ -->
+    <section class="slide" data-title="Lộ trình 6 tuần & Đội ngũ">
+      <div class="s-head">
+        <div>
+          <span class="kicker">10 · Quản lý dự án &amp; Nhóm 5 người</span>
+          <h2>Lộ trình 6 tuần kỷ luật, mỗi task ≤ 4 giờ, review chéo bắt buộc</h2>
+        </div>
+        <span class="brand-tag">194 task · 641 giờ</span>
+      </div>
+      <div class="s-body">
+        <div class="grid-4">
+          <div class="card primary" style="padding:12px 14px;">
+            <h3>M1 · Thiết kế (W0)</h3>
+            <p style="font-size:12.5px;"><strong>03–07/12/2026</strong> · 8 task<br />Sheet 6 tab, 17 wireframe HTML, Design System, sync GitHub Project #3.</p>
+          </div>
+          <div class="card white" style="padding:12px 14px;">
+            <h3>M2 · MVP Lõi (W1–W2)</h3>
+            <p style="font-size:12.5px;"><strong>08–21/12/2026</strong> · 73 task<br />OIDC, đội thi, bài nộp, chấm 60/40, công bố 2 lớp, CI/Staging.</p>
+          </div>
+          <div class="card system" style="padding:12px 14px;">
+            <h3>M3 · Realtime &amp; NCKH</h3>
+            <p style="font-size:12.5px;"><strong>W1–W4 · 04/01/2027</strong> · 90 task<br />Phiên ghép đội, Bảng tin, cố vấn, tải tệp, NCKH, bảo mật, tải WS.</p>
+          </div>
+          <div class="card success" style="padding:12px 14px;">
+            <h3>M4 · Ổn định &amp; Demo</h3>
+            <p style="font-size:12.5px;"><strong>05–09/01/2027</strong> · 23 task<br />Đóng băng, kiểm thử chấp nhận, diễn tập phiên ≥ 20 người, demo.</p>
+          </div>
+        </div>
+        <table class="tbl" style="font-size:12px;">
+          <thead>
+            <tr>
+              <th style="width:65px;">Mã</th>
+              <th style="width:185px;">Thành viên</th>
+              <th style="width:70px;">Tỷ trọng</th>
+              <th>Phạm vi sở hữu chính</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="pill dark">TV1</span></td>
+              <td><strong>Huỳnh Phước Phú</strong><br /><span class="muted">@cat1454</span></td>
+              <td><strong>40%</strong></td>
+              <td>Tech Lead · Kiến trúc, OIDC, Phiên ghép đội Realtime, CI/CD, Production ĐHĐN, Lab-to-Market UI &amp; quyền chốt merge.</td>
+            </tr>
+            <tr>
+              <td><span class="pill">TV2</span></td>
+              <td><strong>Nguyễn Thị Cẩm Tuyền</strong><br /><span class="muted">@lacachua</span></td>
+              <td><strong>20%</strong></td>
+              <td>Core Dev · Đội thi, mã mời <code>QT3</code>, nộp bài đa phiên bản, SSRF/tệp, E2E phiên thử, NCKH <code>R01/R03/R04/R06/R07</code>.</td>
+            </tr>
+            <tr>
+              <td><span class="pill">TV3</span></td>
+              <td><strong>Huỳnh Mỹ Ngọc</strong><br /><span class="muted">@hmngoc476</span></td>
+              <td><strong>20%</strong></td>
+              <td>Core Dev · BTC, cuộc thi, chấm 60/40, COI, kiểm duyệt, thống kê, Excel, ma trận <code>QT1–QT17</code>, NCKH <code>R05/R08/R10</code>.</td>
+            </tr>
+            <tr>
+              <td><span class="pill purple">TV4</span></td>
+              <td><strong>Nguyễn Thị Thư</strong><br /><span class="muted">@ntthuw</span></td>
+              <td><strong>10%</strong></td>
+              <td>Full-stack · Cổng cuộc thi, Hồ sơ năng lực, đặt lịch cố vấn, Bảng tin UI, tuyển cộng sự NCKH (<code>R02</code>), README.</td>
+            </tr>
+            <tr>
+              <td><span class="pill green">TV5</span></td>
+              <td><strong>Trần Hữu Đạt</strong><br /><span class="muted">@tranhuudat1809-tech</span></td>
+              <td><strong>10%</strong></td>
+              <td>Full-stack &amp; QA · Xác minh OTP, tên miền email, BTC xác minh SV, cố vấn BTC, E2E lõi, WCAG 2.2, nghiệm thu &amp; Demo.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="s-foot">
+        <span>Cơ chế PR: 1 PR = 1 issue · pr-gate tự kiểm tên nhánh, mẫu PR, ảnh minh chứng &amp; review chéo</span>
+        <span>11 / 12</span>
+      </div>
+      <div class="speaker-note">
+        <strong>Q&amp;A / Quy trình nhóm:</strong> Tất cả kế hoạch đồng bộ từ nguồn duy nhất <code>docs/project/plan.json</code>. PR của thành viên (<code>TV2–TV5</code>) tự gắn Tuyền, Ngọc (trừ chính tác giả) và Phú; cần Phú approve commit mới nhất và CI xanh. PR của Phú (<code>TV1</code>) tự gắn Tuyền và Ngọc review, chỉ cần CI đạt. Workflow chỉ tự gắn reviewer ở các sự kiện PR đã sẵn sàng.
+      </div>
+    </section>
+
+    <!-- SLIDE 12: TRIỂN KHAI, HƯỚNG PHÁT TRIỂN & Q&A -->
+    <section class="slide hero" data-title="Triển khai, Hướng phát triển & Q&A">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="kicker">11 · Sẵn sàng bàn giao &amp; Thảo luận</span>
+        <span class="pill gold">09/01/2027</span>
+      </div>
+      <div style="display:grid; grid-template-columns:1.1fr 1fr; gap:28px; margin:auto 0; align-items:center;">
+        <div>
+          <h2 style="font-size:36px; line-height:1.2; margin-bottom:16px;">Triển khai &amp; Hướng phát triển</h2>
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div style="background:rgba(255,255,255,0.10); border:1px solid rgba(255,255,255,0.22); border-radius:10px; padding:12px 16px;">
+              <strong style="color:#f6ce2e; font-size:14px;">Hạ tầng triển khai thực tế</strong>
+              <p style="font-size:13px; color:#eaf3fd; margin-top:4px; line-height:1.45;">
+                Docker Compose tự chủ · Staging tự động qua Cloudflare Tunnel · Production (<code>docker-compose.production.yml</code>) đã có cấu hình &amp; test config, <strong>chưa triển khai chạy trên VM ĐHĐN</strong> (<code>05-trien-khai.md</code>).
+              </p>
+            </div>
+            <div style="background:rgba(255,255,255,0.10); border:1px solid rgba(255,255,255,0.22); border-radius:10px; padding:12px 16px;">
+              <strong style="color:#f6ce2e; font-size:14px;">Sau phiên bản v1.0</strong>
+              <p style="font-size:13px; color:#eaf3fd; margin-top:4px; line-height:1.45;">
+                Đăng nhập Microsoft 365 theo tenant · Kênh thông báo Zalo OA/ZNS · Chứng nhận PDF kèm mã QR xác thực · Gói doanh nghiệp kết nối dự án · API liên thông đào tạo.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div style="background:rgba(255,255,255,0.96); color:var(--color-text); border-radius:14px; padding:26px 28px; box-shadow:var(--shadow-md);">
+          <span class="pill" style="margin-bottom:10px;">CẢM ƠN HỘI ĐỒNG</span>
+          <h3 style="font-size:26px; color:var(--color-cta); margin-bottom:10px;">Sẵn sàng hỏi đáp (Q&amp;A)</h3>
+          <ul style="padding-left:18px; font-size:13.5px; line-height:1.65; color:var(--color-text);">
+            <li><strong>Mã nguồn &amp; Tài liệu:</strong> <code>cat1454/UD_NEXUS</code></li>
+            <li><strong>Kịch bản demo &amp; Biên bản:</strong> <code>docs/project/kich-ban-demo-t140.md</code></li>
+            <li><strong>Video dự phòng:</strong> <code>video-du-phong-demo-ud-nexus.webm</code></li>
+            <li><strong>Dựng lại dữ liệu:</strong> <code>db:seed:demo -- --reset --with-live-room</code></li>
+          </ul>
+          <p style="margin-top:14px; font-size:12px; color:var(--color-text-muted); border-top:1px solid #e2e8f0; padding-top:10px;">
+            Mẹo trình chiếu: <code>←</code> / <code>→</code> chuyển slide · <code>G</code> lưới tổng quan · <code>S</code> ghi chú diễn giả
+          </p>
+        </div>
+      </div>
+      <div class="s-foot">
+        <span>UD_NEXUS — Kết nối sinh viên 9 trường Đại học Đà Nẵng qua đổi mới sáng tạo</span>
+        <span>12 / 12</span>
+      </div>
+      <div class="speaker-note">
+        <strong>Kết thúc &amp; Q&amp;A:</strong> Cảm ơn Hội đồng và đại diện Đoàn – Hội ĐHĐN. Chuẩn bị sẵn ngân hàng 8 câu hỏi trong <code>docs/project/kich-ban-demo-t140.md</code> để trả lời ngắn gọn, kèm dẫn chứng ADR/tài liệu thật.
+      </div>
+    </section>
+
+  </main>
+
+  <aside class="notes-panel" id="notesPanel" aria-live="polite">
+    <h4>Ghi chú diễn giả (phím S để ẩn)</h4>
+    <div id="notesText"></div>
+  </aside>
+
+  <nav class="deck-controls" aria-label="Điều khiển slide">
+    <button type="button" id="btnPrev" title="Slide trước (←)">←</button>
+    <span class="counter" id="counter">1 / 12</span>
+    <button type="button" id="btnNext" title="Slide tiếp (→)">→</button>
+    <button type="button" id="btnGrid" title="Lưới tổng quan (G)">Lưới (G)</button>
+    <button type="button" id="btnNotes" title="Ghi chú diễn giả (S)">Ghi chú (S)</button>
+  </nav>
+
+  <script>
+    (function () {
+      const stage = document.getElementById("stage");
+      const slides = Array.from(document.querySelectorAll(".slide"));
+      const counter = document.getElementById("counter");
+      const notesPanel = document.getElementById("notesPanel");
+      const notesText = document.getElementById("notesText");
+      let current = 0;
+
+      const slots = [];
+
+      // Bọc mỗi slide trong khung .slide-slot để chế độ lưới (G) co giãn chuẩn xác và hỗ trợ bàn phím
+      slides.forEach((slide, i) => {
+        const slot = document.createElement("div");
+        slot.className = "slide-slot";
+        slot.setAttribute("role", "button");
+        slot.setAttribute("tabindex", "-1");
+        slot.setAttribute("aria-label", `Chuyển tới slide ${i + 1}: ${slide.dataset.title || ""}`);
+        slide.parentNode.insertBefore(slot, slide);
+        slot.appendChild(slide);
+
+        const badge = document.createElement("div");
+        badge.className = "ov-badge";
+        badge.textContent = `${i + 1}. ${slide.dataset.title || ""}`;
+        slot.appendChild(badge);
+
+        const openFromOverview = () => {
+          if (document.body.classList.contains("overview-mode")) {
+            document.body.classList.remove("overview-mode");
+            document.body.classList.add("deck-mode");
+            syncTabIndex();
+            show(i);
+            fitStage();
+          }
+        };
+        slot.addEventListener("click", openFromOverview);
+        slot.addEventListener("keydown", (e) => {
+          if (document.body.classList.contains("overview-mode") && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            openFromOverview();
+          }
+        });
+        slots.push(slot);
+      });
+
+      function syncTabIndex() {
+        const isOverview = document.body.classList.contains("overview-mode");
+        slots.forEach((slot) => slot.setAttribute("tabindex", isOverview ? "0" : "-1"));
+      }
+
+      function fitOverviewThumbs() {
+        if (!document.body.classList.contains("overview-mode")) {
+          slides.forEach((s) => (s.style.transform = ""));
+          return;
+        }
+        slots.forEach((slot, i) => {
+          const w = slot.getBoundingClientRect().width;
+          if (w > 0) {
+            slides[i].style.transform = `scale(${w / 1280})`;
+          }
+        });
+      }
+
+      function fitStage() {
+        if (document.body.classList.contains("overview-mode")) {
+          stage.style.transform = "";
+          fitOverviewThumbs();
+          return;
+        }
+        slides.forEach((s) => (s.style.transform = ""));
+        const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+        stage.style.transform = `scale(${scale})`;
+      }
+
+      function show(index) {
+        current = Math.max(0, Math.min(slides.length - 1, index));
+        slides.forEach((s, i) => s.classList.toggle("active", i === current));
+        slots.forEach((slot, i) => slot.classList.toggle("is-current", i === current));
+        counter.textContent = `${current + 1} / ${slides.length}`;
+        const note = slides[current].querySelector(".speaker-note");
+        notesText.innerHTML = note ? note.innerHTML : "<em>Không có ghi chú.</em>";
+        history.replaceState(null, "", `#${current + 1}`);
+      }
+
+      function toggleOverview() {
+        const isOverview = document.body.classList.toggle("overview-mode");
+        document.body.classList.toggle("deck-mode", !isOverview);
+        syncTabIndex();
+        fitStage();
+      }
+
+      function toggleNotes() {
+        notesPanel.classList.toggle("open");
+      }
+
+      document.getElementById("btnPrev").addEventListener("click", () => show(current - 1));
+      document.getElementById("btnNext").addEventListener("click", () => show(current + 1));
+      document.getElementById("btnGrid").addEventListener("click", toggleOverview);
+      document.getElementById("btnNotes").addEventListener("click", toggleNotes);
+
+      window.addEventListener("keydown", (e) => {
+        const active = document.activeElement;
+        const onInteractive =
+          active && (active.tagName === "BUTTON" || active.tagName === "A" || active.getAttribute("role") === "button");
+        if (e.key === "ArrowRight" || e.key === "PageDown") {
+          e.preventDefault();
+          show(current + 1);
+        } else if (e.key === " " && !e.shiftKey && !onInteractive) {
+          e.preventDefault();
+          show(current + 1);
+        } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+          e.preventDefault();
+          show(current - 1);
+        } else if (e.key === " " && e.shiftKey && !onInteractive) {
+          e.preventDefault();
+          show(current - 1);
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          show(0);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          show(slides.length - 1);
+        } else if (e.key.toLowerCase() === "g") {
+          toggleOverview();
+        } else if (e.key.toLowerCase() === "s") {
+          toggleNotes();
+        } else if (e.key === "Escape" && document.body.classList.contains("overview-mode")) {
+          toggleOverview();
+        }
+      });
+
+      window.addEventListener("resize", fitStage);
+      const hashNum = parseInt(location.hash.replace("#", ""), 10);
+      show(Number.isFinite(hashNum) && hashNum >= 1 ? hashNum - 1 : 0);
+      fitStage();
+    })();
+  </script>
+</body>
+</html>
