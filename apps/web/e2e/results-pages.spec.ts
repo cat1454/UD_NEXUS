@@ -2,7 +2,7 @@
 // mạng của trình duyệt vì backend (#73, #66) chưa có trên nhánh này: dữ liệu trong spec là dữ liệu giả.
 import { expect, test, type Page } from "@playwright/test";
 
-import { expectNoWcagViolations } from "./axe";
+import { expectNoWcagViolations, expectNoWcagViolationsFullPage } from "./axe";
 
 const SLUG = "hackathon-da-nang-xanh-2027";
 const TEAM = "22222222-2222-4222-8222-222222222222";
@@ -271,8 +271,7 @@ test.describe("Lớp 2 của đội", () => {
     ).not.toBeChecked();
     await expect(main(page).getByRole("radio", { name: /Lưu trữ nội bộ/ })).not.toBeChecked();
     await expectFits(page);
-    await scrollToEnd(page);
-    await expectNoWcagViolations(page, info);
+    await expectNoWcagViolationsFullPage(page, info);
   });
 
   test("tải Chứng nhận thành tích: nhận PNG và tải về", async ({ page }) => {

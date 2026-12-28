@@ -3,6 +3,7 @@ import { pendingUnitAutoApproveAt } from "@ud-nexus/core";
 import { notFound } from "next/navigation";
 import { UnitRegistrationView } from "@/components/organizer/unit-registration-view";
 import { getPrisma } from "@/lib/db";
+import { UNIT_FILES_SELECT, unitLogoUrl, withUnitFiles } from "@/lib/organizer-units/files";
 import type { OrganizerUnitItem, UniversityOption } from "@/lib/organizer/portal-client";
 import type {
   OrganizerMemberRole,
@@ -39,6 +40,7 @@ export default async function OrganizerUnitNewPage() {
         contactName: true,
         contactEmail: true,
         evidenceUrl: true,
+        ...UNIT_FILES_SELECT,
         status: true,
         reviewNote: true,
         reviewedAt: true,
@@ -59,6 +61,8 @@ export default async function OrganizerUnitNewPage() {
   );
   const initialUnits: OrganizerUnitItem[] = rawUnits.map(({ members, ...unit }) => ({
     id: unit.id,
+    evidenceFile: withUnitFiles(unit).evidenceFile,
+    logoUrl: unitLogoUrl(unit),
     universityId: unit.universityId,
     name: unit.name,
     unitType: unit.unitType as OrganizerUnitType,

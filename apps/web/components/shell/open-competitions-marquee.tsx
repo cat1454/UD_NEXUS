@@ -9,13 +9,15 @@ import {
   type CompetitionCardItem,
 } from "@/components/competitions/portal-model";
 import { DEADLINE_WARNING_SECONDS } from "@/components/ui/countdown";
+import { vnDateParts } from "@/components/ui/vn-date";
+import { competitionSurface } from "@/lib/competition-color";
 import { schoolVisual } from "@/lib/schools";
 
 import styles from "./open-competitions-marquee.module.css";
 import { useOpenCompetitions } from "./open-competitions";
 
-// Dải cuộc thi đang mở ngay dưới hero của khách: mỗi thẻ là một cuộc thi thật từ API-16 (trường tổ
-// chức, tên, lĩnh vực hoặc loại cuộc thi, số ngày còn lại để đăng ký), bấm vào mở trang cuộc thi. Từ 4 cuộc thi trở
+// Dải áp phích cuộc thi đang mở ngay dưới hero của khách: mỗi tấm là một cuộc thi thật từ API-16, nền là
+// màu riêng của cuộc thi (trường tổ chức, tên, lĩnh vực hoặc loại cuộc thi, ngày hết hạn đăng ký), bấm vào mở trang cuộc thi. Từ 4 cuộc thi trở
 // lên thì chạy ngang; ít hơn thì đứng yên.
 
 const MOVING_FROM = 4;
@@ -64,6 +66,7 @@ function Card({
   const session = formatDropSession(item.nextDropSessionAt);
   const { university, name: unitName } = item.organizerUnit;
   const school = schoolVisual(university.code);
+  const due = vnDateParts(item.registrationDeadline);
   return (
     <li>
       <Link
@@ -77,55 +80,34 @@ function Card({
           }
         }}
         className={styles.card}
-        style={{ "--school": school.color } as CSSProperties}
+        style={competitionSurface(item.id, item.appearance?.themeColor)}
       >
         <span className={styles.organizer}>
           {school.logoSrc !== null && (
-            <Image src={school.logoSrc} alt="" width={28} height={28} className="shrink-0" />
+            <span className={styles.logo}>
+              <Image src={school.logoSrc} alt="" width={26} height={26} />
+            </span>
           )}
-          <span className="shrink-0 font-mono text-xs font-semibold text-text">
-            {university.code}
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">{university.code}</span>
+            <span className="block truncate text-sm">{unitName}</span>
           </span>
-          <span className="truncate">{unitName}</span>
         </span>
         <span className={styles.title}>{item.title}</span>
-        <span className={styles.meta}>
-          <span className={styles.tag}>
-            {item.field ?? COMPETITION_TEMPLATE_LABELS[item.template]}
-          </span>
+        <span className="text-sm">{item.field ?? COMPETITION_TEMPLATE_LABELS[item.template]}</span>
+        {session && <span className="text-sm">Phiên ghép đội tiếp theo {session}</span>}
+        <span className={styles.due}>
+          {due !== null && (
+            <span className={styles.day}>
+              <span className="sr-only">Hạn đăng ký </span>
+              {due.day}
+              <span className={styles.month}> tháng {due.month}</span>
+            </span>
+          )}
           <span className={styles.left} data-soon={left.soon}>
-            <svg
-              aria-hidden="true"
-              width="14"
-              height="14"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-            >
-              <circle cx="10" cy="10" r="7.5" />
-              <path d="M10 6v4l2.5 2" />
-            </svg>
             {left.text}
           </span>
         </span>
-        {session && (
-          <span className={styles.session}>
-            <svg
-              aria-hidden="true"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinejoin="round"
-            >
-              <path d="M4 4h16v13H9l-5 4zM8 9h8m-8 4h5" />
-            </svg>
-            Phiên ghép đội tiếp theo {session}
-          </span>
-        )}
       </Link>
     </li>
   );
@@ -141,8 +123,8 @@ export function OpenCompetitionsMarquee() {
 
   return (
     <section aria-labelledby="dang-mo-dang-ky" className={styles.marquee} data-paused={paused}>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="dang-mo-dang-ky" className="text-lg font-semibold">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="dang-mo-dang-ky" className="text-2xl md:text-3xl">
           Cuộc thi đang mở đăng ký
         </h2>
         <div className="flex items-center gap-2">
@@ -151,7 +133,7 @@ export function OpenCompetitionsMarquee() {
             prefetch={false}
             className="inline-flex min-h-touch items-center px-2 font-medium text-primary underline-offset-4 hover:underline"
           >
-            Xem tất cả →
+            Xem tất cả
           </Link>
           {moving && (
             <button

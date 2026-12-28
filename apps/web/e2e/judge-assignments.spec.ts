@@ -484,6 +484,14 @@ test("SC-32 lấy đủ facet qua nhiều trang: 100 bài đầu A, bài 101 thu
     await page.goto("/judge/assignments");
     const table = page.getByRole("table");
     await expect(table.getByText("Đội A-001")).toBeVisible();
+    // Cuộn giữa bảng dài vẫn thấy tên cột, ngay dưới thanh trên.
+    await page.evaluate(() => window.scrollTo(0, 700));
+    const bannerBox = (await page.getByRole("banner").boundingBox())!;
+    await expect
+      .poll(async () => (await table.locator("thead").boundingBox())!.y)
+      .toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height - 2);
+    await expect(table.getByRole("columnheader", { name: "Đội dự thi" })).toBeInViewport();
+    await page.evaluate(() => window.scrollTo(0, 0));
 
     const compSelect = page.getByLabel("Cuộc thi");
     const roundSelect = page.getByLabel("Vòng thi");

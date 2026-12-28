@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
 import { GuestFeatures, GuestMoreFeatures } from "./guest-features";
-import { GuestFaq, GuestFinalCta, GuestJourney } from "./guest-landing";
+import { GuestFaq, GuestJourney } from "./guest-landing";
 import { loadOpenCompetitions, pickOpenCompetitions } from "./open-competitions";
 
 const NOW = Date.parse("2026-12-20T08:00:00Z");
@@ -33,10 +33,9 @@ it("các mục giới thiệu có tiêu đề riêng, bước đọc được th
       <GuestMoreFeatures />
       <GuestJourney />
       <GuestFaq />
-      <GuestFinalCta />
     </>,
   );
-  for (const id of ["tinh-nang", "dong-hanh", "hanh-trinh", "hoi-dap", "bat-dau"]) {
+  for (const id of ["tinh-nang", "dong-hanh", "hanh-trinh", "hoi-dap"]) {
     expect(html).toContain(`aria-labelledby="${id}"`);
     expect(html).toContain(`id="${id}"`);
   }
@@ -60,16 +59,6 @@ it("không hứa giờ ghép đội cố định, hình minh họa ẩn với tr
   expect(features).toContain('href="/feed"');
 });
 
-it("lời mời cuối trang dùng cùng tên nút đăng nhập với hero, tên nút cuộc thi thì khác", async () => {
-  const { GuestHero } = await import("./guest-hero");
-  const html = renderToStaticMarkup(<GuestFinalCta />);
-  expect(html).toContain('href="/login"');
-  expect(html).toContain('href="/competitions"');
-  expect(html).toContain("Bắt đầu hành trình của bạn</a>");
-  expect(renderToStaticMarkup(<GuestHero />)).toContain("Bắt đầu hành trình của bạn</a>");
-  expect(html).not.toContain(">Khám phá cuộc thi<");
-});
-
 it("dải cuộc thi: còn bao nhiêu ngày đăng ký, cảnh báo khi dưới 72 giờ", async () => {
   const { registrationLeft } = await import("./open-competitions-marquee");
   const now = Date.parse("2026-12-20T08:00:00Z");
@@ -84,12 +73,13 @@ it("dải cuộc thi: còn bao nhiêu ngày đăng ký, cảnh báo khi dưới 
   });
 });
 
-it("chọn vai trò: bốn tab, mỗi vai trò ba việc, việc chưa làm gắn Sắp có", async () => {
+it("chọn vai trò: bốn tab, mỗi vai trò ba việc đã dùng được", async () => {
   const { RolePicker } = await import("./role-picker");
   const html = renderToStaticMarkup(<RolePicker />);
   expect(html.match(/role="tab"/g)).toHaveLength(4);
   expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
   expect(html).toContain('role="tabpanel"');
+  expect(html).not.toContain("Sắp có");
   for (const label of ["Sinh viên", "Cố vấn", "Giám khảo", "Ban tổ chức"])
     expect(html).toContain(label);
 });

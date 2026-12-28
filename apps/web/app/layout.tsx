@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
+import { Archivo, Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 
 import "./globals.css";
@@ -19,6 +19,15 @@ const mono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
 });
 
+// Chỉ dùng sau đăng nhập (app/signed-in.css). Không preload để trang khách không tải thêm phông.
+const signedIn = Archivo({
+  subsets: ["latin", "vietnamese"],
+  axes: ["wdth"],
+  display: "swap",
+  preload: false,
+  variable: "--font-archivo",
+});
+
 export const metadata: Metadata = {
   // Trang con chỉ khai báo tên trang; tab hiển thị thống nhất dạng "Tên trang · UD_NEXUS".
   // Favicon lấy từ app/icon.svg theo quy ước tệp của Next.
@@ -33,7 +42,7 @@ export const viewport: Viewport = { themeColor: "#0155ae" };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="vi" className={`${sans.variable} ${mono.variable}`}>
+    <html lang="vi" className={`${sans.variable} ${mono.variable} ${signedIn.variable}`}>
       <body className="min-h-dvh antialiased">{children}</body>
     </html>
   );

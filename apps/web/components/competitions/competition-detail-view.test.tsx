@@ -129,7 +129,7 @@ describe("CompetitionDetailView (SC-02)", () => {
 
     // Lịch Phiên ghép đội
     expect(markup).toContain("Phiên chính thức");
-    expect(markup).toContain("Đã lên lịch");
+    expect(markup).not.toContain("Đã lên lịch");
   });
 
   it("xử lý gọn khi chưa có file thể lệ PDF và khi lịch Phiên ghép đội trống", () => {
@@ -355,9 +355,9 @@ describe("CompetitionDetailView (SC-02)", () => {
     );
 
     expect(markup).toContain("bkshark-2026.jpg");
-    expect(markup).toContain("sm:min-h-[224px]");
-    expect(markup).toContain("sm:min-h-[180px]");
-    expect(markup).toContain("sm:min-h-[156px]");
+    // Giải cao nhất đứng riêng, các giải sau xếp thang theo hạng.
+    const ranks = [...markup.matchAll(/data-podium-rank="(\d)"/g)].map((match) => match[1]);
+    expect(ranks).toEqual(["1", "2", "3"]);
     expect(markup).toContain("Giải Tiềm năng");
     expect(markup).toContain("Giải Triển vọng");
     expect(markup).toContain("Không bắt buộc liên trường");

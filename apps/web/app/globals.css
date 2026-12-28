@@ -1,6 +1,7 @@
 @import "tailwindcss";
 /* Bản sao của docs/design/tokens.css (test trong components/ui/ui.test.tsx giữ hai tệp trùng nhau). */
 @import "./tokens.css";
+@import "./signed-in.css";
 
 /*
  * Ánh xạ token sang theme Tailwind (design-system.md §9) để dùng lớp như bg-primary, text-muted,
@@ -14,6 +15,7 @@
   --color-primary-subtle: var(--color-primary-subtle);
   --color-cta: var(--color-cta);
   --color-cta-hover: var(--color-cta-hover);
+  --color-footer-end: var(--color-footer-end);
   --color-accent: var(--color-accent);
   --color-hero: var(--color-hero-bg);
   --color-success: var(--color-success);
@@ -63,6 +65,18 @@ h3,
 h4 {
   line-height: var(--leading-tight);
   font-weight: var(--weight-semibold);
+}
+
+/*
+ * Cột đứng yên dưới thanh trên khi trang cuộn. Cột cao hơn màn hình thì tự cuộn bên trong để không bị
+ * cắt phần dưới. Dùng kèm mốc màn hình: `lg:pinned-pane`.
+ */
+@utility pinned-pane {
+  position: sticky;
+  top: 6rem;
+  max-height: calc(100dvh - var(--pinned-pane-gap, 8rem));
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 @layer base {
@@ -242,6 +256,11 @@ h4 {
   html[data-chat-dock="on"] [data-mascot-area] {
     bottom: 9rem;
   }
+
+  /* Trang chừa thêm đáy cho nút Tin nhắn: cột đứng yên ngắn lại để không bị đẩy lên ở cuối trang. */
+  html[data-chat-dock="on"] {
+    --pinned-pane-gap: 11rem;
+  }
 }
 
 /*
@@ -251,5 +270,12 @@ h4 {
 @media (min-width: 64rem) and (min-height: 680px) and (hover: hover) and (pointer: fine) {
   html:has([data-guest-frame]) {
     scroll-padding-top: 57px;
+  }
+}
+
+/* Cổng cuộc thi: thêm hàng tìm kiếm dính dưới thanh trên, mục được focus không nằm khuất sau nó. */
+@media (min-width: 64rem) {
+  html:has([data-search-bar]) {
+    scroll-padding-top: 9rem;
   }
 }

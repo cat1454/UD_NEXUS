@@ -41,6 +41,7 @@ import {
   unitStatusText,
   unitTypeText,
 } from "./unit-labels";
+import { UnitEvidenceLink } from "./unit-evidence-link";
 
 type Filter = "PENDING" | "ALL";
 interface PendingReview {
@@ -96,16 +97,7 @@ function ChildUnitCard({
           </>
         )}
       </dl>
-      {unit.evidenceUrl && (
-        <a
-          className="inline-flex min-h-touch items-center self-start text-primary underline"
-          href={unit.evidenceUrl}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Xem minh chứng<span className="sr-only"> của {unit.name} (mở thẻ mới)</span>
-        </a>
-      )}
+      <UnitEvidenceLink unit={unit} className="min-h-touch self-start" />
       {unit.status === "PENDING" && !unit.autoApproveAt && (
         <p className="text-sm text-muted">
           Đơn vị của bạn đang bị tạm dừng nên chưa duyệt được hồ sơ này.

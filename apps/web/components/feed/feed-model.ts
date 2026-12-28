@@ -6,6 +6,7 @@ import {
   type SubmissionDeadlineState,
 } from "@ud-nexus/core";
 import { parseChoiceParam, parseIdParam } from "@/lib/portal/url-params";
+import type { CompetitionAppearance } from "@/lib/competitions/appearance";
 
 export type FeedReactionType = (typeof FEED_REACTION_TYPES)[number];
 export type FeedCommentTag = (typeof FEED_COMMENT_TAGS)[number];
@@ -201,6 +202,8 @@ export interface TeamDeadlineItem {
   readonly teamName: string;
   readonly competitionId: string;
   readonly competitionTitle: string;
+  readonly competitionBannerUrl?: string | null;
+  readonly competitionAppearance?: CompetitionAppearance;
   readonly roundId: string;
   readonly roundName: string;
   readonly submissionDeadline: string;

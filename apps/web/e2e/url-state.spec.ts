@@ -85,7 +85,9 @@ async function signIn(page: Page, baseURL: string, role: Role): Promise<Ids> {
 
 const main = (page: Page) => page.getByRole("main");
 const chip = (page: Page, name: RegExp) => main(page).getByRole("button", { name });
-const field = (page: Page, label: string | RegExp) => main(page).getByLabel(label);
+/** Bảng tin có hai bản của cùng bộ lọc theo độ rộng màn hình: chỉ lấy bản đang hiện. */
+const field = (page: Page, label: string | RegExp) =>
+  main(page).getByLabel(label).filter({ visible: true });
 
 const sortSelect = (page: Page) => main(page).getByRole("combobox", { name: /^Sắp xếp/ });
 

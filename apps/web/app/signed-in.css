@@ -1,0 +1,41 @@
+/*
+ * Giao diện sau đăng nhập (design-system.md §13). AppShell gắn data-ui lên khung của người đã đăng nhập:
+ * - "student": hướng "Lịch hạn", nền trắng, ngày hạn là phần tử lớn nhất, danh sách ngăn bằng đường kẻ;
+ * - "workspace": hướng "Bàn làm việc", nền xám xanh, khối trắng, thanh bên cố định.
+ * Khung của khách không có data-ui nên trang giới thiệu và các trang khách xem giữ nguyên.
+ * Đặt biến ở :root (qua :has) để hộp thoại và thông báo nổi nằm ngoài khung cũng nhận cùng giao diện.
+ */
+:root:has([data-ui]) {
+  --font-sans:
+    var(--font-archivo), var(--font-be-vietnam-pro), system-ui, -apple-system, "Segoe UI", Roboto,
+    "Noto Sans", sans-serif;
+  --radius-md: 6px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
+  --radius-2xl: 8px;
+  --shadow-sm: 0 0 0 rgb(0 0 0 / 0);
+}
+
+:root:has([data-ui="student"]) {
+  --color-surface-page: #ffffff;
+}
+
+:root:has([data-ui="workspace"]) {
+  --color-surface-page: #edf1f7;
+}
+
+[data-ui] main h1 {
+  letter-spacing: -0.015em;
+}
+
+@media (min-width: 48rem) {
+  [data-ui="student"] main h1 {
+    font-size: 2.25rem;
+  }
+}
+
+/* Số lớn của ngày và giờ: bản hẹp của Archivo, chữ số cùng bề rộng để các hàng thẳng cột. */
+.ui-num {
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+}

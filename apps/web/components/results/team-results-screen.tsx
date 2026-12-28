@@ -277,52 +277,90 @@ function PostChoiceForm({ teamId, result, onChoiceSaved }: ResultCardProps) {
   );
 }
 
+const RESULT_LABELS = {
+  AWARDED: "Đạt giải",
+  ADVANCED: "Đi tiếp",
+  ELIMINATED: "Không đạt",
+} as const;
+
+/** Đội đạt giải và đi tiếp có đầu thẻ xanh, tên giải là chữ lớn nhất; dừng bước giữ nền trắng. */
+function ResultHeader({ result }: { readonly result: TeamResult }) {
+  if (result.outcome === "ELIMINATED") {
+    return (
+      <div className="p-5 pb-0 sm:p-8 sm:pb-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-2xl font-bold">{OUTCOME_HEADINGS.ELIMINATED}</h2>
+          <StatusBadge status="REJECTED" label={RESULT_LABELS.ELIMINATED} />
+        </div>
+        {result.roundName && <p className="text-muted">{result.roundName}</p>}
+      </div>
+    );
+  }
+  const isAwarded = result.outcome === "AWARDED";
+  const content = (
+    <div className="flex min-w-0 flex-col gap-2">
+      <h2 className="text-lg font-semibold sm:text-xl">{OUTCOME_HEADINGS[result.outcome]}</h2>
+      {isAwarded && result.awardTitle && (
+        <p className="text-4xl leading-tight font-bold [overflow-wrap:anywhere] sm:text-6xl">
+          {result.awardTitle}
+        </p>
+      )}
+      {result.roundName && <p className="text-base">{result.roundName}</p>}
+      <div>
+        <StatusBadge status="APPROVED" label={RESULT_LABELS[result.outcome]} />
+      </div>
+    </div>
+  );
+  return <div className="bg-primary p-6 text-white sm:p-8">{content}</div>;
+}
+
 function ResultCard(props: ResultCardProps) {
   const { teamId, result } = props;
   return (
-    <article className="rounded-lg border border-border bg-surface p-4 shadow-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-xl">{OUTCOME_HEADINGS[result.outcome]}</h2>
-        <StatusBadge
-          status={result.outcome === "ELIMINATED" ? "REJECTED" : "APPROVED"}
-          label={
-            result.outcome === "AWARDED"
-              ? "Đạt giải"
-              : result.outcome === "ADVANCED"
-                ? "Đi tiếp"
-                : "Không đạt"
-          }
-        />
-      </div>
-      {result.roundName && <p className="text-muted">{result.roundName}</p>}
-      {result.outcome === "AWARDED" && result.awardTitle && (
-        <p className="mt-2 text-lg font-semibold">{result.awardTitle}</p>
-      )}
-      {result.councilComment && (
-        <section className="mt-3" aria-label="Nhận xét của Hội đồng chấm">
-          <h3 className="text-base">Nhận xét của Hội đồng chấm</h3>
-          <p className="mt-1 whitespace-pre-line">{result.councilComment}</p>
-        </section>
-      )}
-      {result.outcome === "AWARDED" && result.certificateAvailable && (
-        <CertificateButton teamId={teamId} result={result} />
-      )}
-      {result.outcome === "ELIMINATED" &&
-        (result.postChoice === null || result.postChoice === undefined ? (
-          props.canChoose ? (
-            <PostChoiceForm {...props} />
+    <article className="overflow-hidden rounded-xl border border-border bg-surface">
+      <ResultHeader result={result} />
+      <div className="p-5 pt-2 sm:p-8 sm:pt-4">
+        {result.extraAwards.length > 0 && (
+          <section className="mt-3" aria-label="Giải phụ">
+            <h3 className="text-base">Đội nhận thêm giải</h3>
+            <ul className="mt-1 flex flex-col gap-1">
+              {result.extraAwards.map((title) => (
+                <li
+                  key={title}
+                  className="text-2xl leading-tight font-bold [overflow-wrap:anywhere]"
+                >
+                  {title}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {result.councilComment && (
+          <section className="mt-3" aria-label="Nhận xét của Hội đồng chấm">
+            <h3 className="text-base">Nhận xét của Hội đồng chấm</h3>
+            <p className="mt-1 whitespace-pre-line">{result.councilComment}</p>
+          </section>
+        )}
+        {result.outcome === "AWARDED" && result.certificateAvailable && (
+          <CertificateButton teamId={teamId} result={result} />
+        )}
+        {result.outcome === "ELIMINATED" &&
+          (result.postChoice === null || result.postChoice === undefined ? (
+            props.canChoose ? (
+              <PostChoiceForm {...props} />
+            ) : (
+              <p className="mt-4 text-muted">
+                Chỉ trưởng nhóm được chọn cách lưu hoặc công bố ý tưởng.
+              </p>
+            )
           ) : (
-            <p className="mt-4 text-muted">
-              Chỉ trưởng nhóm được chọn cách lưu hoặc công bố ý tưởng.
+            <p role="status" className="mt-4 rounded-md bg-surface-sunken p-3">
+              {result.postChoice === "POST_TO_FEED"
+                ? "Đội đã chọn công bố ý tưởng lên Bảng tin."
+                : "Đội đã chọn lưu trữ nội bộ trong hồ sơ."}
             </p>
-          )
-        ) : (
-          <p role="status" className="mt-4 rounded-md bg-surface-sunken p-3">
-            {result.postChoice === "POST_TO_FEED"
-              ? "Đội đã chọn công bố ý tưởng lên Bảng tin."
-              : "Đội đã chọn lưu trữ nội bộ trong hồ sơ."}
-          </p>
-        ))}
+          ))}
+      </div>
     </article>
   );
 }
@@ -432,7 +470,7 @@ export function TeamResultsScreen({ teamId }: { readonly teamId: string }) {
   }
   return (
     <div>
-      <h1 className="text-2xl">Kết quả của đội</h1>
+      <h1 className="text-3xl font-bold">Kết quả của đội</h1>
       <p className="mt-1 text-muted">Chỉ thành viên đội này xem được trang này.</p>
       <div className="mt-4 flex flex-col gap-4">
         {state.results.length === 0 ? (

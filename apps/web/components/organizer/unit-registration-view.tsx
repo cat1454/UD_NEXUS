@@ -17,6 +17,7 @@ import {
 } from "react";
 
 import { FeedbackNote } from "@/components/admin/feedback-note";
+import { OrganizerLogo } from "@/components/competitions/organizer-logo";
 import {
   Button,
   EmptyState,
@@ -47,6 +48,8 @@ import {
 } from "@/lib/organizer/portal-schemas";
 
 import { ParentUnitField } from "./parent-unit-field";
+import { UnitEvidenceField, type EvidenceMode } from "./unit-evidence-field";
+import { UnitLogoEditor } from "./unit-logo-editor";
 import { SelectField } from "./select-field";
 import {
   UNIT_TYPE_OPTIONS,
@@ -88,7 +91,6 @@ const REQUIRED_FIELDS = [
   "parentUnitId",
   "contactName",
   "contactEmail",
-  "evidenceUrl",
 ] as const satisfies readonly (keyof FormState)[];
 
 /** Lựa chọn "cấp ĐHĐN" trong ô trường; API nhận `null`. */
@@ -124,13 +126,30 @@ function toFormState(unit: OrganizerUnitItem): FormState {
   };
 }
 
+function changedLabel(text: string, isChanged: boolean): ReactNode {
+  if (!isChanged) return text;
+  return (
+    <>
+      {text}
+      <span className="ml-2 inline-flex items-center gap-1 text-sm font-normal text-success">
+        <Icon name="check" />
+        Đã sửa
+      </span>
+    </>
+  );
+}
+
 function UnitCard({
   unit,
   universityName,
   memberCount,
   highlighted,
   onSupplement,
+  universityCode,
+  onLogoChange,
 }: {
+  readonly universityCode: string;
+  readonly onLogoChange: (logoUrl: string | null) => void;
   readonly unit: OrganizerUnitItem;
   readonly universityName: string | null;
   readonly memberCount: number | undefined;
@@ -151,6 +170,7 @@ function UnitCard({
       )}
     >
       <div className="flex items-start justify-between gap-3">
+        <OrganizerLogo logoUrl={unit.logoUrl} universityCode={universityCode} size="lg" />
         <h3 className="min-w-0 flex-1 text-lg font-semibold break-words text-text">{unit.name}</h3>
         <span
           key={highlighted ? `${unit.status}-pop` : unit.status}
@@ -196,6 +216,15 @@ function UnitCard({
             </Link>
           )}
         </div>
+      )}
+
+      {unit.status === "APPROVED" && unit.role === "LEAD" && !unit.suspendedAt && (
+        <UnitLogoEditor
+          unitId={unit.id}
+          unitName={unit.name}
+          hasLogo={Boolean(unit.logoUrl)}
+          onChange={onLogoChange}
+        />
       )}
 
       {unit.status === "NEEDS_INFO" && (
@@ -263,6 +292,8 @@ export function UnitRegistrationView({
     ...EMPTY_FORM,
     universityId: initialUniversities?.[0]?.id ?? "",
   }));
+  const [evidenceMode, setEvidenceMode] = useState<EvidenceMode>("file");
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -367,6 +398,8 @@ export function UnitRegistrationView({
 
   function resetForm() {
     setForm({ ...EMPTY_FORM, universityId: universities[0]?.id ?? "" });
+    setEvidenceMode("file");
+    setEvidenceFile(null);
     setFieldErrors({});
     setSubmitError(null);
   }
@@ -384,6 +417,8 @@ export function UnitRegistrationView({
     setFieldErrors({});
     setSubmitError(null);
     setSubmitSuccess(null);
+    setEvidenceMode(unit.evidenceUrl === null ? "file" : "link");
+    setEvidenceFile(null);
     const current = toFormState(unit);
     // Khoa, Trường cũ không gửi lại được nữa, nên bắt đầu từ loại đầu tiên trong danh sách.
     setForm(
@@ -411,6 +446,8 @@ export function UnitRegistrationView({
     const payload = {
       ...form,
       universityId: toUniversityId(form.universityId),
+      evidenceUrl: evidenceMode === "link" ? form.evidenceUrl : undefined,
+      evidenceFile: evidenceMode === "file" ? (evidenceFile ?? undefined) : undefined,
     };
     const parsed = schema.safeParse(payload);
     if (!parsed.success) {
@@ -442,7 +479,7 @@ export function UnitRegistrationView({
       setHighlightedUnitId(savedId);
       setEditingUnitId(null);
       setFormOpen(false);
-      setForm({ ...EMPTY_FORM, universityId: universities[0]?.id ?? "" });
+      resetForm();
       await loadData();
     } catch (err) {
       setSubmitError(
@@ -468,7 +505,11 @@ export function UnitRegistrationView({
     return <LoadingSkeleton variant="card" count={2} label="Đang tải đơn vị của bạn" />;
   }
 
-  const missingRequired = REQUIRED_FIELDS.some((key) => form[key].trim() === "");
+  const hasEvidence =
+    evidenceMode === "link"
+      ? form.evidenceUrl.trim() !== ""
+      : evidenceFile !== null || Boolean(editingUnit?.evidenceFile);
+  const missingRequired = !hasEvidence || REQUIRED_FIELDS.some((key) => form[key].trim() === "");
 
   // Khi bổ sung hồ sơ: ô nào đã đổi so với bản đã gửi thì gắn "Đã sửa" để người dùng thấy mình đã
   // xử lý những gì Quản trị nhắn (API không chỉ ra ô cần sửa, nên đánh dấu ô đã sửa thay thế).
@@ -478,17 +519,12 @@ export function UnitRegistrationView({
     form.unitType === original.unitType &&
     form.universityId === original.universityId;
   const fieldLabel = (text: string, key: keyof FormState): ReactNode =>
-    original !== null && form[key].trim() !== original[key].trim() ? (
-      <>
-        {text}
-        <span className="ml-2 inline-flex items-center gap-1 text-sm font-normal text-success">
-          <Icon name="check" />
-          Đã sửa
-        </span>
-      </>
-    ) : (
-      text
-    );
+    changedLabel(text, original !== null && form[key].trim() !== original[key].trim());
+  const isEvidenceChanged =
+    original !== null &&
+    (evidenceMode === "file"
+      ? evidenceFile !== null
+      : form.evidenceUrl.trim() !== original.evidenceUrl);
 
   const formTitle = editingUnit
     ? `Bổ sung hồ sơ · ${editingUnit.name}`
@@ -542,6 +578,14 @@ export function UnitRegistrationView({
                 universityName={universityName(unit.universityId)}
                 memberCount={memberCounts[unit.id]}
                 highlighted={unit.id === highlightedUnitId}
+                universityCode={
+                  universities.find(({ id }) => id === unit.universityId)?.code ?? "UDN"
+                }
+                onLogoChange={(logoUrl) =>
+                  setUnits((current) =>
+                    current.map((item) => (item.id === unit.id ? { ...item, logoUrl } : item)),
+                  )
+                }
                 onSupplement={startEditNeedsInfo}
               />
             ))}
@@ -584,7 +628,7 @@ export function UnitRegistrationView({
             <p className="text-sm text-muted">
               {editingUnit
                 ? "Sửa các ô theo lời nhắn rồi gửi lại. Ô bạn đã đổi được đánh dấu “Đã sửa”."
-                : "Đoàn, Hội Sinh viên Đại học Đà Nẵng và Ban, Đơn vị tương đương do Quản trị viên cấp, không đăng ký ở đây. Người thẩm định dùng đường dẫn minh chứng để xác nhận đơn vị có thật."}{" "}
+                : "Đoàn, Hội Sinh viên Đại học Đà Nẵng và Ban, Đơn vị tương đương do Quản trị viên cấp, không đăng ký ở đây. Người thẩm định dùng minh chứng để xác nhận đơn vị có thật."}{" "}
               Ô có dấu <span className="text-danger">*</span> là bắt buộc.
             </p>
           </div>
@@ -683,16 +727,19 @@ export function UnitRegistrationView({
               />
             </div>
 
-            <TextField
-              label={fieldLabel("Đường dẫn minh chứng", "evidenceUrl")}
-              type="url"
-              inputMode="url"
-              value={form.evidenceUrl}
-              onChange={(e) => setForm((f) => ({ ...f, evidenceUrl: e.target.value }))}
-              error={fieldErrors.evidenceUrl}
-              hint="Link Google Drive hoặc OneDrive đã mở quyền xem."
-              placeholder="https://drive.google.com/…"
-              required
+            <UnitEvidenceField
+              key={editingUnitId ?? "new"}
+              label={changedLabel("Minh chứng", isEvidenceChanged)}
+              mode={evidenceMode}
+              onModeChange={(mode) => {
+                setEvidenceMode(mode);
+                setEvidenceFile(null);
+              }}
+              currentFileName={editingUnit?.evidenceFile?.name ?? null}
+              onFileChange={setEvidenceFile}
+              link={form.evidenceUrl}
+              onLinkChange={(evidenceUrl) => setForm((f) => ({ ...f, evidenceUrl }))}
+              error={fieldErrors.evidenceFile ?? fieldErrors.evidenceUrl}
             />
 
             <div className="flex flex-wrap items-center gap-3 pt-1">

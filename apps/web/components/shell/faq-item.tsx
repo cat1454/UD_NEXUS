@@ -18,17 +18,17 @@ export function FaqItem({ question, answer }: { question: string; answer: ReactN
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => setOpen((value) => !value)}
-        className="flex min-h-touch w-full cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left font-medium hover:text-primary"
+        className="flex min-h-touch w-full cursor-pointer items-center justify-between gap-4 py-4 text-left font-medium hover:text-primary"
       >
         {question}
         <span
           aria-hidden="true"
-          className={`${styles.sign} inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-lg leading-none text-primary`}
+          className={`${styles.sign} inline-flex size-7 shrink-0 items-center justify-center text-2xl leading-none text-primary`}
         >
           +
         </span>
       </button>
-      <p id={panel} hidden={!open} className="px-5 pb-5 text-muted">
+      <p id={panel} hidden={!open} className="max-w-prose pb-5 text-muted">
         {answer}
       </p>
     </div>

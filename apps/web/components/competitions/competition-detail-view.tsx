@@ -22,6 +22,10 @@ import { actionStyles, disabledStyles } from "@/components/ui/action-styles";
 import type { CountdownTone } from "@/components/ui/countdown";
 import { cx } from "@/components/ui/cx";
 import { computeRemainingSeconds } from "@/components/ui/countdown";
+import { CompetitionHero } from "./competition-hero";
+import { DropSchedule } from "./drop-schedule";
+import { OrganizerLogo } from "./organizer-logo";
+import { PrizeSection } from "./prize-section";
 import { resolveServerOffsetMs, startDeadlineCountdown } from "./detail-countdown";
 import { CouncilSelectionNote } from "./council-selection-note";
 import {
@@ -31,7 +35,6 @@ import {
   buildRulesDownloadFilename,
   formatCompetitionStatusLabel,
   formatCompetitionTemplate,
-  formatDropSessionStatusLabel,
   formatInterSchoolDescription,
   formatInterSchoolRule,
   formatOrganizerUnitType,
@@ -43,14 +46,12 @@ import {
   parseEligibilityItems,
   parsePrizeStructure,
   resolveCompetitionBannerUrl,
-  resolveDropSessionBadgeStatus,
   resolveRegistrationAvailability,
   resolveRoundBadgeStatus,
   summarizeRegistrationDeadline,
   type CompetitionDetailData,
-  type PrizeItem,
 } from "./detail-view-models";
-import { schoolVisual } from "@/lib/schools";
+import { competitionSurface } from "@/lib/competition-color";
 import { isRecord } from "@/lib/is-record";
 import { supportReference } from "@/lib/support-reference";
 
@@ -158,23 +159,6 @@ function TrophyGlyph({ className }: { readonly className?: string }) {
   );
 }
 
-function SparkGlyph({ className }: { readonly className?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-    >
-      <path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3Z" />
-    </svg>
-  );
-}
-
 function PdfGlyph({ className }: { readonly className?: string }) {
   return (
     <svg
@@ -210,93 +194,6 @@ function ShareGlyph({ className }: { readonly className?: string }) {
       <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
       <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
     </svg>
-  );
-}
-
-function PodiumTier({ rank, item }: { readonly rank: 1 | 2 | 3; readonly item: PrizeItem }) {
-  const styles =
-    rank === 1
-      ? {
-          order: "order-1 sm:order-2",
-          height: "sm:min-h-[224px]",
-          topBar: "bg-[#d4a017]",
-          surface: "border-[#d4a017]/55 bg-amber-50/55",
-          badge: "bg-amber-100 text-amber-900",
-          iconBox: "bg-amber-100 text-amber-800",
-          rankLabel: "Hạng 1",
-          amountSize: "text-2xl",
-          padding: "p-5 sm:p-6",
-        }
-      : rank === 2
-        ? {
-            order: "order-2 sm:order-1",
-            height: "sm:min-h-[180px]",
-            topBar: "bg-[#94a3b8]",
-            surface: "border-border bg-surface-page/70",
-            badge: "bg-slate-200 text-slate-800",
-            iconBox: "bg-slate-200/80 text-slate-700",
-            rankLabel: "Hạng 2",
-            amountSize: "text-xl",
-            padding: "p-4 sm:p-5",
-          }
-        : {
-            order: "order-3 sm:order-3",
-            height: "sm:min-h-[156px]",
-            topBar: "bg-[#b8743d]",
-            surface: "border-[#b8743d]/40 bg-orange-50/40",
-            badge: "bg-orange-100 text-orange-900",
-            iconBox: "bg-orange-100 text-orange-800",
-            rankLabel: "Hạng 3",
-            amountSize: "text-xl",
-            padding: "p-4 sm:p-5",
-          };
-
-  return (
-    <div
-      data-podium-rank={rank}
-      className={cx(
-        "relative flex min-w-0 flex-col overflow-hidden rounded-xl border",
-        styles.order,
-        styles.height,
-        styles.surface,
-      )}
-    >
-      <span aria-hidden="true" className={cx("h-1.5 w-full shrink-0", styles.topBar)} />
-      <div className={cx("flex min-w-0 flex-1 flex-col gap-3", styles.padding)}>
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className={cx(
-              "inline-flex size-10 shrink-0 items-center justify-center rounded-full",
-              styles.iconBox,
-            )}
-          >
-            <TrophyGlyph className={rank === 1 ? "size-5" : "size-4.5"} />
-          </span>
-          <span className={cx("rounded-full px-2.5 py-0.5 text-xs font-semibold", styles.badge)}>
-            {styles.rankLabel}
-          </span>
-        </div>
-
-        <div className="mt-auto flex min-w-0 flex-col gap-1">
-          <h3 className="text-sm font-semibold text-text [overflow-wrap:anywhere]">{item.title}</h3>
-          {item.amount !== null && (
-            <p
-              className={cx(
-                "font-mono font-bold tracking-tight tabular-nums text-text [overflow-wrap:anywhere]",
-                styles.amountSize,
-              )}
-            >
-              {item.amount}
-            </p>
-          )}
-          {item.perks !== null && (
-            <p className="mt-0.5 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
-              + {item.perks}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -511,6 +408,7 @@ function CompetitionDetailContent({
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
   const parsedDeadlineMs = Date.parse(competition.registrationDeadline);
+  const [openedAtMs] = useState(() => Date.now() + serverOffsetMs);
   const remainingSeconds = useRemainingSeconds(
     Number.isFinite(parsedDeadlineMs) ? parsedDeadlineMs : null,
     serverOffsetMs,
@@ -540,7 +438,7 @@ function CompetitionDetailContent({
     : null;
   const rulesFilename = buildRulesDownloadFilename(competition.slug);
   const bannerUrl = resolveCompetitionBannerUrl(competition);
-  const visual = schoolVisual(competition.organizerUnit.university.code);
+  const ownSurface = competitionSurface(competition.id, competition.appearance?.themeColor);
   const parsedPrizes = parsePrizeStructure(competition.prizeStructure);
   const eligibilityItems = parseEligibilityItems(competition.eligibilitySummary);
   const orderedRounds = [...competition.rounds].sort((a, b) => a.seq - b.seq);
@@ -596,91 +494,58 @@ function CompetitionDetailContent({
         </Link>
       </nav>
 
-      {/* Banner bìa riêng của cuộc thi (do BTC thiết kế / gán vào) */}
-      <div className="min-w-0">
-        {bannerUrl !== null ? (
-          <div className="relative h-44 w-full overflow-hidden rounded-2xl border border-border bg-[#0b162c] sm:h-56 lg:h-64">
-            <Image
-              src={bannerUrl}
-              alt={`Ảnh bìa cuộc thi ${competition.title}`}
-              fill
-              priority
-              unoptimized={bannerUrl.startsWith("/api/")}
-              sizes="(max-width: 1232px) 100vw, 1200px"
-              className="object-cover object-center"
-            />
-          </div>
-        ) : (
-          <div
-            aria-hidden="true"
-            className="relative h-16 w-full overflow-hidden rounded-2xl border border-border sm:h-28"
-            style={{
-              background: `linear-gradient(120deg, color-mix(in srgb, ${visual.color} 16%, #ffffff), color-mix(in srgb, var(--color-primary) 10%, #f8fafc))`,
-            }}
-          >
-            <span
-              className="absolute inset-x-0 top-0 h-1.5"
-              style={{ backgroundColor: visual.color }}
-            />
-            {visual.logoSrc && (
+      <CompetitionHero
+        id={competition.id}
+        title={competition.title}
+        slug={competition.slug}
+        appearance={competition.appearance}
+        cover={
+          bannerUrl === null ? null : (
+            <div className="relative h-44 w-full sm:h-56 lg:h-72">
               <Image
-                src={visual.logoSrc}
-                alt=""
-                width={96}
-                height={96}
-                className="pointer-events-none absolute -right-2 -bottom-4 size-24 object-contain opacity-15"
+                src={bannerUrl}
+                alt={`Ảnh bìa cuộc thi ${competition.title}`}
+                fill
+                priority
+                unoptimized={bannerUrl.startsWith("/api/")}
+                sizes="(max-width: 1232px) 100vw, 1200px"
+                className="object-cover object-center"
               />
-            )}
-          </div>
-        )}
-      </div>
+            </div>
+          )
+        }
+      >
+        <div className="flex min-w-0 items-center gap-2.5 text-sm sm:text-base">
+          <OrganizerLogo
+            logoUrl={competition.organizerUnit.logoUrl}
+            universityCode={competition.organizerUnit.university.code}
+            size="hero"
+          />
+          <p className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="font-semibold">{competition.organizerUnit.name}</span> ·{" "}
+            {competition.organizerUnit.university.name}
+          </p>
+        </div>
 
-      {/* Tiêu đề & nhận diện đơn vị tổ chức (nền trắng sạch, tương phản cao) */}
-      <header className="flex min-w-0 flex-col gap-2.5 border-b border-border pb-4 sm:gap-3 sm:pb-6">
+        <h1 className="text-3xl leading-tight font-bold text-balance [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">
+          {competition.title}
+        </h1>
+
         <div className="flex flex-wrap items-center gap-2">
-          <div className="mr-1 inline-flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="h-4 w-1 shrink-0 rounded-full"
-              style={{ backgroundColor: visual.color }}
-            />
-            {visual.logoSrc && (
-              <Image
-                src={visual.logoSrc}
-                alt=""
-                width={20}
-                height={20}
-                className="size-5 shrink-0 object-contain"
-              />
-            )}
-            <span className="font-mono text-xs font-semibold text-text">
-              {competition.organizerUnit.university.code}
-            </span>
-          </div>
           <StatusBadge
             status={competition.status}
             label={formatCompetitionStatusLabel(competition.status)}
           />
-          <span className="inline-flex items-center rounded-sm bg-surface-sunken px-2.5 py-0.5 text-xs font-medium text-muted">
+          <span className="inline-flex items-center rounded-sm border border-current px-2.5 py-0.5 text-sm font-medium">
             {formatCompetitionTemplate(competition.template)}
           </span>
           {competition.field !== null && competition.field.trim() !== "" && (
-            <span className="inline-flex max-w-full items-center rounded-sm bg-primary-subtle px-2.5 py-0.5 text-xs font-medium text-primary-hover [overflow-wrap:anywhere]">
+            <span className="inline-flex max-w-full items-center rounded-sm border border-current px-2.5 py-0.5 text-sm font-medium [overflow-wrap:anywhere]">
               {competition.field}
             </span>
           )}
         </div>
-
-        <h1 className="text-2xl font-semibold tracking-tight text-text [overflow-wrap:anywhere] sm:text-3xl">
-          {competition.title}
-        </h1>
-
-        <p className="text-sm text-muted [overflow-wrap:anywhere] sm:text-base">
-          Đơn vị tổ chức:{" "}
-          <span className="font-medium text-text">{competition.organizerUnit.name}</span> ·{" "}
-          {competition.organizerUnit.university.name}
-        </p>
-      </header>
+      </CompetitionHero>
 
       {/* Bố cục editorial phẳng 2 cột: Cột nội dung chính + Cột hành động sticky bên phải */}
       <div className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-10">
@@ -688,73 +553,11 @@ function CompetitionDetailContent({
         <div className="flex min-w-0 flex-col gap-9">
           {/* 1. Cơ cấu giải thưởng — đặt lên đầu, bục Giải Nhất cao hơn 2 giải còn lại */}
           {competition.prizeStructure !== null && competition.prizeStructure.trim() !== "" && (
-            <section aria-labelledby="prizes-heading" className="flex min-w-0 flex-col gap-5">
-              <div className="min-w-0">
-                <h2 id="prizes-heading" className="text-xl font-semibold text-text">
-                  Cơ cấu giải thưởng
-                </h2>
-                <p className="mt-0.5 text-sm text-muted">
-                  Vinh danh các đội xuất sắc nhất kèm cúp, giấy chứng nhận và giải thưởng triển
-                  vọng.
-                </p>
-              </div>
-
-              {parsedPrizes.hasPodium && (
-                <div className="grid min-w-0 grid-cols-1 gap-3.5 sm:grid-cols-3 sm:items-end">
-                  {parsedPrizes.second && <PodiumTier rank={2} item={parsedPrizes.second} />}
-                  {parsedPrizes.first && <PodiumTier rank={1} item={parsedPrizes.first} />}
-                  {parsedPrizes.third && <PodiumTier rank={3} item={parsedPrizes.third} />}
-                </div>
-              )}
-
-              {parsedPrizes.specials.length > 0 && (
-                <div className="flex min-w-0 flex-col gap-2.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Giải thưởng phụ &amp; Tiềm năng
-                  </h3>
-                  <ul className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {parsedPrizes.specials.map((prize) => (
-                      <li
-                        key={`${prize.title}-${prize.amount ?? ""}`}
-                        className="flex min-w-0 items-start gap-3 rounded-xl border border-border bg-surface-page/50 px-4 py-3"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-primary"
-                        >
-                          <SparkGlyph className="size-4" />
-                        </span>
-                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="text-sm font-semibold text-text [overflow-wrap:anywhere]">
-                            {prize.title}
-                          </span>
-                          {prize.amount !== null && (
-                            <span className="font-mono text-sm font-bold tabular-nums text-primary-hover">
-                              {prize.amount}
-                            </span>
-                          )}
-                          {prize.perks !== null && (
-                            <span className="text-xs text-muted [overflow-wrap:anywhere]">
-                              + {prize.perks}
-                            </span>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {parsedPrizes.notes.length > 0 && (
-                <div className="flex flex-col gap-1 text-sm text-muted">
-                  {parsedPrizes.notes.map((note, idx) => (
-                    <p key={idx} className="[overflow-wrap:anywhere]">
-                      {note}
-                    </p>
-                  ))}
-                </div>
-              )}
-            </section>
+            <PrizeSection
+              prizes={parsedPrizes}
+              competitionId={competition.id}
+              appearance={competition.appearance}
+            />
           )}
 
           {/* 2. Các giai đoạn thi — Connected Stepper phẳng (KHÔNG dùng ô nhựa) */}
@@ -768,7 +571,7 @@ function CompetitionDetailContent({
             )}
           >
             <div className="flex flex-col gap-0.5">
-              <h2 id="rounds-heading" className="text-xl font-semibold text-text">
+              <h2 id="rounds-heading" className="text-2xl font-bold text-text">
                 Các giai đoạn thi
               </h2>
               <p className="text-sm text-muted">
@@ -841,9 +644,10 @@ function CompetitionDetailContent({
                             isDone
                               ? "bg-success text-white"
                               : isActive
-                                ? "bg-primary text-white ring-4 ring-primary/15"
+                                ? "ring-4 ring-primary/15"
                                 : "border-2 border-border-control bg-surface text-muted",
                           )}
+                          style={isActive ? ownSurface : undefined}
                         >
                           {isDone ? <Icon name="check" className="size-4" /> : seqText}
                         </span>
@@ -860,11 +664,11 @@ function CompetitionDetailContent({
                             />
                           </div>
 
-                          <h3 className="text-base font-semibold leading-snug text-text [overflow-wrap:anywhere]">
+                          <h3 className="text-lg font-semibold leading-snug text-text [overflow-wrap:anywhere]">
                             {round.name}
                           </h3>
 
-                          <dl className="mt-1 flex flex-col gap-1 text-xs text-muted">
+                          <dl className="mt-1 flex flex-col gap-1 text-sm text-muted">
                             <div className="flex flex-wrap items-baseline gap-x-1.5">
                               <dt>Mở vòng:</dt>
                               <dd className="font-medium tabular-nums text-text">
@@ -902,7 +706,7 @@ function CompetitionDetailContent({
             className="flex min-w-0 flex-col gap-5 border-t border-border pt-7"
           >
             <div className="min-w-0">
-              <h2 id="requirements-heading" className="text-xl font-semibold text-text">
+              <h2 id="requirements-heading" className="text-2xl font-bold text-text">
                 Yêu cầu cuộc thi
               </h2>
               <p className="mt-0.5 text-sm text-muted">
@@ -910,79 +714,55 @@ function CompetitionDetailContent({
               </p>
             </div>
 
-            <ul className="divide-y divide-border border-y border-border">
-              <li className="flex min-w-0 items-start gap-3 py-3.5">
-                <span
-                  aria-hidden="true"
-                  className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-primary"
-                >
-                  <Icon name="check" className="size-3.5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-muted">Quy mô đội</p>
-                  <p className="text-sm font-semibold tabular-nums text-text">
-                    {formatTeamSizeRange(
-                      competition.interSchoolRequirement.minTeamSize,
-                      competition.interSchoolRequirement.maxTeamSize,
-                    )}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted">Áp dụng khi chốt đội hợp lệ dự thi.</p>
-                </div>
-              </li>
-
-              <li className="flex min-w-0 items-start gap-3 py-3.5">
-                <span
-                  aria-hidden="true"
-                  className={cx(
-                    "mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full",
-                    competition.interSchoolRequirement.minUniversities <= 1
-                      ? "bg-success-subtle text-success"
-                      : "bg-primary-subtle text-primary",
+            <dl className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-3">
+              <div className="min-w-0">
+                <dt className="text-sm text-muted">Quy mô đội</dt>
+                <dd className="mt-1 text-2xl leading-tight font-bold text-text tabular-nums">
+                  {formatTeamSizeRange(
+                    competition.interSchoolRequirement.minTeamSize,
+                    competition.interSchoolRequirement.maxTeamSize,
                   )}
-                >
-                  <Icon name="check" className="size-3.5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-text">
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-sm text-muted">Liên trường</dt>
+                <dd className="mt-1">
+                  <span className="block text-lg leading-tight font-bold text-text">
                     {formatInterSchoolRule(competition.interSchoolRequirement.minUniversities)}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted">
+                  </span>
+                  <span className="mt-1 block text-sm text-muted">
                     {formatInterSchoolDescription(
                       competition.interSchoolRequirement.minUniversities,
                     )}
-                  </p>
-                </div>
-              </li>
-
-              <li className="flex min-w-0 items-start gap-3 py-3.5">
-                <span
-                  aria-hidden="true"
-                  className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-muted"
-                >
-                  <Icon name="info" className="size-3.5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-text">
-                    {competition.field ?? "Đa lĩnh vực"} ·{" "}
+                  </span>
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-sm text-muted">Lĩnh vực</dt>
+                <dd className="mt-1">
+                  <span className="block text-lg leading-tight font-bold text-text [overflow-wrap:anywhere]">
+                    {competition.field ?? "Đa lĩnh vực"}
+                  </span>
+                  <span className="mt-1 block text-sm text-muted">
                     {formatOrganizerUnitType(competition.organizerUnit.unitType)}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]">
-                    Tổ chức bởi {competition.organizerUnit.name}
-                  </p>
-                  {competition.contactEmail && (
-                    <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
-                      Liên hệ:
-                      <a
-                        href={`mailto:${competition.contactEmail}`}
-                        className="inline-flex min-h-touch items-center text-sm font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere] hover:text-primary-hover md:min-h-target"
-                      >
-                        {competition.contactEmail}
-                      </a>
-                    </p>
-                  )}
-                </div>
-              </li>
+                  </span>
+                </dd>
+              </div>
+            </dl>
 
+            {competition.contactEmail && (
+              <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
+                Liên hệ:
+                <a
+                  href={`mailto:${competition.contactEmail}`}
+                  className="inline-flex min-h-touch items-center font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere] hover:text-primary-hover md:min-h-target"
+                >
+                  {competition.contactEmail}
+                </a>
+              </p>
+            )}
+
+            <ul className="divide-y divide-border border-y border-border">
               {eligibilityItems.length > 0 ? (
                 eligibilityItems.map((reqText, index) => (
                   <li key={index} className="flex min-w-0 items-start gap-3 py-3.5">
@@ -1056,7 +836,7 @@ function CompetitionDetailContent({
           >
             <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <h2 id="rules-heading" className="text-xl font-semibold text-text">
+                <h2 id="rules-heading" className="text-2xl font-bold text-text">
                   Tiêu chí chấm điểm &amp; Chi tiết thể lệ
                 </h2>
                 <p className="mt-0.5 text-sm text-muted">
@@ -1124,7 +904,7 @@ function CompetitionDetailContent({
               aria-labelledby="recruiting-teams-heading"
               className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
             >
-              <h2 id="recruiting-teams-heading" className="text-xl font-semibold text-text">
+              <h2 id="recruiting-teams-heading" className="text-2xl font-bold text-text">
                 Đội đang tuyển
               </h2>
               <RecruitmentVersusDropNote />
@@ -1143,7 +923,7 @@ function CompetitionDetailContent({
             className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="drop-sessions-heading" className="text-xl font-semibold text-text">
+              <h2 id="drop-sessions-heading" className="text-2xl font-bold text-text">
                 Lịch Phiên ghép đội
               </h2>
               <span className="text-xs text-muted">Giờ Việt Nam (GMT+7)</span>
@@ -1162,32 +942,7 @@ function CompetitionDetailContent({
                 className="border-dashed shadow-none"
               />
             ) : (
-              <ul className="divide-y divide-border border-y border-border">
-                {competition.dropSessions.map((session) => (
-                  <li
-                    key={session.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3.5"
-                  >
-                    <div className="flex flex-col gap-0.5">
-                      <time
-                        dateTime={session.startsAt}
-                        className="text-sm font-semibold tabular-nums text-text"
-                      >
-                        {formatVietnamDateTimeGmt7(session.startsAt)}
-                      </time>
-                      <span className="text-xs text-muted">
-                        {session.batch === 0
-                          ? "Phiên chính thức"
-                          : `Phiên bổ sung đợt ${session.batch}`}
-                      </span>
-                    </div>
-                    <StatusBadge
-                      status={resolveDropSessionBadgeStatus(session.status)}
-                      label={formatDropSessionStatusLabel(session.status)}
-                    />
-                  </li>
-                ))}
-              </ul>
+              <DropSchedule sessions={competition.dropSessions} nowMs={openedAtMs} />
             )}
           </section>
         </div>

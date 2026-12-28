@@ -14,6 +14,8 @@ import {
   DEFAULT_PORTAL_FILTERS,
   buildCompetitionsApiUrl,
   buildPortalSearchParams,
+  changePhase,
+  countActiveFilters,
   computeDeadlineProgress,
   describeCompetitionStatus,
   formatDateTimeGmt7,
@@ -80,6 +82,9 @@ describe("portal-model (bộ lọc, URL sync, định dạng GMT+7 và lỗi API
       status: "PUBLISHED",
       organizerUnitId: "01940000-0000-7000-8000-000000000010",
       field: "AI & Data",
+      closingSoon: false,
+      singleSchool: false,
+      hasDropSession: false,
       sort: "title,asc",
       page: 2,
       size: 10,
@@ -117,6 +122,24 @@ describe("portal-model (bộ lọc, URL sync, định dạng GMT+7 và lỗi API
     expect(apiUrl).toContain("page=3");
     expect(apiUrl).toContain("size=10");
     expect(apiUrl).toContain("status=JUDGING");
+  });
+
+  it("chọn nhanh đi qua URL và API, đổi giai đoạn thì gỡ", () => {
+    const filters = parsePortalFilters(
+      new URLSearchParams("closingSoon=true&hasDropSession=true&singleSchool=1&status=JUDGING"),
+    );
+    expect(filters).toMatchObject({ closingSoon: true, hasDropSession: true, singleSchool: false });
+    expect(countActiveFilters(filters)).toBe(3);
+    expect(buildPortalSearchParams(filters).toString()).toBe(
+      "status=JUDGING&closingSoon=true&hasDropSession=true",
+    );
+    expect(buildCompetitionsApiUrl(filters)).toContain("closingSoon=true&hasDropSession=true");
+    const past = changePhase(filters, "PAST");
+    expect(countActiveFilters(past)).toBe(0);
+    expect(past.sort).toBe("registrationDeadline,desc;title,asc");
+    expect(parsePortalFilters(new URLSearchParams("phase=PAST&closingSoon=true")).closingSoon).toBe(
+      false,
+    );
   });
 
   it("giữ giai đoạn và cách nhóm trên URL, đổi sắp xếp mặc định theo giai đoạn (T-422)", () => {

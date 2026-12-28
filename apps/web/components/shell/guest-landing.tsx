@@ -1,8 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { actionStyles } from "@/components/ui/action-styles";
-
 import { FaqItem } from "./faq-item";
 import styles from "./guest-landing.module.css";
 
@@ -69,24 +67,23 @@ const FAQ: readonly { q: string; a: ReactNode }[] = [
 export function GuestJourney() {
   return (
     <section aria-labelledby="hanh-trinh" className="mt-12 md:mt-16">
-      <p className="text-sm font-semibold text-primary">Cách hoạt động</p>
-      <h2 id="hanh-trinh" className="mt-1 text-2xl text-balance md:text-3xl">
+      <h2 id="hanh-trinh" className="text-3xl text-balance md:text-4xl">
         Hành trình của một đội thi
       </h2>
-      <ol className={`${styles.journey} mt-6 grid gap-5 md:grid-cols-4 md:gap-4`}>
+      <ol className="mt-6 grid gap-6 md:grid-cols-4 md:gap-5">
         {JOURNEY.map(([title, body], index) => (
           <li
             key={title}
-            className={`${styles.reveal} relative flex gap-4 md:block md:p-3 md:text-center`}
+            className={`${styles.reveal} flex gap-4 border-t-4 border-primary pt-3 md:block`}
           >
             <span
               aria-hidden="true"
-              className="relative inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-lg font-semibold text-white ring-4 ring-surface-page"
+              className="w-10 shrink-0 text-5xl leading-none font-semibold text-primary md:block"
             >
               {index + 1}
             </span>
             <div>
-              <h3 className="text-base font-semibold md:mt-3">
+              <h3 className="text-lg md:mt-3">
                 <span className="sr-only">Bước {index + 1}: </span>
                 {title}
               </h3>
@@ -103,52 +100,18 @@ export function GuestFaq() {
   return (
     <section
       aria-labelledby="hoi-dap"
-      className="mt-12 md:mt-16 grid gap-6 lg:grid-cols-[1fr_2fr] lg:gap-12"
+      className="mt-12 grid gap-6 md:mt-16 lg:grid-cols-[1fr_2fr] lg:gap-16"
     >
       <div>
-        <p className="text-sm font-semibold text-primary">Hỏi đáp</p>
-        <h2 id="hoi-dap" className="mt-1 text-2xl text-balance md:text-3xl">
+        <h2 id="hoi-dap" className="text-3xl text-balance md:text-4xl">
           Câu hỏi thường gặp
         </h2>
-        <p className="mt-2 text-muted">Những điều sinh viên hay hỏi trước khi đăng nhập lần đầu.</p>
+        <p className="mt-3 text-muted">Những điều sinh viên hay hỏi trước khi đăng nhập lần đầu.</p>
       </div>
-      <div className="divide-y divide-border rounded-xl border border-border bg-surface">
+      <div className="divide-y divide-border border-y border-border">
         {FAQ.map(({ q, a }) => (
           <FaqItem key={q} question={q} answer={a} />
         ))}
-      </div>
-    </section>
-  );
-}
-
-// Nút đăng nhập trùng tên với nút ở hero vì cùng dẫn tới /login; nút cuộc thi giữ tên riêng.
-export function GuestFinalCta() {
-  return (
-    <section
-      aria-labelledby="bat-dau"
-      className={`${styles.band} mt-12 md:mt-16 overflow-hidden rounded-2xl px-6 py-10 text-center sm:px-10 md:py-14`}
-    >
-      <h2 id="bat-dau" className="mx-auto max-w-xl text-2xl text-balance md:text-3xl">
-        Ý tưởng của bạn đang chờ đồng đội
-      </h2>
-      <p className="mx-auto mt-3 max-w-xl text-pretty text-blue-100">
-        Đăng nhập một lần bằng Google, xác minh sinh viên và sẵn sàng cho cuộc thi tiếp theo.
-      </p>
-      <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-        <Link
-          href="/login"
-          prefetch={false}
-          className={actionStyles("secondary") + " max-sm:min-h-[52px]"}
-        >
-          Bắt đầu hành trình của bạn
-        </Link>
-        <Link
-          href="/competitions"
-          prefetch={false}
-          className={`${actionStyles("secondary")} ${styles.ghost} max-sm:min-h-[52px]`}
-        >
-          Xem tất cả cuộc thi
-        </Link>
       </div>
     </section>
   );

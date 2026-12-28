@@ -9,6 +9,7 @@ import type {
   OrganizerUnitType,
   RoundStatus,
 } from "@/lib/competitions/endpoints";
+import type { CompetitionAppearance } from "@/lib/competitions/appearance";
 
 export interface CompetitionOrganizerUnitView {
   readonly id: string;
@@ -19,6 +20,7 @@ export interface CompetitionOrganizerUnitView {
     readonly code: string;
     readonly name: string;
   };
+  readonly logoUrl?: string | null;
 }
 
 export interface CompetitionRoundView {
@@ -68,6 +70,7 @@ export interface CompetitionDetailData {
   readonly prizeStructure: string | null;
   readonly contactEmail: string | null;
   readonly bannerUrl?: string | null;
+  readonly appearance?: CompetitionAppearance;
   readonly councilRequired?: boolean;
   readonly rulesFileUrl: string | null;
   readonly organizerUnit: CompetitionOrganizerUnitView;
@@ -261,15 +264,15 @@ export interface ParsedPrizeStructure {
 
 const END_BOUNDARY = "(?=$|\\s|[,.;–—:(\\[])";
 const FIRST_PRIZE_RE = new RegExp(
-  `^(?:giải\\s+nhất|hạng\\s*(?:nhất|1)|quán\\s+quân)${END_BOUNDARY}`,
+  `^(?:giải\\s+nhất|hạng\\s*(?:nhất|1)|(?:giải\\s+)?quán\\s+quân)${END_BOUNDARY}`,
   "i",
 );
 const SECOND_PRIZE_RE = new RegExp(
-  `^(?:giải\\s+nhì|hạng\\s*(?:nhì|2)|á\\s+quân)${END_BOUNDARY}`,
+  `^(?:giải\\s+nhì|hạng\\s*(?:nhì|2)|(?:giải\\s+)?á\\s+quân)${END_BOUNDARY}`,
   "i",
 );
 const THIRD_PRIZE_RE = new RegExp(
-  `^(?:giải\\s+ba|hạng\\s*(?:ba|3)|quý\\s+quân)${END_BOUNDARY}`,
+  `^(?:giải\\s+ba|hạng\\s*(?:ba|3)|(?:giải\\s+)?quý\\s+quân)${END_BOUNDARY}`,
   "i",
 );
 const SPECIAL_PRIZE_RE = new RegExp(
@@ -310,6 +313,13 @@ function splitPrizeValue(rawValue: string): {
 }
 
 /** Phân tích cơ cấu giải thưởng từ text tự do của BTC thành bục Nhất/Nhì/Ba + giải phụ + ghi chú. */
+/** Hạng huy chương đọc từ tên giải ("Giải Nhất", "Quán quân"); tên khác trả null. */
+export function medalOfAwardTitle(title: string): "GOLD" | "SILVER" | "BRONZE" | null {
+  if (FIRST_PRIZE_RE.test(title)) return "GOLD";
+  if (SECOND_PRIZE_RE.test(title)) return "SILVER";
+  return THIRD_PRIZE_RE.test(title) ? "BRONZE" : null;
+}
+
 export function parsePrizeStructure(raw: string | null): ParsedPrizeStructure {
   if (raw === null || raw.trim() === "") {
     return { first: null, second: null, third: null, hasPodium: false, specials: [], notes: [] };

@@ -75,7 +75,9 @@ test("biên breakpoint và nhãn dài không gây cuộn ngang", async ({ page }
   await page.goto("/design-system/shell?path=/admin/units");
   for (const width of [320, 375, 767, 768, 1023, 1024, 1280]) {
     await page.setViewportSize({ width, height: 740 });
-    await expect(primary(page)).toHaveCSS("position", width < 768 ? "sticky" : "static");
+    // Dưới 768 px là thanh dưới; từ 1024 px là thanh bên dính theo màn hình.
+    const isSticky = width < 768 || width >= 1024;
+    await expect(primary(page)).toHaveCSS("position", isSticky ? "sticky" : "static");
     await fits(page);
   }
 });

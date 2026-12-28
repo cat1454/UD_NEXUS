@@ -3,7 +3,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import { createPrismaClient } from "@ud-nexus/db";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 
-import { expectNoWcagViolations } from "./axe";
+import { expectNoWcagViolations, expectNoWcagViolationsFullPage } from "./axe";
 
 const APPROVED_UNIT_ID = "01950000-0000-7000-8000-000000000777";
 const CREATED_COMPETITION_ID = "01950000-0000-7000-8000-000000000888";
@@ -121,7 +121,7 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     release();
     await expect(page.getByTestId("workspace-pending")).toHaveCount(0);
     await expect(page).toHaveTitle("Đơn vị tổ chức · UD_NEXUS");
-    await expectNoWcagViolations(page, info);
+    await expectNoWcagViolationsFullPage(page, info);
   });
 
   test("SC-23 chỉ có 1 thẻ main của AppShell, tự sinh slug khi gõ từng phím (kể cả chữ Đ), chuyển 3 biểu mẫu và lưu POST → PATCH giữ nguyên 3 vòng", async ({

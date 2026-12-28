@@ -6,10 +6,9 @@ import type { ReactNode } from "react";
 import { REACTION_LABELS, TAG_LABELS } from "@/components/feed/feed-model";
 
 import styles from "./guest-landing.module.css";
-import { paths } from "./navigation";
 
-// Phần tính năng trên trang chủ khách: ba khối lớn có hình minh họa dựng bằng HTML theo đúng chữ và
-// quy tắc của màn hình thật, và ba ý ngắn. Hình minh họa chỉ để trang trí nên ẩn với trình đọc màn
+// Phần tính năng trên trang chủ khách: hai cách tìm đồng đội và một hồ sơ đội mẫu, hình minh họa dựng
+// bằng HTML theo đúng chữ và quy tắc của màn hình thật. Hình minh họa chỉ để trang trí nên ẩn với trình đọc màn
 // hình; nội dung trong hình là ví dụ, không phải dữ liệu của ai. Điện thoại chỉ giữ hình phòng thảo
 // luận để trang không quá dài.
 
@@ -47,34 +46,22 @@ const CHECKS: readonly { text: string; ok: boolean }[] = [
   { text: "Đường dẫn sản phẩm chưa mở được", ok: false },
 ];
 
-const MORE: readonly {
-  icon: keyof typeof paths;
-  title: string;
-  body: string;
-  tint: string;
-  ink: string;
-}[] = [
-  {
-    icon: "trophy",
-    title: "Một cổng cho mọi cuộc thi",
-    body: "Lọc theo đơn vị và lĩnh vực, theo dõi đếm ngược hạn đăng ký.",
-    tint: "#fff1e6",
-    ink: "#c2410c",
-  },
-  {
-    icon: "chart",
-    title: "Kết quả công khai",
-    body: "Đội đạt giải được công bố kèm trường và sản phẩm.",
-    tint: "#fdf2f8",
-    ink: "#be185d",
-  },
-  {
-    icon: "profile",
-    title: "Hồ sơ năng lực của riêng bạn",
-    body: "Giữ lại thành tích sau mỗi cuộc thi, bạn chọn phần nào công khai.",
-    tint: "#f5f3ff",
-    ink: "#6d28d9",
-  },
+/** Năm việc nền tảng lo cùng đội, theo thứ tự đội gặp. */
+const SUPPORT: readonly (readonly [string, string])[] = [
+  ["Một cổng cho mọi cuộc thi", "Lọc theo đơn vị và lĩnh vực, theo dõi đếm ngược hạn đăng ký."],
+  [
+    "Lập đội rõ điều kiện",
+    "Mời bạn vào đội bằng mã 6 ký tự, cùng trường hay liên trường tùy thể lệ, và xem ngay điều kiện còn thiếu.",
+  ],
+  [
+    "Biết cần sửa gì trước khi nộp",
+    "Hệ thống kiểm tra tệp và đường dẫn sản phẩm, chỉ ra mục cần sửa để bạn kịp hạn.",
+  ],
+  ["Kết quả công khai", "Đội đạt giải được công bố kèm trường và sản phẩm."],
+  [
+    "Hồ sơ năng lực của riêng bạn",
+    "Giữ lại thành tích sau mỗi cuộc thi, bạn chọn phần nào công khai.",
+  ],
 ];
 
 function Illustration({
@@ -94,7 +81,7 @@ function Illustration({
 // Bí danh Bảng tin theo mẫu "<cảnh vật> <sắc thái>" của packages/core/src/feed/alias.ts.
 function FeedIllustration() {
   return (
-    <Illustration className="flex h-full flex-col gap-3 rounded-2xl bg-surface p-4 text-sm text-text shadow-lg max-sm:hidden sm:p-5">
+    <Illustration className="flex flex-col gap-3 self-end rounded-xl bg-surface p-4 text-sm text-text max-sm:hidden sm:p-5">
       <div className={styles.pop}>
         <div className="flex items-center justify-between gap-3">
           <span className="font-semibold">Mây Sáng</span>
@@ -129,23 +116,20 @@ function FeedIllustration() {
 
 function ChatIllustration() {
   return (
-    <Illustration className="h-full rounded-2xl bg-surface p-4 text-sm text-text shadow-lg sm:p-5">
-      <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
-        <span className="font-semibold">Phòng thảo luận</span>
-        <span className="rounded-full bg-primary-subtle px-3 py-0.5 font-mono font-semibold text-primary-hover">
-          7:42
-        </span>
-      </div>
-      <div className="mt-3 grid gap-3">
+    <Illustration className="flex flex-col gap-4 self-end text-sm">
+      <span className="text-7xl leading-none font-semibold tracking-tight text-accent tabular-nums md:text-8xl">
+        7:42
+      </span>
+      <div className="grid gap-3">
         {CHAT.map((message) => (
           <div
             key={message.alias}
             className={`${styles.pop} ${message.mine ? "justify-self-end text-right" : "justify-self-start"}`}
           >
-            <span className="block text-xs font-medium text-muted">{message.alias}</span>
+            <span className="block text-xs font-medium text-blue-100">{message.alias}</span>
             <span
-              className={`mt-0.5 inline-block rounded-2xl px-3.5 py-2 text-left ${
-                message.mine ? "bg-primary text-white" : "bg-surface-sunken"
+              className={`mt-0.5 inline-block rounded-xl px-3.5 py-2 text-left text-text ${
+                message.mine ? "bg-accent" : "bg-white"
               }`}
             >
               {message.text}
@@ -159,38 +143,38 @@ function ChatIllustration() {
 
 function TeamIllustration() {
   return (
-    <Illustration className="rounded-xl bg-surface-page p-4 text-sm max-sm:hidden">
-      <div className="grid grid-cols-3 gap-2 text-center">
+    <Illustration className="text-sm">
+      <div className="grid grid-cols-3 gap-2">
         {TEAM.map((member) => (
-          <div
-            key={member.code}
-            className={`${styles.pop} flex flex-col items-center rounded-lg border border-border bg-surface px-1 py-3`}
-          >
+          <div key={member.code} className={`${styles.pop} flex items-center gap-2.5 py-1`}>
             <Image
               src={`/schools/${member.code.toLowerCase()}.png`}
               alt=""
-              width={32}
-              height={32}
+              width={36}
+              height={36}
+              className="rounded-full bg-white p-0.5"
             />
-            <span className="mt-1.5 font-mono text-xs font-semibold">{member.code}</span>
-            <span className="text-xs text-muted">{member.role}</span>
+            <span className="min-w-0">
+              <span className="block font-semibold">{member.code}</span>
+              <span className="block truncate text-xs text-muted">{member.role}</span>
+            </span>
           </div>
         ))}
       </div>
-      <div className="mt-3 rounded-lg bg-success-subtle px-3 py-2 font-medium text-success">
+      <p className="mt-4 w-fit rounded-md bg-success-subtle px-3 py-1.5 font-semibold text-success">
         Đủ điều kiện: 3 thành viên, 3 trường
-      </div>
+      </p>
     </Illustration>
   );
 }
 
 function CheckIllustration() {
   return (
-    <Illustration className="grid content-center gap-2 rounded-xl bg-surface-page p-4 text-sm max-sm:hidden">
+    <Illustration className="border-b border-border text-sm">
       {CHECKS.map((check) => (
         <div
           key={check.text}
-          className={`${styles.pop} flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2.5`}
+          className={`${styles.pop} flex items-center gap-3 border-t border-border py-3`}
         >
           <svg
             width="20"
@@ -213,50 +197,37 @@ function CheckIllustration() {
   );
 }
 
-function FeatureCard({
-  title,
-  body,
-  children,
-}: {
-  readonly title: string;
-  readonly body: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <li
-      className={`${styles.reveal} grid gap-5 sm:grid-rows-[1fr_auto] rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-7`}
-    >
-      {children}
-      <div>
-        <h3 className="text-xl">{title}</h3>
-        <p className="mt-2 text-muted">{body}</p>
-      </div>
-    </li>
-  );
-}
-
 function FindTeamPanel({
   title,
   body,
   href,
   linkLabel,
+  dark = false,
   children,
 }: {
   readonly title: string;
   readonly body: string;
   readonly href: Route;
   readonly linkLabel: string;
+  /** Nền xanh đậm, chữ trắng; bỏ trống thì nền xanh nhạt như khung đầu. */
+  readonly dark?: boolean;
   readonly children: ReactNode;
 }) {
   return (
-    <li className="flex flex-col gap-5 p-5 sm:p-8 lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:gap-6 lg:p-10">
+    <li
+      className={`${styles.reveal} ${dark ? styles.band : "bg-hero"} flex flex-col gap-6 rounded-xl p-5 sm:p-8 lg:row-span-2 lg:grid lg:grid-rows-subgrid`}
+    >
       <div>
-        <h3 className="text-2xl md:text-3xl">{title}</h3>
-        <p className="mt-3 text-pretty text-blue-100">{body}</p>
+        <h3 className="text-2xl text-balance md:text-3xl">{title}</h3>
+        <p className={`mt-3 text-pretty ${dark ? "text-blue-100" : "text-text"}`}>{body}</p>
         <Link
           href={href}
           prefetch={false}
-          className="mt-2 inline-flex min-h-touch items-center font-semibold text-white underline decoration-white/50 underline-offset-4 hover:decoration-white"
+          className={`mt-1 inline-flex min-h-touch items-center font-semibold underline underline-offset-4 ${
+            dark
+              ? "text-white decoration-white/50 hover:decoration-white"
+              : "text-primary hover:text-primary-hover"
+          }`}
         >
           {linkLabel}
         </Link>
@@ -269,13 +240,10 @@ function FindTeamPanel({
 export function GuestFeatures() {
   return (
     <section aria-labelledby="tinh-nang" className="mt-12 md:mt-16">
-      <p className="text-sm font-semibold text-primary">Vì sao chọn UD_NEXUS</p>
-      <h2 id="tinh-nang" className="mt-1 text-2xl text-balance md:text-3xl">
+      <h2 id="tinh-nang" className="max-w-3xl text-3xl text-balance md:text-4xl">
         Hai cách tìm đồng đội, đều bắt đầu ẩn danh
       </h2>
-      <ul
-        className={`${styles.reveal} ${styles.band} mt-6 grid rounded-2xl max-lg:divide-y max-lg:divide-white/20 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:divide-x lg:divide-white/20`}
-      >
+      <ul className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:grid-rows-[auto_1fr]">
         <FindTeamPanel
           title="Có ý tưởng? Đăng lên Bảng tin"
           body="Chia sẻ ý tưởng bằng bí danh, nhận góp ý từ cộng đồng sinh viên, rồi kết nối ẩn danh với người hợp ý."
@@ -285,6 +253,7 @@ export function GuestFeatures() {
           <FeedIllustration />
         </FindTeamPanel>
         <FindTeamPanel
+          dark
           title="Chưa có đội? Gặp nhau 8 phút"
           body="Vào Phiên ghép đội, trò chuyện bằng bí danh với sinh viên quan tâm cùng cuộc thi, rồi cùng quyết định có lập đội hay không."
           href="/competitions"
@@ -299,53 +268,33 @@ export function GuestFeatures() {
 
 export function GuestMoreFeatures() {
   return (
-    <section aria-labelledby="dong-hanh" className="mt-12 md:mt-16">
-      <p className="text-sm font-semibold text-primary">Từ lập đội đến nhận giải</p>
-      <h2 id="dong-hanh" className="mt-1 max-w-2xl text-2xl text-balance md:text-3xl">
-        Luôn biết đội mình cần làm gì tiếp theo
-      </h2>
-      <ul className="mt-6 grid gap-4 lg:grid-cols-2">
-        <FeatureCard
-          title="Lập đội linh hoạt, rõ điều kiện"
-          body="Hỗ trợ cả đội cùng trường và đội liên trường tùy thể lệ cuộc thi. Mời bạn vào đội bằng mã 6 ký tự và xem ngay điều kiện còn thiếu."
-        >
-          <TeamIllustration />
-        </FeatureCard>
-        <FeatureCard
-          title="Biết cần sửa gì trước khi nộp"
-          body="Hệ thống kiểm tra tệp và đường dẫn sản phẩm, chỉ ra mục cần sửa để bạn kịp hạn."
-        >
-          <CheckIllustration />
-        </FeatureCard>
-      </ul>
-      <ul className="mt-6 grid gap-5 md:grid-cols-3">
-        {MORE.map((feature) => (
-          <li key={feature.title} className="flex gap-3">
-            <span
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg"
-              style={{ backgroundColor: feature.tint, color: feature.ink }}
+    <section
+      aria-labelledby="dong-hanh"
+      className="mt-12 grid gap-8 md:mt-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-center lg:gap-16"
+    >
+      <div>
+        <h2 id="dong-hanh" className="text-3xl text-balance md:text-4xl">
+          Luôn biết đội mình cần làm gì tiếp theo
+        </h2>
+        <ul className="mt-6 border-b border-border">
+          {SUPPORT.map(([title, body]) => (
+            <li
+              key={title}
+              className="grid gap-x-6 gap-y-1 border-t border-border py-4 sm:grid-cols-[13rem_minmax(0,1fr)]"
             >
-              <svg
-                aria-hidden="true"
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d={paths[feature.icon]} />
-              </svg>
-            </span>
-            <div>
-              <h3 className="text-base">{feature.title}</h3>
-              <p className="mt-0.5 text-sm text-muted">{feature.body}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
+              <h3 className="text-base">{title}</h3>
+              <p className="text-muted">{body}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="flex flex-col gap-6 rounded-xl bg-hero p-6 max-sm:hidden sm:p-8">
+        <p aria-hidden="true" className="text-xl font-semibold">
+          Đội Ký túc xá Xanh
+        </p>
+        <TeamIllustration />
+        <CheckIllustration />
+      </div>
     </section>
   );
 }

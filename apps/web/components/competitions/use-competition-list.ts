@@ -10,7 +10,6 @@ import {
   type CompetitionCardItem,
   type CompetitionGroup,
   type CompetitionListResponse,
-  type CompetitionOrganizerUnit,
   type PortalErrorInfo,
 } from "./portal-model";
 
@@ -38,27 +37,6 @@ export interface CompetitionListOptions {
   readonly size: number;
   readonly initialServerTime: string;
   readonly initialList?: InitialCompetitionList | undefined;
-}
-
-function mergeUnits(
-  known: ReadonlyMap<string, CompetitionOrganizerUnit>,
-  items: readonly CompetitionCardItem[],
-): ReadonlyMap<string, CompetitionOrganizerUnit> {
-  const next = new Map(known);
-  for (const item of items) next.set(item.organizerUnit.id, item.organizerUnit);
-  return next;
-}
-
-function mergeFields(
-  known: readonly string[],
-  items: readonly CompetitionCardItem[],
-): readonly string[] {
-  const fields = new Set(known);
-  for (const item of items) {
-    const field = item.field?.trim() ?? "";
-    if (field !== "") fields.add(field);
-  }
-  return Array.from(fields).sort((a, b) => a.localeCompare(b, "vi"));
 }
 
 /**
@@ -91,14 +69,6 @@ export function useCompetitionList(
   );
   const state: CompetitionListState =
     fetchState.requestKey === requestKey ? fetchState : { kind: "loading", requestKey };
-
-  // Lưu danh sách đơn vị & lĩnh vực đã gặp để bộ lọc không bị trống khi kết quả lọc bằng 0.
-  const [knownUnits, setKnownUnits] = useState(() =>
-    mergeUnits(new Map(), initialList?.body.data ?? []),
-  );
-  const [knownFields, setKnownFields] = useState(() =>
-    mergeFields([], initialList?.body.data ?? []),
-  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -145,9 +115,6 @@ export function useCompetitionList(
           totalPages: items.length === 0 ? 0 : 1,
         };
 
-        setKnownUnits((prev) => mergeUnits(prev, items));
-        setKnownFields((prev) => mergeFields(prev, items));
-
         setFetchState({
           kind: "ready",
           requestKey,
@@ -174,5 +141,5 @@ export function useCompetitionList(
     return () => controller.abort();
   }, [apiUrl, fallbackServerOffsetMs, fallbackServerTime, page, requestKey, size]);
 
-  return { state, knownUnits, knownFields, retry: () => setRetryToken((prev) => prev + 1) };
+  return { state, retry: () => setRetryToken((prev) => prev + 1) };
 }

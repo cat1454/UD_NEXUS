@@ -21,7 +21,9 @@ import {
 
 import { actionStyles } from "@/components/ui/action-styles";
 
+import { AwardPhotos } from "./award-photos";
 import { CouncilPanel } from "./council-panel";
+import { ExtraAwards } from "./extra-awards";
 import { PreviewPanels, RankingTable, TieSection } from "./publishing-parts";
 import {
   CSRF_HEADER,
@@ -187,16 +189,21 @@ export function PublishingScreen({
   }
   if (load.kind === "error") {
     return (
-      <ErrorAlert
-        title="Chưa lấy được bảng xếp hạng"
-        message={load.problem.message}
-        hint={load.problem.hint}
-        correlationId={load.problem.correlationId}
-        onRetry={() => {
-          setLoad({ kind: "loading" });
-          setAttemptNo((value) => value + 1);
-        }}
-      />
+      <>
+        <ErrorAlert
+          title="Chưa lấy được bảng xếp hạng"
+          message={load.problem.message}
+          hint={load.problem.hint}
+          correlationId={load.problem.correlationId}
+          onRetry={() => {
+            setLoad({ kind: "loading" });
+            setAttemptNo((value) => value + 1);
+          }}
+        />
+        {/* Kết quả đã công bố vẫn thêm ảnh và giải phụ được dù bảng điểm có vấn đề. */}
+        <AwardPhotos roundId={roundId} />
+        <ExtraAwards roundId={roundId} canGrant={canPublish} />
+      </>
     );
   }
   return (
@@ -594,6 +601,13 @@ function PublishingBoard({
           Có bảng điểm vừa mở khóa hoặc vừa sửa. Hãy khóa lại, kiểm tra thứ hạng, rồi lưu lại Dự
           thảo.
         </p>
+      )}
+
+      {status === "PUBLISHED" && (
+        <>
+          <AwardPhotos roundId={roundId} />
+          <ExtraAwards roundId={roundId} canGrant={canPublish} />
+        </>
       )}
 
       <section aria-labelledby="ranking-heading" className="mt-6">
