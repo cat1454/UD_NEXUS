@@ -12,6 +12,7 @@ import { isDescendantUnit } from "@/lib/access/organizer-unit-parent";
 import type { ApiHandler } from "@/lib/api/route";
 import { requireConsent } from "@/lib/auth/consents";
 import { requireSession } from "@/lib/auth/guard";
+import { UNIT_FILES_SELECT, withUnitFiles } from "@/lib/organizer-units/files";
 
 import { defaultChildUnitDeps, type ChildUnitDeps } from "./deps";
 import type { listChildUnitsEndpoint, reviewChildUnitEndpoint } from "./endpoints";
@@ -25,6 +26,7 @@ const SELECT = {
   contactName: true,
   contactEmail: true,
   evidenceUrl: true,
+  ...UNIT_FILES_SELECT,
   status: true,
   reviewNote: true,
   reviewedAt: true,
@@ -35,7 +37,7 @@ type ChildUnitRow = Prisma.OrganizerUnitGetPayload<{ select: typeof SELECT }>;
 
 function serialize({ parent, ...row }: ChildUnitRow) {
   return {
-    ...row,
+    ...withUnitFiles(row),
     autoApproveAt: pendingUnitAutoApproveAt({ ...row, parent })?.toISOString() ?? null,
     reviewedAt: row.reviewedAt?.toISOString() ?? null,
     submittedAt: row.submittedAt.toISOString(),

@@ -8,6 +8,7 @@ import {
 } from "@ud-nexus/db/testing/factories";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { organizerUnitDeps } from "@/lib/organizer/units/deps";
 import { defaultAdminOrganizerUnitDeps } from "@/lib/admin/organizer-units/deps";
 import { attachParentUnitEndpoint } from "@/lib/admin/organizer-units/endpoints";
 import { createAttachParentUnitHandler } from "@/lib/admin/organizer-units/handlers";
@@ -40,7 +41,7 @@ type Headers_ = Record<string, string>;
 type Params = Record<string, string>;
 type Route = (request: Request, context: { params: Promise<Params> }) => Promise<Response>;
 
-const deps = { prisma: () => db.prisma, now: () => NOW };
+const deps = { ...organizerUnitDeps, prisma: () => db.prisma, now: () => NOW };
 const post = apiRoute(createOrganizerUnitEndpoint, createCreateOrganizerUnitHandler(deps));
 const patch = apiRoute(updateOrganizerUnitEndpoint, createUpdateOrganizerUnitHandler(deps));
 const candidates = apiRoute(

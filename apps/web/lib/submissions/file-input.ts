@@ -21,7 +21,7 @@ const PPTX_MAIN_TYPE =
   "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
 
 /** Đọc multipart có chặn dung lượng ngay khi nhận, dùng chung cho mọi API nhận một tệp. */
-export async function readMultipartForm(request: Request) {
+export async function readMultipartForm(request: Request, maxFileBytes = fileSizeLimit()) {
   const contentType = request.headers.get("content-type");
   if (!contentType || !/^multipart\/form-data\s*;/i.test(contentType) || !request.body) {
     throw new ApiError("VALIDATION_ERROR", {
@@ -29,7 +29,7 @@ export async function readMultipartForm(request: Request) {
     });
   }
 
-  const limit = fileSizeLimit() + MULTIPART_OVERHEAD;
+  const limit = maxFileBytes + MULTIPART_OVERHEAD;
   if (Number(request.headers.get("content-length")) > limit) {
     void request.body.cancel().catch(() => {});
     throw new ApiError("FILE_TOO_LARGE");
@@ -81,21 +81,27 @@ export async function readSubmissionPdf(file: File) {
   return upload;
 }
 
+/** Bỏ đường dẫn và ký tự điều khiển khỏi tên tệp do trình duyệt gửi. */
+export function cleanFileName(rawName: string): string {
+  const name =
+    rawName
+      .split(/[\\/]/)
+      .at(-1)
+      ?.replace(/[\p{Cc}\p{Cf}]/gu, "")
+      .trim() ?? "";
+  if (!name || [...name].length > 255) {
+    throw new ApiError("VALIDATION_ERROR", { hint: "Đặt tên tệp ngắn hơn hoặc bằng 255 ký tự." });
+  }
+  return name;
+}
+
 export async function readSubmissionFile(file: File, invalidTypeHint?: string) {
   const invalidType = () =>
     new ApiError("INVALID_FILE_TYPE", invalidTypeHint ? { hint: invalidTypeHint } : undefined);
   if (file.size > fileSizeLimit()) throw new ApiError("FILE_TOO_LARGE");
   if (file.size === 0) throw invalidType();
 
-  const originalName =
-    file.name
-      .split(/[\\/]/)
-      .at(-1)
-      ?.replace(/[\p{Cc}\p{Cf}]/gu, "")
-      .trim() ?? "";
-  if (!originalName || [...originalName].length > 255) {
-    throw new ApiError("VALIDATION_ERROR", { hint: "Đặt tên tệp ngắn hơn hoặc bằng 255 ký tự." });
-  }
+  const originalName = cleanFileName(file.name);
   const bytes = Buffer.from(await file.arrayBuffer());
   const mimeType = detectSubmissionFileType(originalName, file.type, bytes);
   if (

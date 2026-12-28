@@ -289,6 +289,13 @@ describe("API-19 đã công bố", () => {
       "competition",
       "slug",
       "title",
+      "bannerUrl",
+      "appearance",
+      "themeColor",
+      "logoUrl",
+      "prizeEmblem",
+      "prizeImageUrl",
+      "resultsBackgroundUrl",
       "round",
       "id",
       "seq",
@@ -299,6 +306,8 @@ describe("API-19 đã công bố", () => {
       "url",
       "host",
       ...PUBLIC_RESULTS_TEAM_KEYS,
+      "extraAwards",
+      "title",
     ]);
     expect([...collectKeys(body)].filter((key) => !allowed.has(key))).toEqual([]);
     for (const secret of [
@@ -340,7 +349,9 @@ describe("API-19 đã công bố", () => {
       teamName: "Đội A",
       outcome: "AWARDED",
       awardTitle: "Giải Nhất",
+      medal: null,
       publicSummary: "Tóm tắt Đội A",
+      photoUrl: null,
       schools: [
         { code: "DUE", name: "Trường DUE" },
         { code: "DUT", name: "Trường DUT" },

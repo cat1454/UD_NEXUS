@@ -18,6 +18,7 @@ import {
   createGetCompetitionRulesFileHandler,
   createListCompetitionsHandler,
 } from "./handlers";
+import { loadCompetitionFacets } from "./portal-facets";
 
 const ORIGIN = "http://localhost:3000";
 const NOW = new Date("2026-12-10T02:00:00.000Z");
@@ -363,6 +364,45 @@ describe("API-16 GET /api/v1/competitions (integration)", () => {
     const byKeyword = await handler(new Request(`${ORIGIN}/api/v1/competitions?keyword=Hackathon`));
     const keywordBody = (await byKeyword.json()) as { data: { id: string }[] };
     expect(keywordBody.data.map((c) => c.id)).toEqual([publishedCompId]);
+  });
+
+  it("chọn nhanh thu hẹp đúng cuộc thi và số đếm của cột lọc khớp với danh sách", async () => {
+    const handler = apiRoute(
+      listCompetitionsEndpoint,
+      createListCompetitionsHandler({ prisma: () => prisma, now: () => NOW }),
+    );
+    const facets = await loadCompetitionFacets(prisma, "ONGOING", NOW);
+    const cards = {
+      closingSoon: (card: Card) => {
+        const left = Date.parse(card.registrationDeadline) - NOW.getTime();
+        return left >= 0 && left <= 7 * 24 * 60 * 60 * 1000;
+      },
+      singleSchool: (card: Card) => card.interSchoolRequirement.minUniversities <= 1,
+      hasDropSession: (card: Card) => card.nextDropSessionAt !== null,
+    };
+    interface Card {
+      readonly id: string;
+      readonly registrationDeadline: string;
+      readonly nextDropSessionAt: string | null;
+      readonly interSchoolRequirement: { readonly minUniversities: number };
+    }
+    const list = async (query: string) => {
+      const response = await handler(
+        new Request(`${ORIGIN}/api/v1/competitions?phase=ONGOING&size=100${query}`),
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { data: Card[] }).data;
+    };
+    const all = await list("");
+    for (const flag of ["closingSoon", "singleSchool", "hasDropSession"] as const) {
+      const expected = all.filter(cards[flag]).map((card) => card.id);
+      expect((await list(`&${flag}=true`)).map((card) => card.id)).toEqual(expected);
+      expect(facets[flag]).toBe(expected.length);
+    }
+    expect(facets.units.reduce((sum, unit) => sum + unit.count, 0)).toBe(all.length);
+
+    const invalid = await handler(new Request(`${ORIGIN}/api/v1/competitions?closingSoon=1`));
+    expect(invalid.status).toBe(400);
   });
 
   it("không phát sinh truy vấn N+1 khi số lượng cuộc thi tăng", async () => {

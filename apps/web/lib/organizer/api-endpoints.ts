@@ -1,3 +1,8 @@
+import {
+  deleteCompetitionAppearanceAssetEndpoint,
+  updateCompetitionAppearanceEndpoint,
+  uploadCompetitionAppearanceAssetEndpoint,
+} from "./competitions/appearance-endpoints";
 import type { Endpoint } from "@/lib/api/endpoint";
 
 import {
@@ -40,6 +45,12 @@ import {
   listOrganizerUnitsEndpoint,
   updateOrganizerUnitEndpoint,
 } from "./units/endpoints";
+import {
+  deleteUnitLogoEndpoint,
+  getUnitEvidenceEndpoint,
+  getUnitLogoEndpoint,
+  uploadUnitLogoEndpoint,
+} from "./units/file-endpoints";
 import { listChildUnitsEndpoint, reviewChildUnitEndpoint } from "./child-units/endpoints";
 
 export const organizerApiEndpoints: readonly Endpoint[] = [
@@ -53,6 +64,9 @@ export const organizerApiEndpoints: readonly Endpoint[] = [
   deleteOrganizerCompetitionEndpoint,
   uploadOrganizerCompetitionRulesFileEndpoint,
   uploadOrganizerCompetitionBannerEndpoint,
+  updateCompetitionAppearanceEndpoint,
+  uploadCompetitionAppearanceAssetEndpoint,
+  deleteCompetitionAppearanceAssetEndpoint,
   deleteOrganizerCompetitionBannerEndpoint,
   listCompetitionOrganizersEndpoint,
   createCompetitionOrganizerInvitationEndpoint,
@@ -69,6 +83,10 @@ export const organizerApiEndpoints: readonly Endpoint[] = [
   verifyOrganizerStudentEndpoint,
   listMonitoredTeamsEndpoint,
   sendRemindersEndpoint,
+  uploadUnitLogoEndpoint,
+  deleteUnitLogoEndpoint,
+  getUnitLogoEndpoint,
+  getUnitEvidenceEndpoint,
   createOrganizerUnitEndpoint,
   listParentUnitCandidatesEndpoint,
   listOrganizerUnitsEndpoint,

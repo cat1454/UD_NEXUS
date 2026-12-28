@@ -248,6 +248,14 @@ describe("teams api-client", () => {
       registrationDeadline,
       interSchoolRequirement: { minTeamSize: 2, maxTeamSize: 5, minUniversities: 2 },
       nextDropSessionAt: null,
+      bannerUrl: null,
+      appearance: {
+        themeColor: null,
+        logoUrl: null,
+        prizeEmblem: "NONE",
+        prizeImageUrl: null,
+        resultsBackgroundUrl: null,
+      },
       archive: null,
       organizerUnit: {
         id: "0194b4d2-8a4f-7b20-9a10-000000000501",
@@ -258,6 +266,7 @@ describe("teams api-client", () => {
           code: "DUT",
           name: "ĐH Bách khoa",
         },
+        logoUrl: null,
       },
     });
 

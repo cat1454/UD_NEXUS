@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
+import { competitionAppearanceSchema } from "@/lib/competitions/appearance";
 
 const RESULTS_TAGS = ["Công bố kết quả"] as const;
 
@@ -59,7 +60,11 @@ const publicTeamResultSchema = z.object({
   teamName: z.string(),
   outcome: z.enum(["AWARDED", "ADVANCED"]),
   awardTitle: z.string().nullable(),
+  /** Hạng huy chương BTC gắn cho giải, cùng trường với API kết quả mới ở trang chủ. */
+  medal: z.enum(["GOLD", "SILVER", "BRONZE"]).nullable(),
   publicSummary: z.string().nullable(),
+  /** Ảnh đội đạt giải do BTC tải lên sau khi công bố (API-229). */
+  photoUrl: z.string().nullable(),
   /** Huy hiệu trường: các trường của thành viên đang ở trong đội. */
   schools: z.array(z.object({ code: z.string(), name: z.string() })),
   productLinks: z.array(z.object({ url: z.url(), host: z.string() })),
@@ -70,7 +75,9 @@ export const PUBLIC_RESULTS_TEAM_KEYS = [
   "teamName",
   "outcome",
   "awardTitle",
+  "medal",
   "publicSummary",
+  "photoUrl",
   "schools",
   "productLinks",
 ] as const;
@@ -89,10 +96,22 @@ export const getPublicResultsEndpoint = defineEndpoint({
     status: 200,
     description: "Danh sách đội đạt giải hoặc đi tiếp của vòng đã công bố",
     schema: z.object({
-      competition: z.object({ slug: z.string(), title: z.string() }),
+      competition: z.object({
+        id: z.uuid(),
+        slug: z.string(),
+        title: z.string(),
+        bannerUrl: z.string().nullable(),
+        appearance: competitionAppearanceSchema,
+      }),
       round: z.object({ id: z.uuid(), seq: z.int(), name: z.string() }),
       publishedAt: z.iso.datetime(),
       teams: z.array(publicTeamResultSchema),
+      /** Giải phụ trao thêm sau khi công bố (API-231); một đội có thể có nhiều giải. */
+      extraAwards: z.array(
+        publicTeamResultSchema.pick({ teamName: true, schools: true }).extend({
+          title: z.string(),
+        }),
+      ),
     }),
   },
   errors: ["NOT_FOUND", "RESULTS_NOT_PUBLISHED"],

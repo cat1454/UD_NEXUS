@@ -32,6 +32,13 @@ const detail: OrganizerCompetitionDetail = {
   dropQuestions: [],
   rulesFileUploaded: true,
   bannerUploaded: false,
+  appearance: {
+    themeColor: null,
+    logoUrl: null,
+    prizeEmblem: "NONE",
+    prizeImageUrl: null,
+    resultsBackgroundUrl: null,
+  },
   rounds: [
     {
       id: "0194b4d2-8a4f-7b20-9a10-000000000102",

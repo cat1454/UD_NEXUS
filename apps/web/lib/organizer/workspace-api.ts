@@ -1,3 +1,4 @@
+import type { AppearanceAsset, CompetitionAppearance } from "@/lib/competitions/appearance";
 import { supportReference } from "@/lib/support-reference";
 
 export type OrganizerApiErrorBody = {
@@ -33,6 +34,7 @@ export interface OrganizerCompetitionDetail {
   readonly dropQuestions: readonly string[];
   readonly rulesFileUploaded: boolean;
   readonly bannerUploaded: boolean;
+  readonly appearance: CompetitionAppearance;
   readonly rounds: readonly {
     readonly id: string;
     readonly seq: number;
@@ -259,6 +261,36 @@ export function uploadOrganizerBanner(
   return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}/banner`, {
     method: "PUT",
     formData,
+  });
+}
+
+export function updateCompetitionAppearance(
+  id: string,
+  body: Pick<CompetitionAppearance, "themeColor" | "prizeEmblem">,
+): Promise<CompetitionAppearance> {
+  return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}/appearance`, {
+    method: "PUT",
+    body,
+  });
+}
+
+export function uploadAppearanceAsset(
+  id: string,
+  asset: AppearanceAsset,
+  file: File,
+): Promise<CompetitionAppearance> {
+  const formData = new FormData();
+  formData.set("file", file);
+  return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}/appearance/${asset}`, {
+    method: "PUT",
+    formData,
+  });
+}
+
+export function deleteAppearanceAsset(id: string, asset: AppearanceAsset): Promise<void> {
+  return request(`/api/v1/organizer/competitions/${encodeURIComponent(id)}/appearance/${asset}`, {
+    method: "DELETE",
+    noContent: true,
   });
 }
 

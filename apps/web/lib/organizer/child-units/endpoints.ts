@@ -2,6 +2,7 @@ import { ORGANIZER_UNIT_TYPES, pageQuerySchema, paginatedSchema } from "@ud-nexu
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
+import { unitEvidenceFileSchema } from "@/lib/organizer-units/files";
 
 const lowerUuid = z.uuid().transform((value) => value.toLowerCase());
 const unitStatusSchema = z.enum(["PENDING", "NEEDS_INFO", "APPROVED", "REJECTED"]);
@@ -15,6 +16,10 @@ export const childUnitItemSchema = z
     contactName: z.string(),
     contactEmail: z.email(),
     evidenceUrl: z.string().nullable(),
+    evidenceFile: unitEvidenceFileSchema.nullable().meta({
+      description: "Tệp minh chứng, Chủ trì cấp trên mở bằng API-225.",
+    }),
+    logoUrl: z.string().nullable(),
     status: unitStatusSchema,
     reviewNote: z.string().nullable(),
     reviewedAt: z.iso.datetime().nullable(),

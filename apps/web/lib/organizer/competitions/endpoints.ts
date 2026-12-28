@@ -8,6 +8,7 @@ import {
   competitionCardSchema,
 } from "@/lib/competitions/endpoints";
 import { defineEndpoint } from "@/lib/api/endpoint";
+import { competitionAppearanceSchema } from "@/lib/competitions/appearance";
 
 const organizerCompetitionStatus = z.enum(COMPETITION_STATUSES);
 
@@ -368,6 +369,7 @@ export const getOrganizerCompetitionEndpoint = defineEndpoint({
       dropQuestions: z.array(z.string()),
       rulesFileUploaded: z.boolean(),
       bannerUploaded: z.boolean(),
+      appearance: competitionAppearanceSchema,
       councilRequired: z.boolean().optional(),
       rounds: z.array(
         z.object({

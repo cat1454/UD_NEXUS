@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { grantUnitSchema, unitLeadSchema } from "@/lib/admin/schemas";
 import { defineEndpoint } from "@/lib/api/endpoint";
+import { unitEvidenceFileSchema } from "@/lib/organizer-units/files";
 
 const ADMIN_TAGS = ["Quản trị Đại học Đà Nẵng"] as const;
 const UNIT_STATUSES = ["PENDING", "NEEDS_INFO", "APPROVED", "REJECTED"] as const;
@@ -23,6 +24,8 @@ export const adminOrganizerUnitItemSchema = z
     contactName: z.string(),
     contactEmail: z.string(),
     evidenceUrl: z.string().nullable(),
+    evidenceFile: unitEvidenceFileSchema.nullable(),
+    logoUrl: z.string().nullable(),
     status: z.enum(UNIT_STATUSES),
     reviewNote: z.string().nullable(),
     reviewedAt: z.iso.datetime().nullable(),
