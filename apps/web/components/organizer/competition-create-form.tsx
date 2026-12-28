@@ -1101,7 +1101,7 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                 <strong>Ảnh bìa:</strong>{" "}
                 {bannerFile !== null
                   ? `Đã chọn ${bannerFile.name} (sẽ tải lên khi lưu)`
-                  : "Chưa chọn — dùng dải màu mặc định của trường"}
+                  : "Chưa chọn, có thể thêm sau ở trang quản trị cùng màu và logo"}
               </p>
               <div>
                 <h3 className="font-semibold">{values.rounds.length} vòng thi</h3>

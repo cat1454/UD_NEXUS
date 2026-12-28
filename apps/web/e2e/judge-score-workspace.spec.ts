@@ -156,6 +156,11 @@ test("SC-33 lưu nháp, khóa điểm, mở URL không nhúng và đạt axe ở
         .getByRole("button", { name: "Điểm 8" })
         .click();
     }
+    if (info.project.name === "chromium-desktop") {
+      // Chấm tới cuối phiếu vẫn thấy bài dự thi bên cạnh.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect(page.getByRole("heading", { level: 2, name: "Bài dự thi" })).toBeInViewport();
+    }
     const sheet = page.getByRole("region", { name: "Phiếu chấm điểm", exact: true });
     const save = sheet.getByRole("button", { name: "Lưu điểm nháp" });
     const comment = sheet.getByLabel("Nhận xét chung");

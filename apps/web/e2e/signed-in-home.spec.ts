@@ -252,7 +252,7 @@ test.describe("T-420 Trang chủ sau đăng nhập (/home)", () => {
         await expect.poll(() => new URL(page.url()).pathname).toBe("/home");
         await expect(page.getByRole("heading", { level: 1, name: "Trang chủ" })).toBeVisible();
         await expect(page.getByText("Đội Tiên Phong E2E").first()).toBeVisible();
-        await expect(page.getByText("Vòng ý tưởng")).toBeVisible();
+        await expect(page.getByText("Vòng ý tưởng").last()).toBeVisible();
         await expect(page.getByRole("region", { name: "Cuộc thi đang mở" })).toContainText(
           "Hackathon Sáng Tạo 2027",
         );

@@ -235,7 +235,13 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
       </header>
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(390px,2fr)]">
-        <section aria-labelledby="submission-heading" className="min-w-0 space-y-4">
+        {/* Từ xl: bài dự thi đứng yên cạnh phiếu chấm, bài dài thì cuộn riêng. Cần tabIndex để cuộn được
+            bằng bàn phím khi bài chỉ có chữ. */}
+        <section
+          aria-labelledby="submission-heading"
+          tabIndex={0}
+          className="min-w-0 space-y-4 xl:pinned-pane"
+        >
           <h2 id="submission-heading" className="text-xl font-semibold">
             Bài dự thi
           </h2>

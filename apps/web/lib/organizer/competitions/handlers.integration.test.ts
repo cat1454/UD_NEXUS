@@ -9,8 +9,24 @@ import {
 } from "@ud-nexus/db/testing/factories";
 import { CONSENT_POLICY_VERSION } from "@ud-nexus/core";
 import { apiRoute } from "@/lib/api/route";
-import { getCompetitionBannerEndpoint } from "@/lib/competitions/endpoints";
-import { createGetCompetitionBannerHandler } from "@/lib/competitions/handlers";
+import {
+  getCompetitionAppearanceAssetEndpoint,
+  getCompetitionBannerEndpoint,
+} from "@/lib/competitions/endpoints";
+import {
+  createGetCompetitionAppearanceAssetHandler,
+  createGetCompetitionBannerHandler,
+} from "@/lib/competitions/handlers";
+import {
+  deleteCompetitionAppearanceAssetEndpoint,
+  updateCompetitionAppearanceEndpoint,
+  uploadCompetitionAppearanceAssetEndpoint,
+} from "./appearance-endpoints";
+import {
+  createDeleteCompetitionAppearanceAssetHandler,
+  createUpdateCompetitionAppearanceHandler,
+  createUploadCompetitionAppearanceAssetHandler,
+} from "./appearance-handlers";
 import {
   createUploadOrganizerCompetitionBannerHandler,
   createDeleteOrganizerCompetitionBannerHandler,
@@ -656,13 +672,22 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     ).toBe(0);
   });
 
-  it("API-85 deletes both files only after the DRAFT row commits deletion", async () => {
+  it("API-85 deletes every file only after the DRAFT row commits deletion", async () => {
     const f = await createdCompetition();
     const objectKey = "competitions/private/rules/test.pdf";
     const bannerKey = "competitions/private/banner/test.png";
+    const logoFileKey = "competitions/private/logo/test.png";
+    const prizeImageFileKey = "competitions/private/prize-image/test.png";
+    const resultsBackgroundFileKey = "competitions/private/results-background/test.jpg";
     await db.prisma.competition.update({
       where: { id: f.competitionId },
-      data: { rulesFileKey: objectKey, bannerFileKey: bannerKey },
+      data: {
+        rulesFileKey: objectKey,
+        bannerFileKey: bannerKey,
+        logoFileKey,
+        prizeImageFileKey,
+        resultsBackgroundFileKey,
+      },
     });
     const removed: string[] = [];
     const deleteWithStorage = apiRoute(
@@ -682,7 +707,13 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
       competitionContext(f.competitionId),
     );
     expect(response.status).toBe(204);
-    expect(removed.sort()).toEqual([bannerKey, objectKey]);
+    expect(removed.sort()).toEqual([
+      bannerKey,
+      logoFileKey,
+      prizeImageFileKey,
+      resultsBackgroundFileKey,
+      objectKey,
+    ]);
   });
 
   it("API-179/180/181 restrict draft reads and replace and remove published banners", async () => {
@@ -747,6 +778,96 @@ describe("API-84 PATCH /api/v1/organizer/competitions/{competitionId} on Postgre
     ).toBe(204);
     expect(files.size).toBe(0);
     expect((await get()).status).toBe(404);
+  });
+
+  it("API-218/219/220/221 lưu màu, logo của từng cuộc thi và chặn khi đã lưu trữ", async () => {
+    const f = await createdCompetition();
+    const files = new Map<string, Uint8Array>();
+    const deps = {
+      prisma: () => db.prisma,
+      now: () => now,
+      putObject: (key: string, bytes: Uint8Array) => {
+        files.set(key, bytes);
+        return Promise.resolve();
+      },
+      deleteObject: (key: string) => {
+        files.delete(key);
+        return Promise.resolve();
+      },
+      readRulesFile: (key: string) => Promise.resolve(files.get(key) ?? null),
+    };
+    const save = apiRoute(
+      updateCompetitionAppearanceEndpoint,
+      createUpdateCompetitionAppearanceHandler(deps),
+    );
+    const upload = apiRoute(
+      uploadCompetitionAppearanceAssetEndpoint,
+      createUploadCompetitionAppearanceAssetHandler(deps),
+    );
+    const remove = apiRoute(
+      deleteCompetitionAppearanceAssetEndpoint,
+      createDeleteCompetitionAppearanceAssetHandler(deps),
+    );
+    const read = apiRoute(
+      getCompetitionAppearanceAssetEndpoint,
+      createGetCompetitionAppearanceAssetHandler(deps),
+    );
+    const url = `http://localhost/api/v1/organizer/competitions/${f.competitionId}/appearance`;
+    const assetContext = {
+      params: Promise.resolve({ competitionId: f.competitionId, asset: "logo" }),
+    };
+    const put = (body: unknown) =>
+      save(
+        new Request(url, { method: "PUT", headers: f.headers, body: JSON.stringify(body) }),
+        competitionContext(f.competitionId),
+      );
+    const putLogo = (bytes: readonly number[]) => {
+      const headers = new Headers(f.headers);
+      headers.delete("content-type");
+      const form = new FormData();
+      form.set("file", new File([new Uint8Array(bytes)], "logo.jpg", { type: "image/jpeg" }));
+      return upload(
+        new Request(`${url}/logo`, { method: "PUT", headers, body: form }),
+        assetContext,
+      );
+    };
+    const get = (path: string, headers?: HeadersInit) =>
+      read(new Request(`http://localhost${path}`, { headers }), {
+        params: Promise.resolve({ slug: f.body.slug, asset: "logo" }),
+      });
+
+    const saved = await put({ themeColor: "#0F766E", prizeEmblem: "CUP" });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ themeColor: "#0f766e", prizeEmblem: "CUP" });
+    expect((await put({ themeColor: "red", prizeEmblem: "CUP" })).status).toBe(400);
+
+    expect((await putLogo([60, 115, 118, 103])).status).toBe(400);
+    const first = (await (await putLogo([255, 216, 255, 1])).json()) as { logoUrl: string };
+    const second = (await (await putLogo([255, 216, 255, 2])).json()) as { logoUrl: string };
+    expect(second.logoUrl).not.toBe(first.logoUrl);
+    expect(files.size).toBe(1);
+
+    // Bản nháp chỉ Ban tổ chức xem được; đường dẫn đúng phiên bản được trình duyệt nhớ.
+    expect((await get(second.logoUrl)).status).toBe(404);
+    const current = await get(second.logoUrl, f.headers);
+    expect(current.status).toBe(200);
+    expect(current.headers.get("cache-control")).toContain("immutable");
+    expect((await get(first.logoUrl, f.headers)).headers.get("cache-control")).toContain(
+      "no-store",
+    );
+
+    const removed = await remove(
+      new Request(`${url}/logo`, { method: "DELETE", headers: f.headers }),
+      assetContext,
+    );
+    expect(removed.status).toBe(204);
+    expect(files.size).toBe(0);
+
+    await db.prisma.competition.update({
+      where: { id: f.competitionId },
+      data: { status: "ARCHIVED" },
+    });
+    expect((await put({ themeColor: null, prizeEmblem: "NONE" })).status).toBe(409);
   });
 
   const rulesPdf = new TextEncoder().encode(SAFE_PDF);

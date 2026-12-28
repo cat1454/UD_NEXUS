@@ -10,6 +10,8 @@ import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
 
+import { APPEARANCE_ASSETS, competitionAppearanceSchema } from "./appearance";
+
 const COMPETITION_PORTAL_TAGS = ["Cổng thông tin cuộc thi"] as const;
 
 export const PUBLIC_COMPETITION_STATUSES = [
@@ -135,6 +137,7 @@ export const competitionOrganizerUnitSchema = z.object({
     code: z.string().meta({ example: "DUT" }),
     name: z.string().meta({ example: "Trường Đại học Bách khoa - Đại học Đà Nẵng" }),
   }),
+  logoUrl: z.string().nullable().meta({ description: "null khi đơn vị chưa có logo riêng." }),
 });
 
 const competitionArchiveSchema = z.object({
@@ -167,6 +170,10 @@ export const competitionCardSchema = z
       minUniversities: z.number().int().min(1),
     }),
     nextDropSessionAt: z.string().nullable().meta({ format: "date-time" }),
+    bannerUrl: z.string().nullable().meta({
+      description: "Đường dẫn ảnh bìa cùng gốc; `null` khi Ban tổ chức chưa tải ảnh.",
+    }),
+    appearance: competitionAppearanceSchema,
     organizerUnit: competitionOrganizerUnitSchema,
     archive: competitionArchiveSchema.nullable().meta({
       description: "Số liệu và giải đã công bố; `null` khi cuộc thi chưa công bố kết quả.",
@@ -237,6 +244,15 @@ export const listCompetitionsEndpoint = defineEndpoint({
         })
         .optional()
         .meta({ description: "Khóa nhóm lấy từ `groups[].key`, dùng kèm `groupBy`." }),
+      closingSoon: z.literal("true").optional().meta({
+        description: "`true`: hạn đăng ký còn trong 7 ngày tới.",
+      }),
+      singleSchool: z.literal("true").optional().meta({
+        description: "`true`: không bắt buộc liên trường (tối thiểu 1 trường).",
+      }),
+      hasDropSession: z.literal("true").optional().meta({
+        description: "`true`: còn ít nhất một phiên ghép đội sắp tới.",
+      }),
       field: z
         .string()
         .trim()
@@ -359,6 +375,7 @@ export const competitionDetailSchema = z
       description: "Email liên hệ BTC tự công khai; `null` khi bỏ trống.",
     }),
     bannerUrl: z.string().nullable().optional(),
+    appearance: competitionAppearanceSchema,
     councilRequired: z.boolean().optional(),
     rulesFileUrl: z.string().nullable().meta({
       example: "/api/v1/competitions/ud-hackathon-2026/rules-file",
@@ -425,6 +442,28 @@ export const getCompetitionBannerEndpoint = defineEndpoint({
   response: {
     status: 200,
     description: "Ảnh bìa cuộc thi",
+    content: {
+      "image/png": { schema: { type: "string", format: "binary" } },
+      "image/jpeg": { schema: { type: "string", format: "binary" } },
+      "image/webp": { schema: { type: "string", format: "binary" } },
+    },
+  },
+  errors: ["ACCOUNT_SUSPENDED", "NOT_FOUND"],
+});
+
+export const getCompetitionAppearanceAssetEndpoint = defineEndpoint({
+  method: "get",
+  path: "/api/v1/competitions/{slug}/appearance/{asset}",
+  operationId: "API-221",
+  summary: "Tải logo, hình giải thưởng hoặc ảnh nền kết quả của cuộc thi",
+  description:
+    "Trả ảnh PNG/JPEG/WebP do Ban Tổ Chức tải lên, quyền xem như ảnh bìa (API-181). `v` khớp phiên bản hiện tại thì trình duyệt được nhớ ảnh.",
+  tags: COMPETITION_PORTAL_TAGS,
+  params: competitionSlugParamsSchema.extend({ asset: z.enum(APPEARANCE_ASSETS) }),
+  query: z.object({ v: z.string().max(16).optional() }),
+  response: {
+    status: 200,
+    description: "Ảnh của cuộc thi",
     content: {
       "image/png": { schema: { type: "string", format: "binary" } },
       "image/jpeg": { schema: { type: "string", format: "binary" } },

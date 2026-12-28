@@ -1,15 +1,15 @@
 "use client";
 
 import type { Route } from "next";
-import Image from "next/image";
 import Link from "next/link";
 
 import { describeCountdown, parseTimeMs } from "@/components/ui/countdown";
 import { cx } from "@/components/ui/cx";
 import { Icon } from "@/components/ui/icons";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { schoolVisual } from "@/lib/schools";
 
+import { CompetitionLogo } from "./competition-logo";
+import { OrganizerLogo } from "./organizer-logo";
 import {
   COMPETITION_TEMPLATE_LABELS,
   DEADLINE_PROGRESS_WINDOW_SEC,
@@ -50,7 +50,6 @@ export function CompetitionCard({ competition, serverTime, serverOffsetMs }: Com
   const progress = computeDeadlineProgress(remainingSeconds);
   const deadlineIso = new Date(deadlineMs).toISOString();
   const isUrgent = snapshot.tone === "warning" || snapshot.tone === "critical";
-  const school = schoolVisual(competition.organizerUnit.university.code);
   const field = competition.field?.trim() ?? "";
   // Lĩnh vực có thể trùng tên biểu mẫu (ví dụ "Chuyển đổi số"): chỉ hiện một lần.
   const metadataParts = [
@@ -67,26 +66,14 @@ export function CompetitionCard({ competition, serverTime, serverOffsetMs }: Com
 
   return (
     <article className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-surface transition-colors duration-(--duration-fast) hover:border-primary/45">
-      {/* Vạch màu nhận diện trường thành viên ĐHĐN */}
-      <div
-        aria-hidden="true"
-        className="h-[3px] w-full shrink-0"
-        style={{ backgroundColor: school.color }}
-      />
-
       <div className="flex flex-1 flex-col justify-between gap-4 p-5">
         {/* Hàng 1: logo + mã trường + đơn vị tổ chức | badge trạng thái */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2 text-sm text-muted">
-            {school.logoSrc !== null && (
-              <Image
-                src={school.logoSrc}
-                alt=""
-                width={20}
-                height={20}
-                className="size-5 shrink-0 object-contain"
-              />
-            )}
+            <OrganizerLogo
+              logoUrl={competition.organizerUnit.logoUrl}
+              universityCode={competition.organizerUnit.university.code}
+            />
             <span className="shrink-0 font-mono text-xs font-semibold text-text">
               {competition.organizerUnit.university.code}
             </span>
@@ -102,23 +89,32 @@ export function CompetitionCard({ competition, serverTime, serverOffsetMs }: Com
           />
         </div>
 
-        {/* Hàng 2: tên cuộc thi + dòng metadata phẳng */}
-        <div className="flex flex-col gap-1.5">
-          <h3 className="text-base font-semibold leading-snug sm:text-lg">
-            <Link
-              href={href}
-              className="inline-block min-h-target text-text no-underline transition-colors duration-(--duration-fast) after:absolute after:inset-0 after:rounded-xl group-hover:text-primary"
-            >
-              {competition.title}
-            </Link>
-          </h3>
+        {/* Hàng 2: ô hình riêng, tên cuộc thi và dòng metadata phẳng */}
+        <div className="flex items-start gap-4">
+          <CompetitionLogo
+            id={competition.id}
+            title={competition.title}
+            slug={competition.slug}
+            bannerUrl={competition.bannerUrl}
+            appearance={competition.appearance}
+          />
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <h3 className="text-base font-semibold leading-snug sm:text-lg">
+              <Link
+                href={href}
+                className="inline-block min-h-target text-text no-underline transition-colors duration-(--duration-fast) after:absolute after:inset-0 after:rounded-xl group-hover:text-primary"
+              >
+                {competition.title}
+              </Link>
+            </h3>
 
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted">
-            <span>{metadataParts.join(" · ")}</span>
-            <span className="basis-full text-text">
-              {formatInterSchoolText(competition.interSchoolRequirement)}
-            </span>
-          </p>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted">
+              <span>{metadataParts.join(" · ")}</span>
+              <span className="basis-full text-text">
+                {formatInterSchoolText(competition.interSchoolRequirement)}
+              </span>
+            </p>
+          </div>
         </div>
 
         {competition.archive ? (

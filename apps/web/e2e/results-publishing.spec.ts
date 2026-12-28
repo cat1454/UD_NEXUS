@@ -89,6 +89,9 @@ async function mockSession(page: Page) {
   await page.route(SESSION_URL, (route) =>
     route.fulfill({ status: 200, json: { csrfToken: CSRF, consentRequired: false } }),
   );
+  // Trang còn tải ảnh đội và giải phụ; để trống cho khỏi lẫn với thông báo lỗi cần xét.
+  await page.route("**/results/photos", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route("**/extra-awards", (route) => route.fulfill({ json: { items: [], teams: [] } }));
 }
 
 /** Trả lần lượt từng phản hồi API-103 (lần đầu khi tải trang), lặp lại phản hồi cuối. */

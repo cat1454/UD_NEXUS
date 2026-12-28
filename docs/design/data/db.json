@@ -673,7 +673,31 @@
         {
           "name": "evidence_url",
           "type": "TEXT",
-          "constraints": "NULL; minh chứng thành lập",
+          "constraints": "NULL; đường dẫn minh chứng thành lập, không cùng có với evidence_file_key",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "evidence_file_key",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; khóa tệp minh chứng PDF hoặc ảnh",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "evidence_file_name",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; tên tệp gốc, có khi và chỉ khi có evidence_file_key",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "logo_file_key",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; khóa logo PNG, JPEG hoặc WebP",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -1122,6 +1146,46 @@
           "name": "banner_file_key",
           "type": "VARCHAR(255)",
           "constraints": "NULL; khóa ảnh bìa PNG, JPEG hoặc WebP",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "theme_color",
+          "type": "VARCHAR(7)",
+          "constraints": "NULL; CHECK dạng #rrggbb; NULL dùng màu mặc định",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "logo_file_key",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; khóa logo PNG, JPEG hoặc WebP",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "prize_emblem",
+          "type": "VARCHAR(10)",
+          "constraints": "NOT NULL; DEFAULT 'NONE'; CHECK IN ('NONE','MEDAL','CUP')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "prize_image_file_key",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; khóa ảnh giải thưởng BTC tự tải, dùng thay prize_emblem",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "results_background_file_key",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; khóa ảnh nền trang kết quả do BTC tự thiết kế",
           "index": "—",
           "fk": "—",
           "onDelete": "—"
@@ -2695,6 +2759,14 @@
           "onDelete": "—"
         },
         {
+          "name": "photo_key",
+          "type": "VARCHAR(255)",
+          "constraints": "NULL; khóa ảnh đội đạt giải; CHECK (photo_key IS NULL OR (status = 'PUBLISHED' AND outcome = 'AWARDED'))",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
           "name": "post_choice",
           "type": "VARCHAR(16)",
           "constraints": "NOT NULL; DEFAULT 'NONE'; CHECK IN ('NONE','POST_TO_FEED','ARCHIVE_PRIVATE')",
@@ -2706,6 +2778,44 @@
           "name": "published_at",
           "type": "TIMESTAMPTZ",
           "constraints": "NULL; CHECK ((status = 'PUBLISHED') = (published_at IS NOT NULL))",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        }
+      ]
+    },
+    {
+      "name": "extra_awards",
+      "purpose": "Giải phụ Chủ trì trao thêm cho một đội sau khi công bố (B09, G03). Vòng, đội và cuộc thi suy từ kết quả của đội; kết quả chính không đổi (QT10).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "UUID",
+          "constraints": "PRIMARY KEY; UUIDv7",
+          "index": "PK",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "result_id",
+          "type": "UUID",
+          "constraints": "NOT NULL",
+          "index": "UNIQUE (result_id, title)",
+          "fk": "competition_results.id",
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "title",
+          "type": "VARCHAR(100)",
+          "constraints": "NOT NULL; CHECK (btrim(title) <> '')",
+          "index": "—",
+          "fk": "—",
+          "onDelete": "—"
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMPTZ",
+          "constraints": "NOT NULL; DEFAULT now()",
           "index": "—",
           "fk": "—",
           "onDelete": "—"

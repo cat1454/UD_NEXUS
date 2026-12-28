@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/icons";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { schoolVisual } from "@/lib/schools";
 
+import { CompetitionAgenda } from "./competition-agenda";
 import { CompetitionCard } from "./competition-card";
 import {
   DEADLINE_PROGRESS_WINDOW_SEC,
@@ -93,6 +94,8 @@ export interface CompetitionListProps {
   readonly items: readonly CompetitionCardItem[];
   readonly view: PortalViewMode;
   readonly isPast: boolean;
+  /** Người đã đăng nhập xem danh sách theo hạn; khách xem thẻ. */
+  readonly isAgenda?: boolean;
   readonly caption: string;
   readonly serverTime: string;
   readonly serverOffsetMs: number;
@@ -102,6 +105,7 @@ export function CompetitionList({
   items,
   view,
   isPast,
+  isAgenda = false,
   caption,
   serverTime,
   serverOffsetMs,
@@ -192,6 +196,11 @@ export function CompetitionList({
         rows={items}
         rowKey={(row) => row.id}
       />
+    );
+  }
+  if (isAgenda) {
+    return (
+      <CompetitionAgenda items={items} serverTime={serverTime} serverOffsetMs={serverOffsetMs} />
     );
   }
   return (

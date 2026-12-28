@@ -29,6 +29,13 @@
   .frame[data-tone="surface"] {
     border-image: linear-gradient(var(--color-surface), var(--color-surface)) fill 0 / 0 / 0 100vw;
   }
+  /* Khung cuối cao vừa nội dung để không hở một khoảng trống trước chân trang; nền phủ luôn 32px đệm
+     dưới của vùng nội dung và 40px lề trên chân trang. */
+  .frame[data-tone="surface"]:last-child {
+    min-height: 0;
+    padding-block: 72px 0;
+    border-image-outset: 0 100vw 72px;
+  }
   /* Khung đầu phủ luôn 32px đệm trên của vùng nội dung, nền liền từ thanh đầu trang. */
   .frame[data-tone="hero"] {
     border-image: linear-gradient(var(--color-hero-bg), var(--color-hero-bg)) fill 0 / 0 / 32px

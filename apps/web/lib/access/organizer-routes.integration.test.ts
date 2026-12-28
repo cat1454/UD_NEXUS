@@ -63,6 +63,12 @@ const MANAGE_ROUTES: readonly RouteCase[] = [
     load: () => import("@/app/api/v1/organizer/competitions/[competitionId]/banner/route"),
   },
   {
+    name: "đổi giao diện",
+    method: "PUT",
+    load: () => import("@/app/api/v1/organizer/competitions/[competitionId]/appearance/route"),
+    body: { themeColor: null, prizeEmblem: "NONE" },
+  },
+  {
     name: "theo dõi đội",
     method: "GET",
     load: () => import("@/app/api/v1/organizer/competitions/[competitionId]/teams/route"),

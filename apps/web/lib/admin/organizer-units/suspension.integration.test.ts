@@ -7,6 +7,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { apiRoute } from "@/lib/api/route";
+import { organizerUnitDeps } from "@/lib/organizer/units/deps";
 import { requireSession } from "@/lib/auth/guard";
 import { createOrganizerInvitationHandler } from "@/lib/invitations/create";
 import { createOrganizerInvitationEndpoint } from "@/lib/invitations/create-contract";
@@ -46,7 +47,7 @@ const daysFromNow = (days: number) => new Date(NOW.getTime() + days * DAY_MS);
 
 let db: IsolatedTestDatabase;
 
-const deps = { prisma: () => db.prisma, now: () => NOW };
+const deps = { ...organizerUnitDeps, prisma: () => db.prisma, now: () => NOW };
 const suspension = apiRoute(suspendOrganizerUnitEndpoint, createSuspendOrganizerUnitHandler(deps));
 const invite = apiRoute(
   createOrganizerInvitationEndpoint,

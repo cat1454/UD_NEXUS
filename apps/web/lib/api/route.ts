@@ -141,7 +141,7 @@ export function errorResponse(
   return Response.json(body, { status: body.statusCode, headers });
 }
 
-const DEFAULT_MAX_JSON_BODY_BYTES = 256 * 1024;
+export const DEFAULT_MAX_JSON_BODY_BYTES = 256 * 1024;
 
 async function parseParams<E extends Endpoint>(
   endpoint: E,
@@ -216,7 +216,7 @@ function searchParamsToObject(url: string): Record<string, string | string[]> {
  * Thân rỗng trả `undefined` để lược đồ tự quyết (body tùy chọn thì hợp lệ). JSON hỏng là lỗi dữ liệu
  * (400); lỗi đọc luồng như client ngắt kết nối thì để rơi xuống 500.
  */
-async function readJsonBody(
+export async function readJsonBody(
   request: Request,
   limit: number,
 ): Promise<{ value: unknown; size: number } | undefined> {

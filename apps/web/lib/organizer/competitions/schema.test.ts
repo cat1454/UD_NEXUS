@@ -1,5 +1,5 @@
 import { createCompetitionBodySchema, updateCompetitionScalarBodySchema } from "./endpoints";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   buildTemplateRounds,
   competitionDraftFormSchema,
@@ -174,6 +174,9 @@ describe("competition draft contract", () => {
 
   it("builds valid distinct round configurations for all three B01 templates", () => {
     const baseMs = Date.UTC(2026, 11, 19, 0, 0, 0);
+    // Phiên ghép đội mặc định tính từ giờ hiện tại nên phải cùng mốc với các vòng.
+    vi.useFakeTimers({ now: baseMs, toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
     const hackathonRounds = buildTemplateRounds("HACKATHON_48H", baseMs);
     const startupRounds = buildTemplateRounds("STARTUP_3_ROUNDS", baseMs);
     const digitalRounds = buildTemplateRounds("DIGITAL_TRANSFORMATION", baseMs);

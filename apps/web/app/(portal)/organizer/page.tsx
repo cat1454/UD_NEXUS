@@ -1,10 +1,15 @@
 import Link from "next/link";
 
+import { OrganizerCompetitionBoard } from "@/components/organizer/organizer-competition-board";
 import { WorkspaceHome } from "@/components/shell/workspace-home";
-import { StatusBadge } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { getPrisma } from "@/lib/db";
 import { managedCompetitionsWhere } from "@/lib/access/managed-competitions";
+import {
+  COMPETITION_APPEARANCE_SELECT,
+  competitionAppearance,
+} from "@/lib/competitions/appearance";
+import { competitionBannerUrl } from "@/lib/competitions/banner-url";
 import { getShellContext } from "@/lib/shell/current";
 
 const COMPETITIONS_PAGE_SIZE = 20;
@@ -43,7 +48,12 @@ export default async function Page({
             id: true,
             title: true,
             status: true,
+            slug: true,
+            bannerFileKey: true,
+            ...COMPETITION_APPEARANCE_SELECT,
+            registrationDeadline: true,
             organizerUnit: { select: { name: true } },
+            _count: { select: { teams: true, rounds: true } },
           },
         })
       : [];
@@ -57,37 +67,21 @@ export default async function Page({
           <h2 id="organizer-competitions-heading" className="text-xl font-semibold text-text">
             Cuộc thi bạn quản lý
           </h2>
-          <ul className="grid gap-4 md:grid-cols-2">
-            {competitions.map((competition) => (
-              <li key={competition.id}>
-                <article className="flex h-full flex-col gap-2 rounded-lg border border-border bg-surface p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <h3 className="font-medium text-text">{competition.title}</h3>
-                    <StatusBadge status={competition.status} />
-                  </div>
-                  <p className="text-sm text-muted">{competition.organizerUnit.name}</p>
-                  <div className="mt-auto flex flex-wrap gap-2 pt-2">
-                    <Link
-                      prefetch={false}
-                      href={`/organizer/competitions/${competition.id}`}
-                      aria-label={`Quản trị ${competition.title}`}
-                      className={actionStyles("primary", "sm")}
-                    >
-                      Quản trị
-                    </Link>
-                    <Link
-                      prefetch={false}
-                      href={`/organizer/competitions/${competition.id}/teams`}
-                      aria-label={`Xác minh sinh viên ${competition.title}`}
-                      className={actionStyles("secondary", "sm")}
-                    >
-                      Xác minh sinh viên
-                    </Link>
-                  </div>
-                </article>
-              </li>
-            ))}
-          </ul>
+          <OrganizerCompetitionBoard
+            key={currentPage}
+            items={competitions.map((competition) => ({
+              id: competition.id,
+              title: competition.title,
+              slug: competition.slug,
+              bannerUrl: competitionBannerUrl(competition.slug, competition.bannerFileKey),
+              appearance: competitionAppearance(competition),
+              status: competition.status,
+              unitName: competition.organizerUnit.name,
+              registrationDeadline: competition.registrationDeadline.toISOString(),
+              teamCount: competition._count.teams,
+              roundCount: competition._count.rounds,
+            }))}
+          />
 
           {totalPages > 1 && (
             <nav

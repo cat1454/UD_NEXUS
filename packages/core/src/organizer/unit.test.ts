@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  UNIT_EVIDENCE_MAX_BYTES,
   assertOrganizerResubmission,
   createOrganizerUnitSchema,
   updateOrganizerUnitSchema,
@@ -60,5 +61,21 @@ describe("organizer unit validation", () => {
     expect(updateOrganizerUnitSchema.safeParse({ evidenceUrl: null }).success).toBe(false);
     expect(updateOrganizerUnitSchema.safeParse({ status: "APPROVED" }).success).toBe(false);
     expect(updateOrganizerUnitSchema.safeParse({ name: "Mới" }).success).toBe(true);
+  });
+
+  it("nhận tệp minh chứng thay cho đường dẫn, không nhận cả hai hoặc tệp quá lớn", () => {
+    const { evidenceUrl, ...profile } = valid;
+    const evidenceFile = new File(["%PDF-"], "quyet-dinh.pdf", { type: "application/pdf" });
+    const tooLarge = new File([new Uint8Array(UNIT_EVIDENCE_MAX_BYTES + 1)], "to.pdf");
+    expect(createOrganizerUnitSchema.safeParse(profile).error?.issues).toMatchObject([
+      { path: ["evidenceUrl"], message: "Tải tệp minh chứng lên hoặc dán đường dẫn." },
+    ]);
+    expect(createOrganizerUnitSchema.safeParse({ ...profile, evidenceFile }).success).toBe(true);
+    for (const schema of [createOrganizerUnitSchema, updateOrganizerUnitSchema]) {
+      expect(schema.safeParse({ ...profile, evidenceUrl, evidenceFile }).success).toBe(false);
+      expect(schema.safeParse({ ...profile, evidenceFile: tooLarge }).success).toBe(false);
+      expect(schema.safeParse({ ...profile, evidenceFile: {} }).success).toBe(false);
+    }
+    expect(() => assertOrganizerResubmission("NEEDS_INFO", null, true)).not.toThrow();
   });
 });

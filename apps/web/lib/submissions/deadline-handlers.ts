@@ -3,6 +3,11 @@ import { submissionDeadlineState } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 
 import { apiRoute } from "@/lib/api/route";
+import {
+  COMPETITION_APPEARANCE_SELECT,
+  competitionAppearance,
+} from "@/lib/competitions/appearance";
+import { competitionBannerUrl } from "@/lib/competitions/banner-url";
 import { requireSession } from "@/lib/auth/guard";
 
 import { listMySubmissionDeadlinesEndpoint } from "./deadline-endpoints";
@@ -31,7 +36,14 @@ export function submissionDeadlineRoutes(
             id: true,
             name: true,
             competitionId: true,
-            competition: { select: { title: true } },
+            competition: {
+              select: {
+                slug: true,
+                title: true,
+                bannerFileKey: true,
+                ...COMPETITION_APPEARANCE_SELECT,
+              },
+            },
           },
         },
       },
@@ -87,6 +99,11 @@ export function submissionDeadlineRoutes(
           teamName: team.name,
           competitionId: round.competitionId,
           competitionTitle: team.competition.title,
+          competitionBannerUrl: competitionBannerUrl(
+            team.competition.slug,
+            team.competition.bannerFileKey,
+          ),
+          competitionAppearance: competitionAppearance(team.competition),
           roundId: round.id,
           roundName: round.name,
           submissionDeadline: round.submissionDeadline.toISOString(),

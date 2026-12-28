@@ -5,6 +5,12 @@ import { z } from "zod";
 import { isRecord } from "@/lib/is-record";
 import { supportReference } from "@/lib/support-reference";
 
+import { medalOfAwardTitle } from "@/components/competitions/detail-view-models";
+import {
+  competitionAppearanceSchema,
+  type CompetitionAppearance,
+} from "@/lib/competitions/appearance";
+
 export const ROUND_TIME_ZONE = "Asia/Ho_Chi_Minh";
 export const CSRF_HEADER = "x-csrf-token";
 export const SESSION_API_PATH = "/api/v1/auth/session";
@@ -58,16 +64,28 @@ const publicTeamSchema = z.object({
   teamName: z.string(),
   outcome: z.string(),
   awardTitle: z.string().nullable().optional(),
+  medal: z.enum(["GOLD", "SILVER", "BRONZE"]).nullable().catch(null).default(null),
   publicSummary: z.string().nullable().optional(),
+  // Chỉ nhận ảnh do API cùng gốc phục vụ.
+  photoUrl: z.string().startsWith("/api/v1/competitions/").nullable().catch(null).default(null),
   schools: z.array(z.object({ code: z.string(), name: z.string() })).default([]),
   productLinks: z.array(z.object({ url: z.string(), host: z.string() })).default([]),
 });
 
 const publicResponseSchema = z.object({
-  competition: z.object({ slug: z.string(), title: z.string() }),
+  competition: z.object({
+    id: z.string().optional(),
+    slug: z.string(),
+    title: z.string(),
+    bannerUrl: z.string().nullable().optional(),
+    appearance: competitionAppearanceSchema.optional(),
+  }),
   round: z.object({ id: z.string(), seq: z.number(), name: z.string() }),
   publishedAt: z.string().optional(),
   teams: z.array(publicTeamSchema),
+  extraAwards: z
+    .array(publicTeamSchema.pick({ teamName: true, schools: true }).extend({ title: z.string() }))
+    .default([]),
 });
 
 export interface PublicSchool {
@@ -86,11 +104,18 @@ export interface PublicItem {
   readonly schools: readonly PublicSchool[];
   readonly outcome: "AWARDED" | "ADVANCED";
   readonly awardTitle: string | null;
+  readonly medal: "GOLD" | "SILVER" | "BRONZE" | null;
   readonly summary: string | null;
+  readonly photoUrl: string | null;
   readonly productLinks: readonly PublicProductLink[];
 }
 
 export interface PublicResults {
+  /** Khóa tính màu và biểu trưng riêng của cuộc thi. */
+  readonly competitionKey: string;
+  readonly competitionSlug: string;
+  readonly bannerUrl: string | null;
+  readonly appearance: CompetitionAppearance | null;
   readonly competitionName: string;
   readonly roundName: string;
   readonly publishedAt: string | null;
@@ -115,6 +140,14 @@ export function safeProductUrl(raw: string | null | undefined): string | null {
   }
 }
 
+/** BTC chưa gắn hạng huy chương thì suy từ tên giải; tên lạ thì không gắn huy chương. */
+export function resolveMedal(result: {
+  readonly medal: PublicItem["medal"];
+  readonly awardTitle?: string | null | undefined;
+}): PublicItem["medal"] {
+  return result.medal ?? medalOfAwardTitle(result.awardTitle ?? "");
+}
+
 export function classifyPublic(status: number, body: unknown): PublicState {
   if (status === 404) {
     const problem = parseProblem(body, status);
@@ -134,20 +167,37 @@ export function classifyPublic(status: number, body: unknown): PublicState {
       schools: team.schools,
       outcome: team.outcome,
       awardTitle: team.awardTitle ?? null,
+      medal: resolveMedal(team),
       summary: team.publicSummary ?? null,
+      photoUrl: team.outcome === "AWARDED" ? team.photoUrl : null,
       productLinks: team.productLinks.flatMap((link) => {
         const url = safeProductUrl(link.url);
         return url === null ? [] : [{ url, host: new URL(url).host }];
       }),
     });
   }
+  // Giải phụ đứng chung với các giải không xếp hạng; tên như "Giải Nhất bình chọn" không thành huy chương.
+  const extras = parsed.data.extraAwards.map(({ teamName, schools, title }): PublicItem => ({
+    teamName,
+    schools,
+    outcome: "AWARDED",
+    awardTitle: title,
+    medal: null,
+    summary: null,
+    photoUrl: null,
+    productLinks: [],
+  }));
   return {
     kind: "published",
     data: {
+      competitionKey: parsed.data.competition.id ?? parsed.data.competition.slug,
+      competitionSlug: parsed.data.competition.slug,
+      bannerUrl: parsed.data.competition.bannerUrl ?? null,
+      appearance: parsed.data.competition.appearance ?? null,
       competitionName: parsed.data.competition.title,
       roundName: parsed.data.round.name,
       publishedAt: parsed.data.publishedAt ?? null,
-      awarded: items.filter((item) => item.outcome === "AWARDED"),
+      awarded: [...items.filter((item) => item.outcome === "AWARDED"), ...extras],
       advanced: items.filter((item) => item.outcome === "ADVANCED"),
     },
   };
@@ -166,6 +216,8 @@ const teamResultSchema = z.object({
   roundName: z.string().nullable().optional(),
   outcome: z.enum(OUTCOMES),
   awardTitle: z.string().nullable().optional(),
+  medal: z.enum(["GOLD", "SILVER", "BRONZE"]).nullable().catch(null).default(null),
+  extraAwards: z.array(z.string()).default([]),
   councilComment: z.string().nullable().optional(),
   certificateAvailable: z.boolean().default(false),
   postChoice: z.enum(POST_CHOICES).nullable().optional(),

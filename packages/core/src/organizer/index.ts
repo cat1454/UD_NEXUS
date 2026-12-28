@@ -22,6 +22,7 @@ export {
 export {
   UNIT_SUSPENSION_REASON_MAX_LENGTH,
   createOrganizerUnitSchema,
+  UNIT_EVIDENCE_MAX_BYTES,
   assertOrganizerResubmission,
   assertUnitNotSuspended,
   organizerEvidenceUrlSchema,

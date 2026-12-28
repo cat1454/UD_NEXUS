@@ -261,7 +261,7 @@ Mỗi quyết định dưới đây ghi theo dạng ADR (Architecture Decision R
 Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454/UD_NEXUS/issues/25#issuecomment-7797573459):
 
 - API-81 và API-166 trong T-025 chỉ xử lý `ORGANIZER_MEMBER`. T-061 (#61) mở rộng cho `JUDGE`, T-092 (#92) cho `MENTOR` trên cùng hợp đồng. T-025 không phụ thuộc hai task này.
-- API-77 bắt buộc URL minh chứng HTTP(S); API-78 giữ nguyên hoặc thay bằng URL hợp lệ, không nhận `null` để xóa.
+- API-77 bắt buộc minh chứng, là URL HTTP(S) hoặc tệp tải lên (PDF, ảnh tối đa 10 MiB); API-78 giữ nguyên hoặc thay bằng minh chứng khác, không nhận `null` để xóa. Tệp chỉ thành viên đơn vị, Chủ trì cấp trên trực tiếp và Quản trị ĐHĐN mở được (API-225).
 - Khi đơn vị `NEEDS_INFO`, `LEAD` và `COLLABORATOR` đang hoạt động của đơn vị được bổ sung hồ sơ; chỉ `LEAD` được mời thành viên theo QT2.
 - API-80 chỉ đổi vai trò hoặc thu hồi thành viên khi đơn vị `APPROVED`.
 - API-79 đối chiếu thành viên hiện có theo email tài khoản hoặc `schoolEmail` đã xác minh; API-81 chấp nhận lời mời khi một trong hai địa chỉ khớp. Không tự nâng `systemRole` hay khôi phục membership đã thu hồi.
@@ -491,6 +491,16 @@ Theo [quyết định ngày 17/12/2026 ở issue #25](https://github.com/cat1454
   - Giảng viên chỉ thấy họ tên, trường và lời nhắn của người ứng tuyển.
 - **Đã cân nhắc:** Cho giảng viên làm chủ nhiệm thì một người vừa đứng đề tài vừa duyệt, trái ADR-17. Nhận nhiều sinh viên trên một đề tài gợi ý thì phải thêm bước chọn chủ nhiệm, trong khi chủ nhiệm đã mời được cộng sự.
 - **Hệ quả:** Thêm hai bảng `research_topics`, `research_topic_applications` và hai màn `SC-52`, `SC-53`. Giảng viên có thể nhận nhiều bản nháp hơn số đề tài hướng dẫn được; chủ nhiệm gửi sau khi giảng viên đủ chỗ thì phải chờ hoặc chọn người khác.
+
+### ADR-59 · Nhận diện riêng của cuộc thi và giải phụ sau công bố (28/12/2026)
+
+- **Bối cảnh:** Mọi cuộc thi trông giống nhau, trang kết quả chưa nổi bật đội thắng. Kết quả đã công bố thì không sửa được, trong khi Ban tổ chức thường trao thêm giải như "Đội được yêu thích nhất".
+- **Quyết định:**
+  - Ban tổ chức chọn màu, tải logo, hình giải thưởng và ảnh nền trang kết quả (`API-218` đến `API-220`). Không tải gì thì dùng nền theo màu cuộc thi.
+  - Ảnh nền luôn nằm dưới lớp phủ tối, đủ để chữ đạt tương phản 4,5:1 kể cả khi ảnh trắng.
+  - Giải phụ lưu ở bảng riêng `extra_awards`, chỉ Chủ trì trao và gỡ sau khi công bố (`API-230` đến `API-232`). Kết quả chính giữ nguyên.
+- **Đã cân nhắc:** Cho sửa giải chính sau công bố thì đơn giản hơn nhưng trái `QT10`. Cho Ban tổ chức tự chỉnh độ tối của ảnh nền thì dễ ra chữ khó đọc.
+- **Hệ quả:** Thêm cột vào `competitions` và bảng `extra_awards`. Giải phụ chưa có chứng nhận.
 
 ## Sổ rủi ro
 

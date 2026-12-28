@@ -7,6 +7,7 @@ import {
 } from "@ud-nexus/db/testing/factories";
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest";
 import { apiRoute } from "@/lib/api/route";
+import { organizerUnitDeps } from "@/lib/organizer/units/deps";
 import { createSession, deriveCsrfToken, SESSION_COOKIE, CSRF_HEADER } from "@/lib/auth/session";
 import { requireSession } from "@/lib/auth/guard";
 import { createOrganizerUnitEndpoint } from "@/lib/organizer/units/endpoints";
@@ -45,7 +46,11 @@ async function actorFixture(role: "LEAD" | "COLLABORATOR" = "LEAD") {
   });
   const unitResponse = await apiRoute(
     createOrganizerUnitEndpoint,
-    createCreateOrganizerUnitHandler({ prisma: () => db.prisma, now: () => now }),
+    createCreateOrganizerUnitHandler({
+      ...organizerUnitDeps,
+      prisma: () => db.prisma,
+      now: () => now,
+    }),
   )(
     new Request("http://localhost/api/v1/organizer/units", {
       method: "POST",

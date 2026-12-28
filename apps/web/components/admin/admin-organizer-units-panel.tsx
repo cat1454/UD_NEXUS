@@ -3,6 +3,7 @@
 // hồ sơ cũ, tạm dừng và mở lại; hồ sơ đang chờ chỉ để theo dõi vì cấp trên trực tiếp mới duyệt.
 import { useState } from "react";
 
+import { UnitEvidenceLink } from "@/components/organizer/unit-evidence-link";
 import {
   formatVnDateTime,
   pendingReviewText,
@@ -19,6 +20,7 @@ import {
   StatusBadge,
   type DataTableColumn,
 } from "@/components/ui";
+import type { UnitEvidenceFile } from "@/lib/organizer-units/files";
 import type { OrganizerUnitType } from "@/lib/organizer/portal-schemas";
 import {
   choiceParam,
@@ -59,6 +61,7 @@ interface AdminOrganizerUnitItem {
   readonly contactName: string;
   readonly contactEmail: string;
   readonly evidenceUrl: string | null;
+  readonly evidenceFile?: UnitEvidenceFile | null;
   readonly status: "PENDING" | "NEEDS_INFO" | "APPROVED" | "REJECTED";
   readonly reviewNote: string | null;
   readonly reviewedAt: string | null;
@@ -119,17 +122,10 @@ function ContactCell({ unit }: { readonly unit: AdminOrganizerUnitItem }) {
     <div className="flex min-w-48 flex-col gap-1 text-sm">
       <span className="text-text">{unit.contactName}</span>
       <span className="text-muted [overflow-wrap:anywhere]">{unit.contactEmail}</span>
-      {unit.evidenceUrl && (
-        <a
-          href={unit.evidenceUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex min-h-8 w-fit items-center gap-1 whitespace-nowrap text-primary underline underline-offset-2 hover:text-primary-hover pointer-coarse:min-h-touch"
-        >
-          Xem minh chứng
-          <span className="sr-only"> (mở tab mới)</span>
-        </a>
-      )}
+      <UnitEvidenceLink
+        unit={unit}
+        className="min-h-8 w-fit whitespace-nowrap underline-offset-2 hover:text-primary-hover pointer-coarse:min-h-touch"
+      />
       {isMissingLead(unit) && (
         <span className="[overflow-wrap:anywhere] text-text">
           {leadInvitationText(unit.leadInvitation)}

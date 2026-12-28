@@ -74,6 +74,26 @@ describe("Lớp 1 (API-19)", () => {
     });
   });
 
+  it("chỉ nhận ảnh cùng gốc và chỉ cho đội đạt giải", () => {
+    const photoUrl = "/api/v1/competitions/c/results/r/photo?v=1";
+    const team = (teamName: string, outcome: string, url: string) => ({
+      teamName,
+      outcome,
+      photoUrl: url,
+    });
+    const state = classifyPublic(
+      200,
+      wrap([
+        team("A", "AWARDED", photoUrl),
+        team("B", "AWARDED", "https://example.org/a.jpg"),
+        team("C", "ADVANCED", photoUrl),
+      ]),
+    );
+    if (state.kind !== "published") throw new Error(state.kind);
+    expect(state.data.awarded.map((item) => item.photoUrl)).toEqual([photoUrl, null]);
+    expect(state.data.advanced[0]?.photoUrl).toBeNull();
+  });
+
   it("phản hồi sai hợp đồng (khóa cũ items/competitionName) là lỗi, không im lặng hiện trống", () => {
     expect(classifyPublic(200, { competitionName: "x", items: [] }).kind).toBe("error");
   });

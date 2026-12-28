@@ -36,6 +36,7 @@ import {
   type OrganizerApiErrorBody,
   type OrganizerCompetitionDetail,
 } from "@/lib/organizer/workspace-api";
+import { PhotoInputError } from "@/lib/uploads/shrink-photo";
 import { CONTACT_EMAIL_MAX_LENGTH } from "@/lib/organizer/competitions/input-fields";
 import {
   CONTACT_EMAIL_HINT,
@@ -49,6 +50,7 @@ import {
   roundActionBlockedReason,
   rulesFileText,
 } from "@/lib/organizer/workspace-model";
+import { AppearanceCard } from "./appearance-card";
 
 type Action = "publish" | "archive" | "delete" | "round" | "delete-round" | null;
 
@@ -56,6 +58,9 @@ const CLOCK_REFRESH_MS = 30_000;
 
 function errorBody(error: unknown): OrganizerApiErrorBody {
   if (error instanceof OrganizerApiError) return error.body;
+  if (error instanceof PhotoInputError) {
+    return { statusCode: 0, errorCode: "INVALID_PHOTO", message: error.message, hint: "" };
+  }
   return {
     statusCode: 0,
     errorCode: "UNKNOWN_ERROR",
@@ -546,6 +551,15 @@ export function CompetitionAdminWorkspace({
           }
         />
       )}
+
+      <AppearanceCard
+        competition={competition}
+        saving={saving}
+        run={(operation, message) => runAction(operation, message, () => undefined)}
+        onChange={(appearance) =>
+          setCompetition((current) => (current === null ? current : { ...current, appearance }))
+        }
+      />
 
       <Card
         title="Ảnh bìa cuộc thi (Banner)"

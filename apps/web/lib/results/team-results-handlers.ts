@@ -61,6 +61,8 @@ export function teamResultsRoutes(
               roundId: true,
               outcome: true,
               awardTitle: true,
+              extraAwards: { select: { title: true }, orderBy: { createdAt: "asc" } },
+              medal: true,
               councilComment: true,
               postChoice: true,
               certificateKey: true,
@@ -72,9 +74,10 @@ export function teamResultsRoutes(
       if (rows.length === 0) throw new ApiError("RESULTS_NOT_PUBLISHED");
 
       const results = await Promise.all(
-        rows.map(async ({ id, certificateKey, postChoice, ...result }) => ({
+        rows.map(async ({ id, certificateKey, postChoice, extraAwards, ...result }) => ({
           resultId: id,
           ...result,
+          extraAwards: extraAwards.map(({ title }) => title),
           certificateAvailable:
             result.outcome === "AWARDED" &&
             certificateKey !== null &&

@@ -524,7 +524,7 @@ export function CompetencyProfileView() {
       {/* Bố cục editorial phẳng 2 cột trên desktop (cột trái sticky), 1 cột trên mobile */}
       <div className="flex min-w-0 flex-col gap-5 sm:gap-8 lg:flex-row lg:items-start lg:gap-10">
         {/* Cột trái: Thông tin định danh & cài đặt nhanh */}
-        <aside className="flex min-w-0 flex-col gap-3.5 rounded-xl border border-border bg-surface p-4 sm:gap-5 sm:p-5 lg:sticky lg:top-24 lg:w-[320px] lg:shrink-0 lg:rounded-none lg:border-0 lg:border-r lg:bg-transparent lg:p-0 lg:pr-8">
+        <aside className="flex min-w-0 flex-col gap-3.5 rounded-xl border border-border bg-surface p-4 sm:gap-5 sm:p-5 lg:pinned-pane lg:-ml-1 lg:w-[324px] lg:shrink-0 lg:rounded-none lg:border-0 lg:border-r lg:bg-transparent lg:p-0 lg:pr-8 lg:pl-1">
           <section
             aria-labelledby="profile-summary-heading"
             className="flex min-w-0 flex-col gap-3.5 sm:gap-5"

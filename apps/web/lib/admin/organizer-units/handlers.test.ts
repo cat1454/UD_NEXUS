@@ -68,6 +68,9 @@ const ROW = {
   contactName: "Nguyen An",
   contactEmail: "an@example.edu.vn",
   evidenceUrl: "https://example.edu.vn/evidence",
+  evidenceFileKey: null,
+  evidenceFileName: null,
+  logoFileKey: null,
   status: "PENDING",
   reviewNote: null,
   reviewedAt: null,
@@ -79,7 +82,15 @@ const ROW = {
   members: [],
   invitations: [],
 };
-const { parent: _parent, members: _members, invitations: _invitations, ...ROW_FIELDS } = ROW;
+const {
+  parent: _parent,
+  members: _members,
+  invitations: _invitations,
+  evidenceFileKey: _key,
+  evidenceFileName: _name,
+  logoFileKey: _logo,
+  ...ROW_FIELDS
+} = ROW;
 
 function fixture(options: { user?: ReturnType<typeof session> | null; total?: number } = {}) {
   const user = options.user === undefined ? session() : options.user;
@@ -136,6 +147,8 @@ describe("GET /api/v1/admin/organizer-units (API-118)", () => {
       data: [
         {
           ...ROW_FIELDS,
+          evidenceFile: null,
+          logoUrl: null,
           autoApproveAt: null,
           hasLead: false,
           leadInvitation: null,

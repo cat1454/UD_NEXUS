@@ -247,6 +247,48 @@ describe("API-06 GET /api/v1/me", () => {
     expect(((await res.json()) as ErrorBody).errorCode).toBe("ACCOUNT_SUSPENDED");
   });
 
+  it("giải phụ thành một thành tích riêng; đội dừng bước chỉ ghi giải phụ", async () => {
+    const { prisma, mocks } = createFakePrisma();
+    const row = (seq: number, outcome: string, awardTitle: string | null) => ({
+      id: `0194f000-0000-7000-8000-00000000042${seq}`,
+      competitionId: "0194f000-0000-7000-8000-000000000402",
+      roundId: "0194f000-0000-7000-8000-000000000403",
+      teamId: "0194f000-0000-7000-8000-000000000404",
+      outcome,
+      awardTitle,
+      publicSummary: null,
+      certificateKey: null,
+      publishedAt: TEST_NOW,
+      extraAwards: [
+        {
+          id: `0194f000-0000-7000-8000-00000000043${seq}`,
+          title: `Giải phụ ${seq}`,
+          createdAt: TEST_NOW,
+        },
+      ],
+      competition: { slug: "hack-2026", title: "Hackathon 2026" },
+      round: { name: "Chung kết" },
+      team: { name: "Đội Alpha", members: [{ joinedAt: TEST_NOW, leftAt: null }] },
+    });
+    mocks.compFindMany.mockResolvedValue([
+      row(1, "AWARDED", "Giải Nhất"),
+      row(2, "ELIMINATED", null),
+    ]);
+
+    const route = apiRoute(getMyProfileEndpoint, createGetMyProfileHandler(makeDeps(prisma)));
+    const res = await route(
+      new Request(`${TEST_ORIGIN}/api/v1/me`, { headers: authedHeaders(false) }),
+      noParams,
+    );
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as z.output<typeof myProfileSchema>;
+    expect(data.achievements.map((item) => [item.outcome, item.awardTitle])).toEqual([
+      ["AWARDED", "Giải Nhất"],
+      ["AWARDED", "Giải phụ 1"],
+      ["AWARDED", "Giải phụ 2"],
+    ]);
+  });
+
   it("tổng hợp hồ sơ: lọc PUBLISHED/AWARDED|ADVANCED, ACCEPTED/INDIVIDUAL, REVEALED", async () => {
     const { prisma, mocks } = createFakePrisma();
     mocks.compFindMany.mockResolvedValue([
@@ -259,6 +301,7 @@ describe("API-06 GET /api/v1/me", () => {
         awardTitle: "Giải Nhất",
         publicSummary: "Xuất sắc",
         certificateKey: "certs/a.png",
+        extraAwards: [],
         publishedAt: TEST_NOW,
         competition: { slug: "hack-2026", title: "Hackathon 2026" },
         round: { name: "Chung kết" },
@@ -325,9 +368,12 @@ describe("API-06 GET /api/v1/me", () => {
 
     // Kiểm tra filter CSDL bắt buộc
     const compCall = mocks.compFindMany.mock.calls[0]?.[0] as
-      { where?: { status?: string; outcome?: { in?: string[] } } } | undefined;
+      { where?: { status?: string; OR?: unknown[] } } | undefined;
     expect(compCall?.where?.status).toBe("PUBLISHED");
-    expect(compCall?.where?.outcome).toEqual({ in: ["AWARDED", "ADVANCED"] });
+    expect(compCall?.where?.OR).toEqual([
+      { outcome: { in: ["AWARDED", "ADVANCED"] } },
+      { extraAwards: { some: {} } },
+    ]);
 
     expect(mocks.dropRegFindMany).toHaveBeenCalledWith({
       where: { userId: USER_ID, filterStatus: "ACCEPTED", kind: "INDIVIDUAL" },
@@ -370,6 +416,7 @@ describe("API-06 GET /api/v1/me", () => {
       outcome: "AWARDED",
       publicSummary: null,
       certificateKey: null,
+      extraAwards: [],
       publishedAt,
       competition: { slug: "hack-2026", title: "Hackathon 2026" },
       round: { name: "Chung kết" },

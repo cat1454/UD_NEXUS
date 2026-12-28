@@ -45,7 +45,9 @@ describe("hợp đồng kết quả bảo mật của đội", () => {
       roundId: "c0c89f12-6867-483e-abb2-45224b46d2b7",
       outcome: "ELIMINATED",
       awardTitle: null,
+      extraAwards: ["Đội được yêu thích nhất"],
       councilComment: "Nhận xét riêng",
+      medal: null,
       certificateAvailable: false,
       postChoice: null,
     };

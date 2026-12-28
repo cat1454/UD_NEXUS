@@ -18,6 +18,7 @@ import {
   type PublicCompetitionStatus,
 } from "@/lib/competitions/endpoints";
 import { supportReference } from "@/lib/support-reference";
+import type { CompetitionAppearance } from "@/lib/competitions/appearance";
 
 export type { CompetitionArchive, CompetitionGroup };
 
@@ -30,6 +31,7 @@ export interface CompetitionOrganizerUnit {
     readonly code: string;
     readonly name: string;
   };
+  readonly logoUrl?: string | null;
 }
 
 export interface CompetitionCardItem {
@@ -46,6 +48,8 @@ export interface CompetitionCardItem {
     readonly minUniversities: number;
   };
   readonly nextDropSessionAt: string | null;
+  readonly bannerUrl?: string | null;
+  readonly appearance?: CompetitionAppearance;
   readonly organizerUnit: CompetitionOrganizerUnit;
   /** Số liệu cuộc thi đã tổ chức; thiếu hoặc `null` khi chưa công bố kết quả. */
   readonly archive?: CompetitionArchive | null;
@@ -66,6 +70,9 @@ export interface CompetitionPortalFilters {
   readonly status: PublicCompetitionStatus | "";
   readonly organizerUnitId: string;
   readonly field: string;
+  readonly closingSoon: boolean;
+  readonly singleSchool: boolean;
+  readonly hasDropSession: boolean;
   readonly sort: string;
   readonly page: number;
   readonly size: number;
@@ -142,11 +149,38 @@ export const DEFAULT_PORTAL_FILTERS: CompetitionPortalFilters = {
   status: "",
   organizerUnitId: "",
   field: "",
+  closingSoon: false,
+  singleSchool: false,
+  hasDropSession: false,
   sort: DEFAULT_SORT,
   page: 1,
   size: DEFAULT_PAGE_SIZE,
   view: "card",
 };
+
+/** Điều kiện hay hỏi nhất của sinh viên; chỉ có nghĩa với cuộc thi đang diễn ra. */
+export const QUICK_FILTERS = [
+  { key: "closingSoon", label: "Hết hạn trong 7 ngày" },
+  { key: "hasDropSession", label: "Sắp có phiên ghép đội" },
+  { key: "singleSchool", label: "Đội một trường thi được" },
+] as const;
+
+/** Đổi giai đoạn thì bỏ trạng thái và chọn nhanh của giai đoạn cũ. */
+export function changePhase(
+  filters: CompetitionPortalFilters,
+  phase: CompetitionPhase,
+): CompetitionPortalFilters {
+  return {
+    ...filters,
+    phase,
+    status: "",
+    closingSoon: false,
+    singleSchool: false,
+    hasDropSession: false,
+    sort: defaultSortForPhase(phase),
+    page: 1,
+  };
+}
 
 export interface CompetitionStatusOption {
   readonly value: PublicCompetitionStatus;
@@ -219,6 +253,15 @@ function parsePhase(raw: string | null, status: PublicCompetitionStatus | ""): C
   return inferred ?? (raw === "PAST" ? "PAST" : "ONGOING");
 }
 
+function readQuickFilters(params: Pick<URLSearchParams, "get">, phase: CompetitionPhase) {
+  const isOn = (name: string) => phase === "ONGOING" && params.get(name) === "true";
+  return {
+    closingSoon: isOn("closingSoon"),
+    singleSchool: isOn("singleSchool"),
+    hasDropSession: isOn("hasDropSession"),
+  };
+}
+
 /**
  * Đọc bộ lọc từ URL query string; bỏ qua giá trị không hợp lệ để tránh lỗi 400 khi gọi API-16.
  */
@@ -244,6 +287,7 @@ export function parsePortalFilters(params: Pick<URLSearchParams, "get">): Compet
     status,
     organizerUnitId,
     field,
+    ...readQuickFilters(params, phase),
     sort,
     page,
     size,
@@ -259,6 +303,7 @@ export function buildPortalSearchParams(filters: CompetitionPortalFilters): URLS
   if (filters.status !== "") params.set("status", filters.status);
   if (filters.organizerUnitId !== "") params.set("organizerUnitId", filters.organizerUnitId);
   if (filters.field.trim() !== "") params.set("field", filters.field.trim());
+  for (const { key } of QUICK_FILTERS) if (filters[key]) params.set(key, "true");
   if (filters.sort !== defaultSortForPhase(filters.phase)) params.set("sort", filters.sort);
   if (filters.page > 1) params.set("page", String(filters.page));
   if (filters.size !== DEFAULT_PAGE_SIZE) params.set("size", String(filters.size));
@@ -277,17 +322,21 @@ export function buildCompetitionsApiUrl(filters: CompetitionPortalFilters, group
   if (filters.status !== "") params.set("status", filters.status);
   if (filters.organizerUnitId !== "") params.set("organizerUnitId", filters.organizerUnitId);
   if (filters.field.trim() !== "") params.set("field", filters.field.trim());
+  for (const { key } of QUICK_FILTERS) if (filters[key]) params.set(key, "true");
   if (filters.sort !== "") params.set("sort", filters.sort);
   return `/api/v1/competitions?${params.toString()}`;
 }
 
-export function hasActiveFilters(filters: CompetitionPortalFilters): boolean {
+export function countActiveFilters(filters: CompetitionPortalFilters): number {
+  const { keyword, status, organizerUnitId, field } = filters;
   return (
-    filters.keyword.trim() !== "" ||
-    filters.status !== "" ||
-    filters.organizerUnitId !== "" ||
-    filters.field.trim() !== ""
+    [keyword, status, organizerUnitId, field].filter((value) => value.trim() !== "").length +
+    QUICK_FILTERS.filter(({ key }) => filters[key]).length
   );
+}
+
+export function hasActiveFilters(filters: CompetitionPortalFilters): boolean {
+  return countActiveFilters(filters) > 0;
 }
 
 export function formatInterSchoolText(req: CompetitionCardItem["interSchoolRequirement"]): string {

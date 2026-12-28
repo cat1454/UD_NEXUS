@@ -20,6 +20,7 @@ import {
   type RecruitmentFilters,
   type RecruitmentListPage,
 } from "@/lib/teams/recruitment-client";
+import { cx } from "@/components/ui/cx";
 import { formatVietnamDateTime } from "@/lib/teams/view-models";
 import { listMyApplications } from "@/lib/teams/application-client";
 import { blockingStatus, type BlockingApplication } from "@/lib/teams/application-model";
@@ -148,11 +149,20 @@ export function RecruitingTeams({
   const rows = state.page?.data ?? [];
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div
+      className={cx(
+        "grid min-w-0 grid-cols-1 gap-5",
+        !isFixed && "lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-8",
+      )}
+    >
       <div
         role="group"
         aria-label="Lọc đội đang tuyển"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]"
+        className={
+          isFixed
+            ? "grid grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]"
+            : "grid grid-cols-2 gap-3 lg:sticky lg:top-24 lg:grid-cols-1 lg:gap-5 lg:border-r lg:border-border lg:pr-6"
+        }
       >
         {!isFixed && (
           <FilterSelect
@@ -206,72 +216,74 @@ export function RecruitingTeams({
         </FilterSelect>
       </div>
 
-      {state.error !== null ? (
-        <ErrorAlert
-          message={state.error.message}
-          hint={state.error.hint}
-          onRetry={() => {
-            setLoading(true);
-            setAttempt((current) => current + 1);
-          }}
-        />
-      ) : state.page === null ? (
-        <LoadingSkeleton variant="card" count={3} label="Đang tải danh sách đội đang tuyển" />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          title={isFiltered ? "Không có đội khớp bộ lọc" : "Chưa có đội nào đang tuyển"}
-          description={
-            isFiltered
-              ? "Thử bỏ bớt điều kiện lọc để xem thêm đội."
-              : "Khi có đội đăng tin tuyển thành viên, tin sẽ hiện ở đây."
-          }
-          headingLevel={headingLevel}
-          action={
-            isFiltered ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => changeFilter(EMPTY_RECRUITMENT_FILTERS)}
-              >
-                Xóa bộ lọc
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <ul aria-busy={loading} className="grid gap-4 md:grid-cols-2">
-          {rows.map((team) => (
-            <RecruitingTeamCard
-              key={team.recruitmentId}
-              team={team}
-              headingLevel={headingLevel}
-              showCompetition={!isFixed}
-              action={
-                <ApplyToTeam
-                  team={team}
-                  state={applyState(team)}
-                  onSubmitted={(application) =>
-                    setMyApplications((current) => [application, ...current])
-                  }
-                />
-              }
-            />
-          ))}
-        </ul>
-      )}
+      <div className="flex min-w-0 flex-col gap-5">
+        {state.error !== null ? (
+          <ErrorAlert
+            message={state.error.message}
+            hint={state.error.hint}
+            onRetry={() => {
+              setLoading(true);
+              setAttempt((current) => current + 1);
+            }}
+          />
+        ) : state.page === null ? (
+          <LoadingSkeleton variant="card" count={3} label="Đang tải danh sách đội đang tuyển" />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            title={isFiltered ? "Không có đội khớp bộ lọc" : "Chưa có đội nào đang tuyển"}
+            description={
+              isFiltered
+                ? "Thử bỏ bớt điều kiện lọc để xem thêm đội."
+                : "Khi có đội đăng tin tuyển thành viên, tin sẽ hiện ở đây."
+            }
+            headingLevel={headingLevel}
+            action={
+              isFiltered ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => changeFilter(EMPTY_RECRUITMENT_FILTERS)}
+                >
+                  Xóa bộ lọc
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <ul aria-busy={loading} className="grid gap-4 md:grid-cols-2">
+            {rows.map((team) => (
+              <RecruitingTeamCard
+                key={team.recruitmentId}
+                team={team}
+                headingLevel={headingLevel}
+                showCompetition={!isFixed}
+                action={
+                  <ApplyToTeam
+                    team={team}
+                    state={applyState(team)}
+                    onSubmitted={(application) =>
+                      setMyApplications((current) => [application, ...current])
+                    }
+                  />
+                }
+              />
+            ))}
+          </ul>
+        )}
 
-      {state.page !== null && (
-        <PaginationControls
-          meta={state.page.meta}
-          ariaLabel="Phân trang đội đang tuyển"
-          itemLabel="đội"
-          loading={loading}
-          onPageChange={(next) => {
-            setLoading(true);
-            replaceUrlParams({ recruitPage: pageParam(next) });
-          }}
-        />
-      )}
+        {state.page !== null && (
+          <PaginationControls
+            meta={state.page.meta}
+            ariaLabel="Phân trang đội đang tuyển"
+            itemLabel="đội"
+            loading={loading}
+            onPageChange={(next) => {
+              setLoading(true);
+              replaceUrlParams({ recruitPage: pageParam(next) });
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

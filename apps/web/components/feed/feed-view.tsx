@@ -17,12 +17,14 @@ import { ConnectCommentButton } from "@/components/connections/connect-comment-b
 import { ReportDialog } from "@/components/drop/chat/report-dialog";
 import { useOpenCompetitions } from "@/components/shell/open-competitions";
 import { Button, Dialog, EmptyState, ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
+import { CompetitionLogo } from "@/components/competitions/competition-logo";
 import { cx } from "@/components/ui/cx";
 import { formatVnDateTime } from "@/components/organizer/unit-labels";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 import { choiceParam, replaceUrlParams } from "@/lib/portal/url-params";
 import { useUrlParams } from "@/lib/portal/use-url-params";
 
+import { FeedFilterColumn } from "./feed-filter-column";
 import {
   DEADLINE_WARNING_MS,
   DEFAULT_FEED_SORT,
@@ -301,7 +303,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
     return times[0] ?? null;
   }, [competitions, nowMs]);
 
-  const tabs = competitions.slice(0, 3);
+  const tabs = competitions.slice(0, 5);
 
   return (
     // Từ xl: nền trắng tràn ngang, ba cột ngăn bằng hai đường kẻ dọc 1 px chạy hết chiều cao (kiểu báo),
@@ -316,7 +318,14 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
       <h1 className="sr-only">Bảng tin</h1>
 
       <aside aria-labelledby="bang-tin-doi" className="hidden xl:block xl:py-8 xl:pr-8">
-        <div className="sticky top-24 flex flex-col gap-4">
+        <div className="pinned-pane -mr-4 -ml-1 flex flex-col gap-4 pr-4 pl-1">
+          <FeedFilterColumn
+            competitions={tabs}
+            selectedId={filter}
+            sort={sort}
+            onSelect={(competitionId) => replaceUrlParams({ competition: competitionId })}
+            onSort={(value) => replaceUrlParams({ sort: choiceParam(value, DEFAULT_FEED_SORT) })}
+          />
           <h2
             id="bang-tin-doi"
             className="text-xs font-semibold tracking-wider text-muted uppercase"
@@ -394,7 +403,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
         )}
 
         <div className="flex flex-col gap-0">
-          <div className="flex items-end justify-between gap-4 border-b border-border">
+          <div className="flex items-end justify-between gap-4 border-b border-border xl:hidden">
             <div
               role="group"
               aria-label="Lọc theo cuộc thi"
@@ -486,7 +495,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
       </div>
 
       <aside aria-labelledby="bang-tin-han" className="hidden xl:block xl:py-8 xl:pl-8">
-        <div className="sticky top-24 flex flex-col gap-4">
+        <div className="pinned-pane -mx-1 flex flex-col gap-4 px-1">
           <div className="flex items-baseline justify-between">
             <h2
               id="bang-tin-han"
@@ -506,7 +515,18 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
                 const left = remainingLabel(c.registrationDeadline, nowMs);
                 const warn = Date.parse(c.registrationDeadline) - nowMs < DEADLINE_WARNING_MS;
                 return (
-                  <li key={c.id} className="flex flex-col gap-0.5">
+                  <li key={c.id} className={guest ? GUEST_DEADLINE_ITEM : DEADLINE_ITEM}>
+                    {!guest && (
+                      <CompetitionLogo
+                        id={c.id}
+                        title={c.title}
+                        slug={c.slug}
+                        bannerUrl={c.bannerUrl}
+                        appearance={c.appearance}
+                        size="sm"
+                        className="row-span-3"
+                      />
+                    )}
                     <Link
                       href={{ pathname: `/competitions/${c.slug}` }}
                       prefetch={false}
@@ -548,6 +568,11 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
   );
 }
 
+const GUEST_DEADLINE_ITEM = "flex flex-col gap-0.5";
+/** Ô hình của cuộc thi ở cột trái, các dòng chữ xếp ở cột phải. */
+const DEADLINE_ITEM =
+  "grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-3 gap-y-0.5 [&>*:not(:first-child)]:col-start-2";
+
 /** Hạn nộp bài của các đội người xem đang tham gia (API-174, #368). Không có hạn nào thì không chiếm chỗ. */
 function TeamDeadlines({ nowMs }: { readonly nowMs: number }) {
   const [items, setItems] = useState<readonly TeamDeadlineItem[] | null>(null);
@@ -578,17 +603,25 @@ function TeamDeadlines({ nowMs }: { readonly nowMs: number }) {
           const done = item.state === "SUBMITTED";
           const warn = !done && Date.parse(item.submissionDeadline) - nowMs < DEADLINE_WARNING_MS;
           return (
-            <li key={`${item.teamId}:${item.roundId}`} className="flex flex-col gap-0.5">
+            <li key={`${item.teamId}:${item.roundId}`} className={DEADLINE_ITEM}>
+              <CompetitionLogo
+                id={item.competitionId}
+                title={item.competitionTitle}
+                bannerUrl={item.competitionBannerUrl}
+                appearance={item.competitionAppearance}
+                size="sm"
+                className="row-span-4"
+              />
               <Link
                 href={{ pathname: submissionHref(item) }}
                 prefetch={false}
                 className="text-sm font-medium text-text hover:text-primary hover:underline"
               >
-                {item.teamName} · {item.roundName}
+                {item.teamName}, {item.roundName}
               </Link>
               <span className="text-sm text-muted">{item.competitionTitle}</span>
               <span className="text-sm text-muted">
-                Hạn nộp {formatVnDateTime(item.submissionDeadline)} ·{" "}
+                Hạn nộp {formatVnDateTime(item.submissionDeadline)},{" "}
                 <span className={cx(done ? "font-medium text-success" : "font-medium text-text")}>
                   {SUBMISSION_STATE_LABELS[item.state]}
                 </span>

@@ -622,7 +622,7 @@ export function CreateTeamView({
         <aside className="hidden flex-col gap-4 lg:flex">
           <section
             aria-labelledby="competition-rules-heading"
-            className="sticky top-4 rounded-lg border border-border bg-surface p-5 shadow-sm"
+            className="sticky top-24 rounded-lg border border-border bg-surface p-5 shadow-sm"
           >
             <h2 id="competition-rules-heading" className="text-lg text-text">
               Điều kiện đội thi

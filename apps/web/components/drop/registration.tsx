@@ -208,11 +208,9 @@ export function Registration({
         <div className="grid gap-6 md:grid-cols-[18rem_minmax(0,1fr)] md:items-start md:gap-8">
           <nav
             aria-label="Phiên sắp tới"
-            className="min-w-0 md:sticky md:top-24 md:border-r md:border-border md:pr-6"
+            className="min-w-0 md:pinned-pane md:-ml-1 md:border-r md:border-border md:pr-6 md:pl-1"
           >
-            <h2 className="mb-3 text-xs font-semibold tracking-wider text-muted uppercase max-md:sr-only">
-              Phiên sắp tới
-            </h2>
+            <h2 className="mb-3 text-base font-semibold text-text max-md:sr-only">Phiên sắp tới</h2>
             <ul className="ui-stagger -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:gap-1.5 md:overflow-visible md:px-0 md:pb-0">
               {sessions.map((s) => {
                 const title =
@@ -236,7 +234,7 @@ export function Registration({
                       }}
                     >
                       <span className="flex flex-wrap items-center justify-between gap-2">
-                        <strong className="text-base font-semibold text-text">
+                        <strong className="ui-num text-2xl leading-tight font-semibold text-text">
                           {formatSessionWhen(s.startsAt, nowMs)}
                         </strong>
                         {s.isTrial && <TrialChip />}
@@ -606,9 +604,9 @@ function Editor({
             },
           },
     );
-    setBusy("");
 
     if (!result.ok) {
+      setBusy("");
       setErrorDetail({
         code: result.problem.code,
         message: result.problem.message,
@@ -634,7 +632,9 @@ function Editor({
     dirtyRef.current = false;
     setShowErrors(false);
     setMessage(confirm ? "Đã xác nhận tham gia." : "Đã lưu nhận định.");
+    // Đọc xong bản đăng ký mới mở lại nút, nếu không lần bấm kế tiếp sẽ tạo trùng (409).
     await syncMine(true);
+    setBusy("");
     setPollTick((v) => v + 1);
     refreshSessions();
   }

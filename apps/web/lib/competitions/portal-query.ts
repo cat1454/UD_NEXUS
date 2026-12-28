@@ -20,7 +20,12 @@ export interface CompetitionFilters {
   readonly year?: number;
   readonly field?: string;
   readonly keyword?: string;
+  readonly closingSoon?: "true";
+  readonly singleSchool?: "true";
+  readonly hasDropSession?: "true";
 }
+
+const CLOSING_SOON_MS = 7 * 24 * 60 * 60 * 1000;
 
 const PUBLIC_STATUS_SET = new Set<string>(PUBLIC_COMPETITION_STATUSES);
 
@@ -37,7 +42,19 @@ function openedInYear(year: number): Prisma.CompetitionWhereInput {
   return { rounds: { some: { seq: 1, opensAt: { gte: start, lt: end } } } };
 }
 
-export function buildCompetitionWhere(query: CompetitionFilters): Prisma.CompetitionWhereInput {
+/** Phiên ghép đội thật, chưa bắt đầu và không bị đóng hay hoãn. */
+export function upcomingDropSession(now: Date): Prisma.DropSessionWhereInput {
+  return {
+    isTrial: false,
+    startsAt: { gte: now },
+    status: { notIn: ["CLOSED", "POSTPONED"] },
+  };
+}
+
+export function buildCompetitionWhere(
+  query: CompetitionFilters,
+  now: Date,
+): Prisma.CompetitionWhereInput {
   const field = query.field?.trim();
   const keyword = query.keyword?.trim();
   const escapedKeyword =
@@ -54,6 +71,11 @@ export function buildCompetitionWhere(query: CompetitionFilters): Prisma.Competi
       : { AND: [{ status: { in: [...COMPETITION_PHASE_STATUSES[query.phase]] } }] }),
     ...(query.organizerUnitId === undefined ? {} : { organizerUnitId: query.organizerUnitId }),
     ...(field === undefined || field === "" ? {} : fieldEquals(field)),
+    ...(query.closingSoon
+      ? { registrationDeadline: { gte: now, lte: new Date(now.getTime() + CLOSING_SOON_MS) } }
+      : {}),
+    ...(query.singleSchool ? { minUniversities: { lte: 1 } } : {}),
+    ...(query.hasDropSession ? { dropSessions: { some: upcomingDropSession(now) } } : {}),
     ...(query.year === undefined ? {} : openedInYear(query.year)),
     ...(escapedKeyword === undefined
       ? {}

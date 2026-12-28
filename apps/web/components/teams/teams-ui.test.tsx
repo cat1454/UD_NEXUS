@@ -91,6 +91,14 @@ const SAMPLE_COMPETITION: CompetitionItem = {
     minUniversities: 2,
   },
   nextDropSessionAt: null,
+  bannerUrl: null,
+  appearance: {
+    themeColor: null,
+    logoUrl: null,
+    prizeEmblem: "NONE",
+    prizeImageUrl: null,
+    resultsBackgroundUrl: null,
+  },
   archive: null,
   organizerUnit: {
     id: "0194b4d2-8a4f-7b20-9a10-000000000501",
@@ -101,6 +109,7 @@ const SAMPLE_COMPETITION: CompetitionItem = {
       code: "DUT",
       name: "Trường Đại học Bách khoa - ĐHĐN",
     },
+    logoUrl: null,
   },
 };
 

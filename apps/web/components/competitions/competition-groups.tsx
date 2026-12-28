@@ -23,12 +23,14 @@ interface GroupProps {
   readonly group: CompetitionGroup;
   readonly filters: CompetitionPortalFilters;
   readonly initialServerTime: string;
+  readonly isAgenda: boolean;
 }
 
 export function CompetitionGroups({
   groups,
   filters,
   initialServerTime,
+  isAgenda,
 }: Omit<GroupProps, "group"> & { readonly groups: readonly CompetitionGroup[] }) {
   return (
     <div className="flex flex-col gap-4">
@@ -38,6 +40,7 @@ export function CompetitionGroups({
           group={group}
           filters={filters}
           initialServerTime={initialServerTime}
+          isAgenda={isAgenda}
           isInitiallyOpen={index < INITIALLY_OPEN_GROUPS}
         />
       ))}
@@ -49,6 +52,7 @@ function CompetitionGroupSection({
   group,
   filters,
   initialServerTime,
+  isAgenda,
   isInitiallyOpen,
 }: GroupProps & { readonly isInitiallyOpen: boolean }) {
   const [isOpen, setIsOpen] = useState(isInitiallyOpen);
@@ -76,14 +80,19 @@ function CompetitionGroupSection({
       </h3>
       <div id={panelId} hidden={!isOpen}>
         {isOpen && (
-          <GroupPanel group={group} filters={filters} initialServerTime={initialServerTime} />
+          <GroupPanel
+            group={group}
+            filters={filters}
+            initialServerTime={initialServerTime}
+            isAgenda={isAgenda}
+          />
         )}
       </div>
     </div>
   );
 }
 
-function GroupPanel({ group, filters, initialServerTime }: GroupProps) {
+function GroupPanel({ group, filters, initialServerTime, isAgenda }: GroupProps) {
   const [page, setPage] = useState(1);
   const { state, retry } = useCompetitionList(
     buildCompetitionsApiUrl({ ...filters, page }, group.key),
@@ -110,6 +119,7 @@ function GroupPanel({ group, filters, initialServerTime }: GroupProps) {
         items={state.items}
         view={filters.view}
         isPast={filters.phase === "PAST"}
+        isAgenda={isAgenda}
         caption={`Cuộc thi thuộc nhóm ${group.label}`}
         serverTime={state.serverTime}
         serverOffsetMs={state.serverOffsetMs}

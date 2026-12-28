@@ -105,6 +105,7 @@ function makeCompetitionRow(
       id: overrides.organizerUnitId ?? UNIT_ID_1,
       name: "CLB IT DUT",
       unitType: "CLUB",
+      logoFileKey: null,
       university: {
         id: UNI_ID_1,
         code: "DUT",
@@ -381,6 +382,7 @@ function makeDetailRow(
       id: overrides.organizerUnitId ?? UNIT_ID_1,
       name: "CLB IT DUT",
       unitType: "CLUB",
+      logoFileKey: null,
       university: {
         id: UNI_ID_1,
         code: "DUT",

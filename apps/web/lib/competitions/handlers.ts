@@ -15,9 +15,18 @@ import { findAccessGrants, type Prisma, type PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
 import { optionalSession } from "@/lib/auth/guard";
+import { unitLogoUrl } from "@/lib/organizer-units/files";
+import { fileVersion } from "@/lib/uploads/file-version";
+import { imageContentTypeFromKey } from "@/lib/uploads/image-content-type";
 import type { ActiveSession } from "@/lib/auth/session";
 
 import type { CompetitionDetailDeps, CompetitionPortalDeps } from "./deps";
+import {
+  APPEARANCE_ASSET_COLUMNS,
+  COMPETITION_APPEARANCE_SELECT,
+  competitionAppearance,
+} from "./appearance";
+import { competitionBannerUrl } from "./banner-url";
 import {
   parseCompetitionSort,
   type CompetitionStatus,
@@ -26,6 +35,7 @@ import {
   type OrganizerUnitType,
   type PublicCompetitionStatus,
   type RoundStatus,
+  type getCompetitionAppearanceAssetEndpoint,
   type getCompetitionBannerEndpoint,
   type getCompetitionDetailEndpoint,
   type getCompetitionRulesFileEndpoint,
@@ -33,11 +43,13 @@ import {
 } from "./endpoints";
 import { loadCompetitionArchives } from "./portal-archive";
 import { countCompetitionGroups } from "./portal-groups";
-import { buildCompetitionWhere, groupWhere } from "./portal-query";
+import { buildCompetitionWhere, groupWhere, upcomingDropSession } from "./portal-query";
 
 const PAST_STATUSES = new Set<string>(COMPETITION_PHASE_STATUSES.PAST);
 
 const COMPETITION_CARD_SELECT = {
+  ...COMPETITION_APPEARANCE_SELECT,
+  bannerFileKey: true,
   id: true,
   slug: true,
   title: true,
@@ -54,6 +66,7 @@ const COMPETITION_CARD_SELECT = {
       id: true,
       name: true,
       unitType: true,
+      logoFileKey: true,
       university: {
         select: {
           id: true,
@@ -77,7 +90,7 @@ export function createListCompetitionsHandler(
     const now = deps.now();
     await optionalSession(prisma, request, now);
 
-    const filters = buildCompetitionWhere(query);
+    const filters = buildCompetitionWhere(query, now);
     // Số lượng từng nhóm tính trên bộ lọc chung; `group` chỉ thu hẹp danh sách trả về.
     const where =
       query.groupBy === undefined || query.group === undefined
@@ -104,9 +117,7 @@ export function createListCompetitionsHandler(
         by: ["competitionId"],
         where: {
           competitionId: { in: rows.map((row) => row.id) },
-          isTrial: false,
-          startsAt: { gte: now },
-          status: { notIn: ["CLOSED", "POSTPONED"] },
+          ...upcomingDropSession(now),
         },
         _min: { startsAt: true },
       });
@@ -169,6 +180,8 @@ function serializeCompetitionCard(row: SelectedCompetition, nextDropSessionAt: D
       minUniversities: row.minUniversities,
     },
     nextDropSessionAt: nextDropSessionAt === null ? null : nextDropSessionAt.toISOString(),
+    bannerUrl: competitionBannerUrl(row.slug, row.bannerFileKey),
+    appearance: competitionAppearance(row),
     organizerUnit: serializeOrganizerUnit(row.organizerUnit),
     ...(row.councilRequired ? { councilRequired: true } : {}),
   };
@@ -180,6 +193,7 @@ function serializeOrganizerUnit(unit: SelectedCompetition["organizerUnit"]) {
     name: unit.name,
     unitType: unit.unitType as OrganizerUnitType,
     university: unitUniversity(unit.university),
+    logoUrl: unitLogoUrl(unit),
   };
 }
 
@@ -256,11 +270,13 @@ export function createGetCompetitionDetailHandler(
         councilRequired: true,
         rulesFileKey: true,
         bannerFileKey: true,
+        ...COMPETITION_APPEARANCE_SELECT,
         organizerUnit: {
           select: {
             id: true,
             name: true,
             unitType: true,
+            logoFileKey: true,
             university: {
               select: {
                 id: true,
@@ -322,8 +338,6 @@ export function createGetCompetitionDetailHandler(
 
     const hasRulesFile =
       typeof competition.rulesFileKey === "string" && competition.rulesFileKey.trim() !== "";
-    const hasBannerFile =
-      typeof competition.bannerFileKey === "string" && competition.bannerFileKey.trim() !== "";
 
     return Response.json({
       id: competition.id,
@@ -341,9 +355,8 @@ export function createGetCompetitionDetailHandler(
       eligibilitySummary: competition.eligibilitySummary,
       prizeStructure: competition.prizeStructure,
       contactEmail: competition.contactEmail,
-      bannerUrl: hasBannerFile
-        ? `/api/v1/competitions/${encodeURIComponent(competition.slug)}/banner`
-        : null,
+      bannerUrl: competitionBannerUrl(competition.slug, competition.bannerFileKey),
+      appearance: competitionAppearance(competition),
       ...(competition.councilRequired ? { councilRequired: true } : {}),
       rulesFileUrl: hasRulesFile
         ? `/api/v1/competitions/${encodeURIComponent(competition.slug)}/rules-file`
@@ -427,13 +440,6 @@ export function createGetCompetitionRulesFileHandler(
   };
 }
 
-function bannerContentTypeFromKey(key: string): string {
-  const lower = key.toLowerCase();
-  if (lower.endsWith(".png")) return "image/png";
-  if (lower.endsWith(".webp")) return "image/webp";
-  return "image/jpeg";
-}
-
 /** API-181: Phục vụ ảnh bìa (banner) của cuộc thi. */
 export function createGetCompetitionBannerHandler(
   deps: CompetitionDetailDeps,
@@ -466,10 +472,44 @@ export function createGetCompetitionBannerHandler(
     return new Response(new Uint8Array(bytes), {
       status: 200,
       headers: {
-        "Content-Type": bannerContentTypeFromKey(competition.bannerFileKey),
+        "Content-Type": imageContentTypeFromKey(competition.bannerFileKey),
         "X-Content-Type-Options": "nosniff",
         // The same URL can be replaced or removed by the organizer at any time.
         "Cache-Control": "private, no-store",
+      },
+    });
+  };
+}
+
+/** API-221: Phục vụ logo hoặc hình giải thưởng Ban tổ chức tải lên. */
+export function createGetCompetitionAppearanceAssetHandler(
+  deps: CompetitionDetailDeps,
+): ApiHandler<typeof getCompetitionAppearanceAssetEndpoint> {
+  return async ({ params, query, request }) => {
+    const prisma = deps.prisma();
+    const session = await optionalSession(prisma, request, deps.now());
+    const competition = await prisma.competition.findUnique({
+      where: { slug: params.slug },
+      select: {
+        id: true,
+        slug: true,
+        status: true,
+        organizerUnitId: true,
+        ...COMPETITION_APPEARANCE_SELECT,
+      },
+    });
+    if (competition === null) throw new ApiError("NOT_FOUND");
+    await assertCanViewCompetition(prisma, competition, session);
+    const key = competition[APPEARANCE_ASSET_COLUMNS[params.asset]];
+    const bytes = key === null ? null : await deps.readRulesFile(key);
+    if (key === null || bytes === null) throw new ApiError("NOT_FOUND");
+    return new Response(new Uint8Array(bytes), {
+      status: 200,
+      headers: {
+        "Content-Type": imageContentTypeFromKey(key),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control":
+          query.v === fileVersion(key) ? "private, max-age=604800, immutable" : "private, no-store",
       },
     });
   };
