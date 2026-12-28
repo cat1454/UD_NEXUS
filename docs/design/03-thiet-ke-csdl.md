@@ -2,7 +2,7 @@
 
 # Tab 3 · Thiết kế CSDL
 
-67 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
+68 bảng PostgreSQL. Khóa chính dùng `UUID` (UUIDv7; riêng `audit_logs` dùng `BIGSERIAL` cho chuỗi băm); thời gian lưu UTC; trạng thái dùng `VARCHAR` + `CHECK`.
 
 ## 3.1. Bảng dữ liệu
 
@@ -139,7 +139,10 @@ Yêu cầu cấp vai trò Cán bộ, giảng viên chờ Quản trị viên duy�
 | `name` | VARCHAR(255) | NOT NULL; UNIQUE (university_id, LOWER(name)); UNIQUE (LOWER(name)) WHERE university_id IS NULL | UNIQUE (university_id, LOWER(name)); UNIQUE ux_organizer_units_udn_name (LOWER(name)) WHERE university_id IS NULL | — | — |
 | `unit_type` | VARCHAR(20) | NOT NULL; CHECK IN ('CLUB','YOUTH_UNION','STUDENT_ASSOCIATION','FACULTY','UNIVERSITY','YOUTH_UNION_BRANCH','STUDENT_ASSOC_BRANCH','EQUIVALENT_UNIT') | UNIQUE ux_organizer_units_udn_root (unit_type) WHERE university_id IS NULL AND parent_id IS NULL AND status = 'APPROVED' AND unit_type IN ('YOUTH_UNION','STUDENT_ASSOCIATION') | — | — |
 | `contact_user_id` | UUID | NULL khi đơn vị vừa được cấp và Chủ trì đầu tiên chưa nhận lời mời; người đại diện của đơn vị | — | users.id | RESTRICT |
-| `evidence_url` | TEXT | NULL; minh chứng thành lập | — | — | — |
+| `evidence_url` | TEXT | NULL; đường dẫn minh chứng thành lập, không cùng có với evidence_file_key | — | — | — |
+| `evidence_file_key` | VARCHAR(255) | NULL; khóa tệp minh chứng PDF hoặc ảnh | — | — | — |
+| `evidence_file_name` | VARCHAR(255) | NULL; tên tệp gốc, có khi và chỉ khi có evidence_file_key | — | — | — |
+| `logo_file_key` | VARCHAR(255) | NULL; khóa logo PNG, JPEG hoặc WebP | — | — | — |
 | `status` | VARCHAR(12) | NOT NULL; DEFAULT 'PENDING'; CHECK IN ('PENDING','NEEDS_INFO','APPROVED','REJECTED') | INDEX idx_org_units_status (status, created_at) | — | — |
 | `review_note` | TEXT | NULL; bắt buộc khi NEEDS_INFO/REJECTED (CHECK) | — | — | — |
 | `reviewed_by_id` | UUID | NULL | — | users.id | SET NULL |
@@ -221,6 +224,11 @@ Cuộc thi khởi tạo từ 3 biểu mẫu; điều kiện đội và đề bà
 | `min_universities` | SMALLINT | NOT NULL; DEFAULT 1 (không bắt buộc liên trường, BTC bật >= 2 khi cần); CHECK (min_universities >= 1) — tiêu chí liên trường QT3; CHECK (min_universities <= max_team_size) | — | — | — |
 | `rules_file_key` | VARCHAR(255) | NULL; tệp thể lệ PDF | — | — | — |
 | `banner_file_key` | VARCHAR(255) | NULL; khóa ảnh bìa PNG, JPEG hoặc WebP | — | — | — |
+| `theme_color` | VARCHAR(7) | NULL; CHECK dạng #rrggbb; NULL dùng màu mặc định | — | — | — |
+| `logo_file_key` | VARCHAR(255) | NULL; khóa logo PNG, JPEG hoặc WebP | — | — | — |
+| `prize_emblem` | VARCHAR(10) | NOT NULL; DEFAULT 'NONE'; CHECK IN ('NONE','MEDAL','CUP') | — | — | — |
+| `prize_image_file_key` | VARCHAR(255) | NULL; khóa ảnh giải thưởng BTC tự tải, dùng thay prize_emblem | — | — | — |
+| `results_background_file_key` | VARCHAR(255) | NULL; khóa ảnh nền trang kết quả do BTC tự thiết kế | — | — | — |
 | `drop_prompt` | TEXT | NULL; đề bài Phiên ghép đội | — | — | — |
 | `drop_prompt_questions` | JSONB | NOT NULL; DEFAULT '[]'; mảng câu hỏi gợi mở soạn sẵn (N03) | — | — | — |
 | `created_by_id` | UUID | NOT NULL | — | users.id | RESTRICT |
@@ -517,8 +525,20 @@ Kết quả hai lớp theo vòng: Dự thảo/Đã công bố, Lớp 1 công kha
 | `public_summary` | TEXT | NULL; Lớp 1 | — | — | — |
 | `council_comment` | TEXT | NULL; Lớp 2 | — | — | — |
 | `certificate_key` | VARCHAR(255) | NULL; ảnh chứng nhận do Worker kết xuất (N10) | — | — | — |
+| `photo_key` | VARCHAR(255) | NULL; khóa ảnh đội đạt giải; CHECK (photo_key IS NULL OR (status = 'PUBLISHED' AND outcome = 'AWARDED')) | — | — | — |
 | `post_choice` | VARCHAR(16) | NOT NULL; DEFAULT 'NONE'; CHECK IN ('NONE','POST_TO_FEED','ARCHIVE_PRIVATE') | — | — | — |
 | `published_at` | TIMESTAMPTZ | NULL; CHECK ((status = 'PUBLISHED') = (published_at IS NOT NULL)) | — | — | — |
+
+### `extra_awards`
+
+Giải phụ Chủ trì trao thêm cho một đội sau khi công bố (B09, G03). Vòng, đội và cuộc thi suy từ kết quả của đội; kết quả chính không đổi (QT10).
+
+| Cột | Kiểu | Ràng buộc | Chỉ mục | Khóa ngoại | Khi xóa |
+|---|---|---|---|---|---|
+| `id` | UUID | PRIMARY KEY; UUIDv7 | PK | — | — |
+| `result_id` | UUID | NOT NULL | UNIQUE (result_id, title) | competition_results.id | CASCADE |
+| `title` | VARCHAR(100) | NOT NULL; CHECK (btrim(title) <> '') | — | — | — |
+| `created_at` | TIMESTAMPTZ | NOT NULL; DEFAULT now() | — | — | — |
 
 ### `mentor_slots`
 

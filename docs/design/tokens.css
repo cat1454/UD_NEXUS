@@ -10,6 +10,7 @@
   --color-primary-subtle: #eaf3fd;   /* nền nhạt; chữ primary-hover trên nền này 8.89:1 */
   --color-cta: #0a4572;              /* 9.97:1 · nút CTA hành động chính, chân trang (chữ trắng 9.97:1); xanh đậm của udn.vn */
   --color-cta-hover: #083657;        /* 12.53:1 */
+  --color-footer-end: #0d5a8c;       /* 7.35:1 · đầu sáng của nền chân trang, chuyển từ --color-cta; chữ slate-300 4.95:1, vàng 4.82:1 */
   --color-accent: #f6ce2e;           /* vàng của udn.vn · chỉ trang trí hoặc chữ trên nền --color-cta (6.54:1), KHÔNG làm chữ trên nền sáng */
   --color-hero-bg: #eaf3fd;          /* nền Hero Banner & Header trang chi tiết */
   --color-success: #15803d;          /* 5.02:1 · chữ trắng trên nền 5.02:1 */

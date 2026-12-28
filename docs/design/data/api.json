@@ -667,8 +667,8 @@
       "method": "GET",
       "path": "/api/v1/competitions",
       "roles": "Guest",
-      "input": "Query: organizerUnitId, status, phase (ONGOING|PAST), year (năm mở vòng 1, GMT+7), field, keyword, groupBy (UNIT|FIELD|YEAR), group (khóa nhóm, dùng kèm groupBy), page, size, sort",
-      "responses": "200 {data: [{slug, title, registrationDeadline, interSchoolRequirement, nextDropSessionAt, organizerUnit, councilRequired?, archive}], meta, groups} — chỉ cuộc thi PUBLISHED trở đi; councilRequired=true khi áp dụng xét duyệt Hội đồng. groups: [{key, label, count}] trên toàn bộ kết quả lọc, không phụ thuộc trang, null khi không có groupBy. archive: {teams, students, universities, awards} của cuộc thi RESULTS_PUBLISHED hoặc ARCHIVED, còn lại null; không có điểm, thứ hạng nội bộ hay dữ liệu cá nhân / 400 VALIDATION_ERROR"
+      "input": "Query: organizerUnitId, status, phase (ONGOING|PAST), year (năm mở vòng 1, GMT+7), field, keyword, groupBy (UNIT|FIELD|YEAR), group (khóa nhóm, dùng kèm groupBy), closingSoon (true: hạn đăng ký trong 7 ngày tới), singleSchool (true: không bắt buộc liên trường), hasDropSession (true: còn phiên ghép đội sắp tới), page, size, sort",
+      "responses": "200 {data: [{slug, title, registrationDeadline, interSchoolRequirement, nextDropSessionAt, bannerUrl, organizerUnit, councilRequired?, archive}], meta, groups} — chỉ cuộc thi PUBLISHED trở đi; councilRequired=true khi áp dụng xét duyệt Hội đồng. groups: [{key, label, count}] trên toàn bộ kết quả lọc, không phụ thuộc trang, null khi không có groupBy. archive: {teams, students, universities, awards} của cuộc thi RESULTS_PUBLISHED hoặc ARCHIVED, còn lại null; không có điểm, thứ hạng nội bộ hay dữ liệu cá nhân / 400 VALIDATION_ERROR"
     },
     {
       "id": "API-17",
@@ -709,7 +709,7 @@
       "path": "/api/v1/competitions/{slug}/results",
       "roles": "Guest",
       "input": "Path: slug / Query: roundId",
-      "responses": "200 Chỉ đội AWARDED hoặc ADVANCED đã PUBLISHED, kèm awardTitle, huy hiệu trường, tóm tắt, liên kết sản phẩm; không có điểm hay thứ hạng cuối / 404 RESULTS_NOT_PUBLISHED (chưa công bố; kèm details.publishAt nếu đã hẹn giờ) / 404 NOT_FOUND (cuộc thi không tồn tại)"
+      "responses": "200 Chỉ đội AWARDED hoặc ADVANCED đã PUBLISHED, kèm awardTitle, medal (GOLD|SILVER|BRONZE hoặc null), huy hiệu trường, tóm tắt, photoUrl (ảnh đội đạt giải hoặc null), liên kết sản phẩm; extraAwards [{title, teamName, schools}] là giải phụ trao sau công bố, đội dừng bước có giải phụ chỉ nằm ở đây; không có điểm hay thứ hạng cuối / 404 RESULTS_NOT_PUBLISHED (chưa công bố; kèm details.publishAt nếu đã hẹn giờ) / 404 NOT_FOUND (cuộc thi không tồn tại)"
     },
     {
       "id": "API-20",
@@ -1021,7 +1021,7 @@
       "path": "/api/v1/teams/{teamId}/results",
       "roles": "Thành viên đội",
       "input": "Path: teamId",
-      "responses": "200 [{resultId, roundId, outcome (AWARDED|ADVANCED|ELIMINATED), awardTitle, councilComment, certificateAvailable, postChoice}] chỉ khi PUBLISHED / 404 RESULTS_NOT_PUBLISHED (chưa công bố) / 404 NOT_FOUND (đội khác)"
+      "responses": "200 [{resultId, roundId, outcome (AWARDED|ADVANCED|ELIMINATED), awardTitle, extraAwards (tên các giải phụ), medal (GOLD|SILVER|BRONZE hoặc null), councilComment, certificateAvailable, postChoice}] chỉ khi PUBLISHED / 404 RESULTS_NOT_PUBLISHED (chưa công bố) / 404 NOT_FOUND (đội khác)"
     },
     {
       "id": "API-40",
@@ -1605,7 +1605,7 @@
       "method": "POST",
       "path": "/api/v1/organizer/units",
       "roles": "Người dùng đã đăng nhập (đại diện đơn vị)",
-      "input": "Body: name, unitType (CLUB|STUDENT_ASSOC_BRANCH|YOUTH_UNION_BRANCH|STUDENT_ASSOCIATION|YOUTH_UNION), universityId (null với Đoàn, Hội thuộc cơ quan ĐHĐN), parentUnitId (bắt buộc), contactName, contactEmail, evidenceUrl",
+      "input": "Body: name, unitType (CLUB|STUDENT_ASSOC_BRANCH|YOUTH_UNION_BRANCH|STUDENT_ASSOCIATION|YOUTH_UNION), universityId (null với Đoàn, Hội thuộc cơ quan ĐHĐN), parentUnitId (bắt buộc), contactName, contactEmail, evidenceUrl. Có tệp minh chứng thì gửi multipart/form-data: profile (JSON, không có evidenceUrl) và evidence (PDF, PNG, JPEG hoặc WebP tối đa 10 MiB)",
       "responses": "201 status = PENDING, autoApproveAt sau 15 ngày, người gửi là LEAD / 400 VALIDATION_ERROR (cả khi thiếu cấp trên, cấp trên khác trường hoặc khác nhánh, hoặc loại đơn vị do Quản trị cấp) / 404 NOT_FOUND (không có cấp trên) / 409 CONFLICT (trùng tên đơn vị trong cùng trường hoặc cùng cấp ĐHĐN; cấp trên chưa duyệt hoặc đang tạm dừng)"
     },
     {
@@ -1620,7 +1620,7 @@
       "method": "GET | PATCH",
       "path": "/api/v1/organizer/units[/{unitId}]",
       "roles": "Thành viên BTC của đơn vị",
-      "input": "Path: unitId (PATCH) / Body (PATCH): các trường hồ sơ khi NEEDS_INFO, gồm parentUnitId",
+      "input": "Path: unitId (PATCH) / Body (PATCH): các trường hồ sơ khi NEEDS_INFO, gồm parentUnitId; gửi tệp minh chứng như API-77, bỏ qua thì giữ minh chứng cũ",
       "responses": "200 Danh sách đơn vị, trạng thái duyệt, lý do, autoApproveAt, suspendedAt, suspendedReason; PATCH khi NEEDS_INFO chuyển trạng thái về PENDING và tính lại 15 ngày / 400 VALIDATION_ERROR (hồ sơ chưa có cấp trên mà không chọn) / 404 NOT_FOUND / 409 CONFLICT (đơn vị không ở NEEDS_INFO)"
     },
     {
@@ -3058,7 +3058,7 @@
       "path": "/api/v1/me/submission-deadlines",
       "roles": "Người dùng đã đăng nhập",
       "input": "Query: limit (1–20, mặc định 5)",
-      "responses": "200 {data: [{teamId, teamName, competitionId, competitionTitle, roundId, roundName, submissionDeadline, state (NOT_STARTED|DRAFT|SUBMITTED|LINK_FIX_REQUIRED)}]}; chỉ đội đang là thành viên (left_at NULL), đội chưa rút, cuộc thi PUBLISHED, vòng OPEN còn hạn mà đội được dự (từ vòng 2 cần ADVANCED đã công bố ở vòng trước), sắp theo hạn gần nhất / 401 UNAUTHENTICATED / 400 VALIDATION_ERROR"
+      "responses": "200 {data: [{teamId, teamName, competitionId, competitionTitle, competitionBannerUrl, roundId, roundName, submissionDeadline, state (NOT_STARTED|DRAFT|SUBMITTED|LINK_FIX_REQUIRED)}]}; chỉ đội đang là thành viên (left_at NULL), đội chưa rút, cuộc thi PUBLISHED, vòng OPEN còn hạn mà đội được dự (từ vòng 2 cần ADVANCED đã công bố ở vòng trước), sắp theo hạn gần nhất / 401 UNAUTHENTICATED / 400 VALIDATION_ERROR"
     },
     {
       "id": "API-175",
@@ -3697,6 +3697,215 @@
       "roles": "Quản trị viên ĐHĐN",
       "input": "Header: X-CSRF-Token / Body: decision (APPROVE|REJECT), reason bắt buộc (1–500 ký tự sau khi trim)",
       "responses": "200 yêu cầu sau khi xử lý; APPROVE đổi system_role sang STAFF và ghi audit_logs SYSTEM_ROLE_CHANGED trong cùng giao dịch; cả hai quyết định đều báo người gửi, từ chối thì kèm lý do / 403 FORBIDDEN / 404 NOT_FOUND / 409 CONFLICT (đã xử lý; tài khoản bị khóa; còn đội thi hoặc đề tài đang mở)"
+    },
+    {
+      "id": "API-218",
+      "functions": [
+        "B02"
+      ],
+      "rules": [],
+      "title": "Đổi màu và hình giải thưởng của cuộc thi",
+      "method": "PUT",
+      "path": "/api/v1/organizer/competitions/{competitionId}/appearance",
+      "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao); đơn vị APPROVED, cuộc thi khác ARCHIVED",
+      "input": "Path: competitionId / Body: themeColor (#rrggbb hoặc null), prizeEmblem (NONE, MEDAL, CUP)",
+      "responses": "200 {themeColor, logoUrl, prizeEmblem, prizeImageUrl, resultsBackgroundUrl} / 400 VALIDATION_ERROR / 409 CONFLICT"
+    },
+    {
+      "id": "API-219",
+      "functions": [
+        "B02"
+      ],
+      "rules": [],
+      "title": "Tải lên hoặc thay logo, hình giải thưởng, ảnh nền kết quả",
+      "method": "PUT",
+      "path": "/api/v1/organizer/competitions/{competitionId}/appearance/{asset}",
+      "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao); đơn vị APPROVED, cuộc thi khác ARCHIVED",
+      "input": "Path: competitionId, asset (logo, prize-image, results-background) / multipart/form-data: một file PNG, JPEG hoặc WebP tối đa 5 MiB",
+      "responses": "200 {themeColor, logoUrl, prizeEmblem, prizeImageUrl, resultsBackgroundUrl} / 400 INVALID_FILE_TYPE, FILE_TOO_LARGE / 409 CONFLICT"
+    },
+    {
+      "id": "API-220",
+      "functions": [
+        "B02"
+      ],
+      "rules": [],
+      "title": "Gỡ logo, hình giải thưởng hoặc ảnh nền kết quả",
+      "method": "DELETE",
+      "path": "/api/v1/organizer/competitions/{competitionId}/appearance/{asset}",
+      "roles": "BTC của cuộc thi (Chủ trì, Cộng tác viên được giao); đơn vị APPROVED, cuộc thi khác ARCHIVED",
+      "input": "Path: competitionId, asset (logo, prize-image, results-background)",
+      "responses": "204 kể cả khi chưa có ảnh / 409 CONFLICT"
+    },
+    {
+      "id": "API-221",
+      "functions": [
+        "G02"
+      ],
+      "rules": [],
+      "title": "Xem logo, hình giải thưởng hoặc ảnh nền kết quả",
+      "method": "GET",
+      "path": "/api/v1/competitions/{slug}/appearance/{asset}",
+      "roles": "Guest, riêng DRAFT chỉ BTC đúng đơn vị",
+      "input": "Path: slug, asset (logo, prize-image, results-background) / Query: v (phiên bản ảnh)",
+      "responses": "200 image/png, image/jpeg hoặc image/webp; v khớp phiên bản hiện tại thì được nhớ 7 ngày, còn lại no-store / 404 NOT_FOUND khi thiếu ảnh hoặc không có quyền xem bản nháp"
+    },
+    {
+      "id": "API-222",
+      "functions": [
+        "B10"
+      ],
+      "rules": [],
+      "title": "Tải lên hoặc thay logo đơn vị",
+      "method": "PUT",
+      "path": "/api/v1/organizer/units/{unitId}/logo",
+      "roles": "Chủ trì của đơn vị APPROVED, không bị tạm dừng",
+      "input": "Path: unitId / multipart/form-data: một file PNG, JPEG hoặc WebP tối đa 5 MiB",
+      "responses": "200 {logoUrl} ghi audit_logs / 400 INVALID_FILE_TYPE, FILE_TOO_LARGE / 403 FORBIDDEN, UNIT_NOT_APPROVED / 404 NOT_FOUND / 429 RATE_LIMITED (10/phút/tài khoản, chung với API-77, API-78)"
+    },
+    {
+      "id": "API-223",
+      "functions": [
+        "B10"
+      ],
+      "rules": [],
+      "title": "Gỡ logo đơn vị",
+      "method": "DELETE",
+      "path": "/api/v1/organizer/units/{unitId}/logo",
+      "roles": "Chủ trì của đơn vị APPROVED, không bị tạm dừng",
+      "input": "Path: unitId",
+      "responses": "204 kể cả khi chưa có logo; gỡ xong dùng lại logo trường / 403 FORBIDDEN, UNIT_NOT_APPROVED / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-224",
+      "functions": [
+        "G01"
+      ],
+      "rules": [],
+      "title": "Xem logo đơn vị",
+      "method": "GET",
+      "path": "/api/v1/organizer-units/{unitId}/logo",
+      "roles": "Guest",
+      "input": "Path: unitId / Query: v (phiên bản ảnh)",
+      "responses": "200 image/png, image/jpeg hoặc image/webp; v khớp phiên bản hiện tại thì được nhớ 7 ngày, còn lại no-store / 404 NOT_FOUND khi chưa có logo hoặc đơn vị chưa APPROVED"
+    },
+    {
+      "id": "API-225",
+      "functions": [
+        "A01"
+      ],
+      "rules": [],
+      "title": "Mở tệp minh chứng của đơn vị",
+      "method": "GET",
+      "path": "/api/v1/organizer/units/{unitId}/evidence",
+      "roles": "Thành viên đơn vị; Chủ trì đơn vị quản lý trực tiếp; Quản trị viên ĐHĐN",
+      "input": "Path: unitId",
+      "responses": "200 application/pdf, image/png, image/jpeg hoặc image/webp, private, no-store / 404 NOT_FOUND khi không có tệp hoặc không có quyền"
+    },
+    {
+      "id": "API-226",
+      "functions": [
+        "B09"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Ảnh của các đội đạt giải",
+      "method": "GET",
+      "path": "/api/v1/organizer/rounds/{roundId}/results/photos",
+      "roles": "BTC (Chủ trì, Cộng tác viên của cuộc thi)",
+      "input": "Path: roundId",
+      "responses": "200 {items: [{resultId, teamName, awardTitle, medal, photoUrl}]}, chỉ kết quả AWARDED đã PUBLISHED / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-227",
+      "functions": [
+        "B09"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Tải lên hoặc thay ảnh đội đạt giải",
+      "method": "PUT",
+      "path": "/api/v1/organizer/rounds/{roundId}/results/{resultId}/photo",
+      "roles": "BTC (Chủ trì, Cộng tác viên của cuộc thi)",
+      "input": "Path: roundId, resultId / multipart: file (PNG, JPEG hoặc WebP, tối đa 5 MB)",
+      "responses": "200 {photoUrl} / 400 INVALID_FILE_TYPE, FILE_TOO_LARGE / 403 FORBIDDEN (đơn vị bị tạm dừng) / 404 NOT_FOUND / 409 CONFLICT (chưa công bố, đội không đạt giải hoặc cuộc thi đã lưu trữ) / 429 RATE_LIMITED (30 lần/phút/tài khoản)"
+    },
+    {
+      "id": "API-228",
+      "functions": [
+        "B09"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Gỡ ảnh đội đạt giải",
+      "method": "DELETE",
+      "path": "/api/v1/organizer/rounds/{roundId}/results/{resultId}/photo",
+      "roles": "BTC (Chủ trì, Cộng tác viên của cuộc thi)",
+      "input": "Path: roundId, resultId",
+      "responses": "204, kể cả khi chưa có ảnh; gỡ được cả khi cuộc thi đã lưu trữ / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-229",
+      "functions": [
+        "G03"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Xem ảnh đội đạt giải",
+      "method": "GET",
+      "path": "/api/v1/competitions/{slug}/results/{resultId}/photo",
+      "roles": "Guest",
+      "input": "Path: slug, resultId / Query: v (phiên bản ảnh)",
+      "responses": "200 image/png, image/jpeg hoặc image/webp; v khớp phiên bản hiện tại thì được nhớ 1 giờ, còn lại no-store / 404 NOT_FOUND khi chưa có ảnh hoặc kết quả chưa công bố"
+    },
+    {
+      "id": "API-230",
+      "functions": [
+        "B09"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Giải phụ của vòng và các đội nhận được giải",
+      "method": "GET",
+      "path": "/api/v1/organizer/rounds/{roundId}/extra-awards",
+      "roles": "BTC (Chủ trì, Cộng tác viên của cuộc thi)",
+      "input": "Path: roundId",
+      "responses": "200 {items: [{awardId, title, teamName}], teams: [{resultId, teamName}]}; teams là mọi đội có kết quả đã công bố, kể cả đội dừng bước / 404 NOT_FOUND"
+    },
+    {
+      "id": "API-231",
+      "functions": [
+        "B09"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Trao giải phụ cho một đội sau khi công bố",
+      "method": "POST",
+      "path": "/api/v1/organizer/rounds/{roundId}/extra-awards",
+      "roles": "BTC (Chủ trì)",
+      "input": "Path: roundId / Body: resultId, title (1 đến 100 ký tự)",
+      "responses": "201 {awardId, title, teamName}; ghi audit và gửi thông báo cho thành viên đội / 403 FORBIDDEN (Cộng tác viên, đơn vị bị tạm dừng) / 404 NOT_FOUND / 409 CONFLICT (chưa công bố, đội đã có giải cùng tên, quá 30 giải mỗi vòng hoặc cuộc thi đã lưu trữ)"
+    },
+    {
+      "id": "API-232",
+      "functions": [
+        "B09"
+      ],
+      "rules": [
+        "QT10"
+      ],
+      "title": "Gỡ giải phụ trao nhầm",
+      "method": "DELETE",
+      "path": "/api/v1/organizer/rounds/{roundId}/extra-awards/{awardId}",
+      "roles": "BTC (Chủ trì)",
+      "input": "Path: roundId, awardId",
+      "responses": "204 / 403 FORBIDDEN (Cộng tác viên, đơn vị bị tạm dừng) / 404 NOT_FOUND / 409 CONFLICT (cuộc thi đã lưu trữ)"
     }
   ],
   "socketEvents": [
