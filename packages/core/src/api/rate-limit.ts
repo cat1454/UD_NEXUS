@@ -29,6 +29,10 @@ export const RATE_LIMIT_RULES = {
   submissionCheck: { name: "submission_check", limit: 10, windowSeconds: ONE_MINUTE_SECONDS },
   /** Mời thành viên đơn vị: 10 lần/phút/tài khoản (API-79, API-205, API-206), mỗi lần gửi một email. */
   unitInvitation: { name: "unit_invitation", limit: 10, windowSeconds: ONE_MINUTE_SECONDS },
+  /** Gửi hồ sơ, minh chứng và logo đơn vị: đăng ký mở cho mọi tài khoản nên chặn tải tệp dồn dập. */
+  unitProfile: { name: "unit_profile", limit: 10, windowSeconds: ONE_MINUTE_SECONDS },
+  /** Ảnh đội đạt giải: đủ để tải lần lượt cho cả danh sách giải trong một phút (API-227). */
+  resultPhoto: { name: "result_photo", limit: 30, windowSeconds: ONE_MINUTE_SECONDS },
   /** Mức trần chung cho mọi request ghi đã đăng nhập: 300 lần/phút/tài khoản, cộng dồn với ngưỡng riêng. */
   accountWrite: { name: "account_write", limit: 300, windowSeconds: ONE_MINUTE_SECONDS },
   /** Tin nhắn kênh kết nối 7 ngày: 1 tin/giây/tài khoản, chung cho API-54 và WS-14 (T-100). */

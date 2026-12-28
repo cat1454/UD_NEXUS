@@ -11,26 +11,30 @@
 /// CHECK status IN ('PENDING','NEEDS_INFO','APPROVED','REJECTED'),
 /// CHECK bắt buộc review_note khi status IN ('NEEDS_INFO','REJECTED').
 model OrganizerUnit {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  universityId    String?   @map("university_id") @db.Uuid
-  parentId        String?   @map("parent_id") @db.Uuid
-  name            String    @db.VarChar(255)
-  unitType        String    @map("unit_type") @db.VarChar(20)
+  id               String    @id @default(uuid(7)) @db.Uuid
+  universityId     String?   @map("university_id") @db.Uuid
+  parentId         String?   @map("parent_id") @db.Uuid
+  name             String    @db.VarChar(255)
+  unitType         String    @map("unit_type") @db.VarChar(20)
   /// Trống khi Quản trị ĐHĐN vừa cấp đơn vị và Chủ trì đầu tiên chưa nhận lời mời.
-  contactUserId   String?   @map("contact_user_id") @db.Uuid
-  evidenceUrl     String?   @map("evidence_url") @db.Text
-  status          String    @default("PENDING") @db.VarChar(12)
-  reviewNote      String?   @map("review_note") @db.Text
-  reviewedById    String?   @map("reviewed_by_id") @db.Uuid
-  reviewedAt      DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  contactUserId    String?   @map("contact_user_id") @db.Uuid
+  /// Minh chứng là đường dẫn hoặc tệp tải lên, không giữ cả hai (CHECK viết tay).
+  evidenceUrl      String?   @map("evidence_url") @db.Text
+  evidenceFileKey  String?   @map("evidence_file_key") @db.VarChar(255)
+  evidenceFileName String?   @map("evidence_file_name") @db.VarChar(255)
+  logoFileKey      String?   @map("logo_file_key") @db.VarChar(255)
+  status           String    @default("PENDING") @db.VarChar(12)
+  reviewNote       String?   @map("review_note") @db.Text
+  reviewedById     String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt       DateTime? @map("reviewed_at") @db.Timestamptz(6)
   /// Lần gửi hồ sơ gần nhất, mốc tính hạn 7 ngày của đơn vị quản lý trực tiếp (ADR-44, T-432).
-  submittedAt     DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  contactName     String    @map("contact_name") @db.VarChar(120)
-  contactEmail    String    @map("contact_email") @db.VarChar(255)
-  suspendedAt     DateTime? @map("suspended_at") @db.Timestamptz(6)
-  suspendedReason String?   @map("suspended_reason") @db.Text
-  suspendedById   String?   @map("suspended_by_id") @db.Uuid
+  submittedAt      DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  contactName      String    @map("contact_name") @db.VarChar(120)
+  contactEmail     String    @map("contact_email") @db.VarChar(255)
+  suspendedAt      DateTime? @map("suspended_at") @db.Timestamptz(6)
+  suspendedReason  String?   @map("suspended_reason") @db.Text
+  suspendedById    String?   @map("suspended_by_id") @db.Uuid
 
   university   University?       @relation(fields: [universityId], references: [id], onDelete: Restrict)
   parent       OrganizerUnit?    @relation("OrganizerUnitTree", fields: [parentId], references: [id], onDelete: Restrict)
@@ -97,29 +101,35 @@ model CompetitionOrganizer {
 /// Viết tay trong migration: CHECK template, status, min_team_size >= 1,
 /// max_team_size >= min_team_size, min_universities >= 1 và min_universities <= max_team_size.
 model Competition {
-  councilRequired      Boolean  @default(false) @map("council_required")
-  id                   String   @id @default(uuid(7)) @db.Uuid
-  organizerUnitId      String   @map("organizer_unit_id") @db.Uuid
-  slug                 String   @unique @db.VarChar(120)
-  title                String   @db.VarChar(255)
-  template             String   @db.VarChar(25)
-  status               String   @default("DRAFT") @db.VarChar(20)
-  field                String?  @db.VarChar(50)
-  registrationDeadline DateTime @map("registration_deadline") @db.Timestamptz(6)
-  minTeamSize          Int      @map("min_team_size") @db.SmallInt
-  maxTeamSize          Int      @map("max_team_size") @db.SmallInt
-  minUniversities      Int      @default(1) @map("min_universities") @db.SmallInt
-  rulesFileKey         String?  @map("rules_file_key") @db.VarChar(255)
-  bannerFileKey        String?  @map("banner_file_key") @db.VarChar(255)
-  dropPrompt           String?  @map("drop_prompt") @db.Text
-  dropPromptQuestions  Json     @default("[]") @map("drop_prompt_questions") @db.JsonB
-  createdById          String   @map("created_by_id") @db.Uuid
-  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  eligibilitySummary   String?  @map("eligibility_summary") @db.Text
-  prizeStructure       String?  @map("prize_structure") @db.Text
+  councilRequired          Boolean  @default(false) @map("council_required")
+  id                       String   @id @default(uuid(7)) @db.Uuid
+  organizerUnitId          String   @map("organizer_unit_id") @db.Uuid
+  slug                     String   @unique @db.VarChar(120)
+  title                    String   @db.VarChar(255)
+  template                 String   @db.VarChar(25)
+  status                   String   @default("DRAFT") @db.VarChar(20)
+  field                    String?  @db.VarChar(50)
+  registrationDeadline     DateTime @map("registration_deadline") @db.Timestamptz(6)
+  minTeamSize              Int      @map("min_team_size") @db.SmallInt
+  maxTeamSize              Int      @map("max_team_size") @db.SmallInt
+  minUniversities          Int      @default(1) @map("min_universities") @db.SmallInt
+  rulesFileKey             String?  @map("rules_file_key") @db.VarChar(255)
+  bannerFileKey            String?  @map("banner_file_key") @db.VarChar(255)
+  /// Giao diện riêng do BTC chọn; CHECK #rrggbb và NONE/MEDAL/CUP viết tay trong migration.
+  themeColor               String?  @map("theme_color") @db.VarChar(7)
+  logoFileKey              String?  @map("logo_file_key") @db.VarChar(255)
+  prizeEmblem              String   @default("NONE") @map("prize_emblem") @db.VarChar(10)
+  prizeImageFileKey        String?  @map("prize_image_file_key") @db.VarChar(255)
+  resultsBackgroundFileKey String?  @map("results_background_file_key") @db.VarChar(255)
+  dropPrompt               String?  @map("drop_prompt") @db.Text
+  dropPromptQuestions      Json     @default("[]") @map("drop_prompt_questions") @db.JsonB
+  createdById              String   @map("created_by_id") @db.Uuid
+  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  eligibilitySummary       String?  @map("eligibility_summary") @db.Text
+  prizeStructure           String?  @map("prize_structure") @db.Text
   /// Hiện công khai (T-440); không cấp quyền đăng nhập hay quyền BTC.
-  contactEmail         String?  @map("contact_email") @db.VarChar(254)
+  contactEmail             String?  @map("contact_email") @db.VarChar(254)
 
   organizerUnit  OrganizerUnit          @relation(fields: [organizerUnitId], references: [id], onDelete: Restrict)
   createdBy      User                   @relation("CompetitionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
