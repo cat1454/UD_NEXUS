@@ -46,16 +46,45 @@ const LECTURER_STEPS = [...STEPS, "Xác minh email cán bộ"] as const;
 export function LoginSteps({ current, audience = "student" }: StepsProps) {
   const steps = audience === "lecturer" ? LECTURER_STEPS : STEPS;
   return (
-    <ol className="mb-5 flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Các bước">
+    <ol className="mb-5 flex items-center gap-2 text-sm" aria-label="Các bước">
       {steps.map((label, index) => {
-        const isCurrent = index + 1 === current;
+        const stepNumber = index + 1;
+        const isCurrent = stepNumber === current;
+        const isDone = current > 0 && stepNumber < current;
         return (
           <li
             key={label}
             aria-current={isCurrent ? "step" : undefined}
-            className={isCurrent ? "font-semibold text-primary" : "text-muted"}
+            className={cx(
+              "flex min-w-0 items-center gap-2",
+              index < steps.length - 1 ? "flex-1" : "shrink-0",
+            )}
           >
-            {index + 1}. {label}
+            <span
+              className={cx(
+                "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                isDone
+                  ? "bg-success-subtle text-success"
+                  : isCurrent
+                    ? "bg-primary text-white"
+                    : "border border-border-control bg-surface text-muted",
+              )}
+            >
+              {isDone && <Icon name="check" className="size-3.5" />}
+              <span className={isDone ? "sr-only" : undefined}>{stepNumber}</span>
+              <span className="sr-only">. </span>
+            </span>
+            <span
+              className={cx(
+                "text-xs sm:text-sm",
+                isCurrent ? "font-semibold text-primary" : "text-muted",
+              )}
+            >
+              {label}
+            </span>
+            {index < steps.length - 1 && (
+              <span aria-hidden="true" className="h-px min-w-2 flex-1 bg-border" />
+            )}
           </li>
         );
       })}

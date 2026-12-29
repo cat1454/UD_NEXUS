@@ -10,7 +10,13 @@ import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 
 import { ActionMenu, type ActionMenuItem } from "./action-menu";
-import { initialsOf, timeLeftLabel, type TimeLeftSnapshot, type TimeLeftTone } from "./chat-model";
+import {
+  aliasAvatarTone,
+  initialsOf,
+  timeLeftLabel,
+  type TimeLeftSnapshot,
+  type TimeLeftTone,
+} from "./chat-model";
 
 const BAR_TONE: Record<TimeLeftTone, string> = {
   normal: "bg-primary",
@@ -36,7 +42,8 @@ export function AliasAvatar({
     <span
       aria-hidden="true"
       className={cx(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-primary-subtle font-semibold text-primary",
+        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold",
+        aliasAvatarTone(name),
         size === "lg" ? "size-11 text-sm" : "size-10 text-sm",
       )}
     >

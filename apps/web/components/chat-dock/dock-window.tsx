@@ -6,7 +6,11 @@ import { forwardRef, type KeyboardEvent, type ReactNode, type Ref } from "react"
 
 import { ActionMenu, type ActionMenuItem } from "@/components/drop/chat/action-menu";
 import { TimeLeftBar } from "@/components/drop/chat/channel-parts";
-import { initialsOf, type TimeLeftSnapshot } from "@/components/drop/chat/chat-model";
+import {
+  aliasAvatarTone,
+  initialsOf,
+  type TimeLeftSnapshot,
+} from "@/components/drop/chat/chat-model";
 import { Icon } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
 
@@ -49,7 +53,8 @@ export function DockAvatar({
     <span
       aria-hidden="true"
       className={cx(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-primary-subtle font-semibold text-primary",
+        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold",
+        name ? aliasAvatarTone(name) : "bg-primary-subtle text-primary",
         size === "lg" ? "size-12 text-base" : "size-8 text-sm",
       )}
     >

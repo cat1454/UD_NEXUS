@@ -62,24 +62,36 @@ export function ResearchQueueView({ role }: { readonly role: keyof typeof QUEUES
 
   return (
     <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6">
-      <header className="flex flex-col gap-1">
+      <header className="flex flex-col gap-1 border-b border-border pb-4">
         <h1 className="text-2xl text-text">{queue.title}</h1>
         <p className="max-w-prose text-muted">{queue.description}</p>
       </header>
-      <div role="group" aria-label="Lọc theo việc cần làm" className="flex flex-wrap gap-2">
-        {tabs.map((tab) => (
-          <Button
-            key={tab.label}
-            size="sm"
-            variant={tab.status === status ? "primary" : "secondary"}
-            aria-pressed={tab.status === status}
-            onClick={() =>
-              replaceUrlParams({ status: choiceParam(tab.status, defaultStatus), page: "" })
-            }
-          >
-            {tab.label}
-          </Button>
-        ))}
+      <div
+        role="group"
+        aria-label="Lọc theo việc cần làm"
+        className="inline-flex w-fit flex-wrap gap-1 rounded-md bg-surface-sunken p-1"
+      >
+        {tabs.map((tab) => {
+          const isActive = tab.status === status;
+          return (
+            <Button
+              key={tab.label}
+              size="sm"
+              variant={isActive ? "primary" : "text"}
+              aria-pressed={isActive}
+              className={
+                isActive
+                  ? "shadow-xs"
+                  : "not-aria-pressed:text-muted hover:bg-surface/70 hover:text-text"
+              }
+              onClick={() =>
+                replaceUrlParams({ status: choiceParam(tab.status, defaultStatus), page: "" })
+              }
+            >
+              {tab.label}
+            </Button>
+          );
+        })}
       </div>
       <section aria-labelledby="research-queue-heading" className="flex min-w-0 flex-col gap-4">
         <h2 id="research-queue-heading" className="sr-only">

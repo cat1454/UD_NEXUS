@@ -32,31 +32,31 @@ export function PrizeSection({ prizes, competitionId, appearance }: PrizeSection
   return (
     <section aria-labelledby="prizes-heading" className="flex min-w-0 flex-col gap-2">
       <div
-        className="relative min-w-0 overflow-hidden rounded-xl p-6 sm:p-10"
+        className="relative min-w-0 overflow-hidden rounded-xl p-4 sm:p-6"
         style={competitionStage(competitionId, appearance?.themeColor)}
       >
-        <h2 id="prizes-heading" className="text-xl font-semibold">
+        <h2 id="prizes-heading" className="text-base font-semibold opacity-90">
           Cơ cấu giải thưởng
         </h2>
         {lead !== undefined && (
           <div
             data-podium-rank={lead.medal === null ? undefined : RANKS[lead.medal]}
             className={cx(
-              "mt-8 grid min-w-0 items-end gap-x-8 gap-y-6",
-              hasPrizeEmblem(appearance) && "sm:grid-cols-[minmax(0,1fr)_11rem]",
+              "mt-3 grid min-w-0 items-end gap-x-6 gap-y-4",
+              hasPrizeEmblem(appearance) && "sm:grid-cols-[minmax(0,1fr)_8.5rem]",
             )}
           >
-            <div className="flex min-w-0 flex-col gap-2">
-              <h3 className="text-xl font-semibold text-(--stage-accent) sm:text-2xl">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <h3 className="text-lg font-semibold text-(--stage-accent) sm:text-xl">
                 {lead.item.title}
               </h3>
               {lead.item.amount !== null && (
-                <p className="text-4xl leading-none font-bold tracking-[-0.03em] tabular-nums [overflow-wrap:anywhere] sm:text-6xl">
+                <p className="text-3xl leading-none font-bold tracking-[-0.025em] tabular-nums [overflow-wrap:anywhere] sm:text-4xl">
                   {lead.item.amount}
                 </p>
               )}
               {lead.item.perks !== null && (
-                <p className="mt-2 max-w-[40ch] text-lg leading-snug [overflow-wrap:anywhere]">
+                <p className="mt-1 max-w-[44ch] text-sm leading-snug [overflow-wrap:anywhere] sm:text-base">
                   {lead.item.perks}
                 </p>
               )}
@@ -64,7 +64,7 @@ export function PrizeSection({ prizes, competitionId, appearance }: PrizeSection
             <PrizeEmblem
               appearance={appearance}
               medal={lead.medal}
-              className="order-first w-28 sm:order-last sm:-mt-14 sm:w-full"
+              className="w-20 order-first sm:order-last sm:-mt-10 sm:w-full"
             />
           </div>
         )}
@@ -76,25 +76,23 @@ export function PrizeSection({ prizes, competitionId, appearance }: PrizeSection
             <li
               key={`${item.title}-${item.amount ?? ""}`}
               data-podium-rank={medal === null ? undefined : RANKS[medal]}
-              className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 py-5"
+              className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5 py-2.5"
             >
               <PrizeEmblem
                 appearance={appearance?.prizeImageUrl ? null : appearance}
                 medal={medal}
-                className="w-12 sm:w-14"
+                className="w-9 sm:w-10"
               />
               <div className="min-w-0 flex-1 basis-48">
-                <h3 className="text-lg font-semibold text-text [overflow-wrap:anywhere]">
+                <h3 className="text-base font-semibold text-text [overflow-wrap:anywhere]">
                   {item.title}
                 </h3>
                 {item.perks !== null && (
-                  <p className="text-base text-muted [overflow-wrap:anywhere]">{item.perks}</p>
+                  <p className="text-sm text-muted [overflow-wrap:anywhere]">{item.perks}</p>
                 )}
               </div>
               {item.amount !== null && (
-                <p className="text-2xl font-bold text-text tabular-nums sm:text-3xl">
-                  {item.amount}
-                </p>
+                <p className="text-lg font-bold text-text tabular-nums sm:text-xl">{item.amount}</p>
               )}
             </li>
           ))}
@@ -102,7 +100,7 @@ export function PrizeSection({ prizes, competitionId, appearance }: PrizeSection
       )}
 
       {notes.length > 0 && (
-        <div className="flex flex-col gap-1 pt-3 text-base text-text">
+        <div className="flex flex-col gap-1 pt-2 text-sm text-muted">
           {notes.map((note) => (
             <p key={note} className="[overflow-wrap:anywhere]">
               {note}

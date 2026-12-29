@@ -9,6 +9,7 @@ import {
   ErrorAlert,
   Icon,
   LoadingSkeleton,
+  SelectField,
   StatusBadge,
 } from "@/components/ui";
 import {
@@ -764,16 +765,13 @@ function FacultyDecision({
         }}
       >
         <p>Đối chiếu đủ {team.judging.memberIds.length} thành viên. Không ghi thông tin cá nhân.</p>
-        <label>
-          Kết luận
-          <select name="status" required defaultValue="">
-            <option disabled value="">
-              Chọn kết luận
-            </option>
-            <option value="CONFLICT">Có xung đột</option>
-            <option value="CLEARED">Không xung đột</option>
-          </select>
-        </label>
+        <SelectField label="Kết luận" name="status" required defaultValue="">
+          <option disabled value="">
+            Chọn kết luận
+          </option>
+          <option value="CONFLICT">Có xung đột</option>
+          <option value="CLEARED">Không xung đột</option>
+        </SelectField>
         <label>
           Lý do
           <textarea name="reason" required maxLength={500} />

@@ -7,7 +7,7 @@ import { createPrismaClient } from "@ud-nexus/db";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 
 import { createSession, SESSION_COOKIE } from "../lib/auth/session";
-import { expectNoWcagViolations } from "./axe";
+import { expectNoWcagViolationsFullPage } from "./axe";
 
 const main = (page: Page) => page.getByRole("main");
 
@@ -61,27 +61,27 @@ test("đăng đề tài, ứng tuyển, nhận sinh viên rồi mở bản nháp
     await expect(post.getByRole("button", { name: "Đăng", exact: true })).toBeDisabled();
     await post.getByLabel("Tên đề tài").fill(title);
     await post.getByLabel("Mô tả").fill("Đo mực nước bằng cảm biến giá rẻ.\nCần biết lập trình C.");
-    await expectNoWcagViolations(lecturerPage, info);
+    await expectNoWcagViolationsFullPage(lecturerPage, info);
     await post.getByRole("button", { name: "Đăng", exact: true }).click();
     await expect(main(lecturerPage).getByRole("heading", { name: title })).toBeVisible();
 
     await studentPage.goto(`/research/topics?q=${namespace}`);
     await expect(main(studentPage).getByText("Trần Văn Minh")).toBeVisible();
     await expectNoOverflow(studentPage);
-    await expectNoWcagViolations(studentPage, info);
+    await expectNoWcagViolationsFullPage(studentPage, info);
     await main(studentPage)
       .getByRole("button", { name: `Ứng tuyển ${title}` })
       .click();
     const apply = studentPage.getByRole("dialog");
     await apply.getByLabel("Lời nhắn cho giảng viên").fill("Em đã làm đồ án vi điều khiển.");
-    await expectNoWcagViolations(studentPage, info);
+    await expectNoWcagViolationsFullPage(studentPage, info);
     await apply.getByRole("button", { name: "Gửi đơn" }).click();
     await expect(main(studentPage).getByText("Chờ giảng viên trả lời")).toBeVisible();
 
     await lecturerPage.reload();
     await expect(main(lecturerPage).getByText("Em đã làm đồ án vi điều khiển.")).toBeVisible();
     await expectNoOverflow(lecturerPage);
-    await expectNoWcagViolations(lecturerPage, info);
+    await expectNoWcagViolationsFullPage(lecturerPage, info);
     await main(lecturerPage).getByRole("button", { name: "Nhận Phạm Minh Anh" }).click();
     await lecturerPage.getByRole("dialog").getByRole("button", { name: "Nhận sinh viên" }).click();
     await expect(main(lecturerPage).getByText(/^Đã nhận Phạm Minh Anh/)).toBeVisible();

@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
-import { expectNoWcagViolations } from "./axe";
+import { expectNoWcagViolations, expectNoWcagViolationsFullPage } from "./axe";
 import { setPlaceholderSessionCookie } from "./session-cookie";
 
 const SLUG = "ud-hackathon-2026";
@@ -314,7 +314,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     await page.goto(`/competitions/${SLUG}`);
     await expect(note).toBeVisible();
     await expectNoHorizontalOverflow(page);
-    await expectNoWcagViolations(page, info);
+    await expectNoWcagViolationsFullPage(page, info);
 
     councilRequired = false;
     await page.reload();
@@ -363,7 +363,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     await expect(dropLink).toHaveAttribute("href", `/drop?competitionId=${COMPETITION_ID}`);
 
     await expectNoHorizontalOverflow(page);
-    await expectNoWcagViolations(page, info);
+    await expectNoWcagViolationsFullPage(page, info);
   });
 
   test("Tài khoản STAFF không nhận 2 liên kết CTA, bị vô hiệu hóa và thấy giải thích lý do", async ({
@@ -384,7 +384,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     await expect(page.getByTestId("registration-note")).toContainText("sinh viên");
 
     await expectNoHorizontalOverflow(page);
-    await expectNoWcagViolations(page, info);
+    await expectNoWcagViolationsFullPage(page, info);
   });
 
   test("Trang 404 khi cuộc thi không tồn tại hoặc DRAFT ngoài BTC, đạt WCAG 2.2 AA", async ({
@@ -437,7 +437,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     await expect(page.getByRole("link", { name: "Đã có đội" })).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);
-    await expectNoWcagViolations(page, info);
+    await expectNoWcagViolationsFullPage(page, info);
   });
 
   for (const status of ["JUDGING", "RESULTS_STAGED", "RESULTS_PUBLISHED", "ARCHIVED"] as const) {
@@ -541,7 +541,7 @@ test.describe("SC-02 Chi tiết cuộc thi (/competitions/[slug])", () => {
     await expect(page.getByText("Chưa có tệp thể lệ PDF.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Tải thể lệ PDF" })).toHaveCount(0);
     expect(rulesFileRequests).toBe(0);
-    await expectNoWcagViolations(page, info);
+    await expectNoWcagViolationsFullPage(page, info);
   });
 
   test("Lỗi mạng: hiện thông báo thân thiện có nút thử lại và phục hồi khi mạng về", async ({

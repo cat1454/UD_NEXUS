@@ -7,6 +7,7 @@ import {
   buildCompetitionsApiUrl,
   parsePortalFilters,
   type CompetitionListResponse,
+  type CompetitionPortalFilters,
 } from "@/components/competitions/portal-model";
 import { loadCompetitionFacets } from "@/lib/competitions/portal-facets";
 import { getPrisma } from "@/lib/db";
@@ -36,6 +37,21 @@ function toSearchParams(query: Record<string, string | string[] | undefined>): U
   return params;
 }
 
+const flagParam = (isOn: boolean) => (isOn ? ("true" as const) : undefined);
+
+function toFacetQuery(filters: CompetitionPortalFilters) {
+  return {
+    phase: filters.phase,
+    status: filters.status || undefined,
+    organizerUnitId: filters.organizerUnitId || undefined,
+    field: filters.field,
+    keyword: filters.keyword,
+    closingSoon: flagParam(filters.closingSoon),
+    singleSchool: flagParam(filters.singleSchool),
+    hasDropSession: flagParam(filters.hasDropSession),
+  };
+}
+
 // Không bọc Suspense: trang luôn dựng theo từng request, bọc lại chỉ làm khung chờ hiện trước nội dung đã có.
 export default async function CompetitionsPage({ searchParams }: CompetitionsPageProps) {
   const filters = parsePortalFilters(toSearchParams(await searchParams));
@@ -43,7 +59,7 @@ export default async function CompetitionsPage({ searchParams }: CompetitionsPag
   const [viewer, body, facets] = await Promise.all([
     getViewer(),
     readInitialJson(listCompetitions, apiUrl),
-    loadCompetitionFacets(getPrisma(), filters.phase, new Date()),
+    loadCompetitionFacets(getPrisma(), toFacetQuery(filters), new Date()),
   ]);
   return (
     <CompetitionPortal

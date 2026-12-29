@@ -452,13 +452,13 @@ export function NotificationsView({
       <div
         role="tablist"
         aria-label="Thông báo"
-        className="mb-4 grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto"
+        className="mb-4 flex flex-wrap gap-1 border-b border-border"
       >
         <Button
-          variant="secondary"
+          variant="text"
           role="tab"
           aria-selected={tab === "list"}
-          className="min-h-touch rounded-md border text-sm max-sm:px-2.5 sm:px-4 aria-selected:border-primary aria-selected:bg-primary-subtle aria-selected:font-semibold aria-selected:text-primary aria-selected:hover:border-primary aria-selected:hover:bg-primary-subtle aria-selected:hover:text-primary"
+          className="-mb-px min-h-touch rounded-none border-b-2 border-transparent px-4 text-sm not-aria-selected:text-muted hover:bg-transparent hover:text-text aria-selected:border-primary aria-selected:font-semibold aria-selected:text-primary"
           onClick={() => setTab("list")}
         >
           Thông báo
@@ -472,10 +472,10 @@ export function NotificationsView({
           )}
         </Button>
         <Button
-          variant="secondary"
+          variant="text"
           role="tab"
           aria-selected={tab === "settings"}
-          className="min-h-touch rounded-md border text-sm max-sm:px-2.5 sm:px-4 aria-selected:border-primary aria-selected:bg-primary-subtle aria-selected:font-semibold aria-selected:text-primary aria-selected:hover:border-primary aria-selected:hover:bg-primary-subtle aria-selected:hover:text-primary"
+          className="-mb-px min-h-touch rounded-none border-b-2 border-transparent px-4 text-sm not-aria-selected:text-muted hover:bg-transparent hover:text-text aria-selected:border-primary aria-selected:font-semibold aria-selected:text-primary"
           onClick={() => setTab("settings")}
         >
           Cài đặt kênh nhận
@@ -498,12 +498,12 @@ export function NotificationsView({
       {tab === "list" ? (
         <section aria-label="Danh sách thông báo" className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-md bg-surface-sunken p-1">
               <Button
-                variant="secondary"
+                variant="text"
                 size="sm"
                 aria-pressed={!unreadOnly}
-                className="aria-pressed:border-primary aria-pressed:bg-primary-subtle aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:hover:border-primary aria-pressed:hover:bg-primary-subtle aria-pressed:hover:text-primary"
+                className="min-h-touch rounded-sm not-aria-pressed:text-muted hover:bg-surface/70 hover:text-text aria-pressed:bg-surface aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-xs"
                 onClick={() => {
                   setUnreadOnly(false);
                   setPage(1);
@@ -512,10 +512,10 @@ export function NotificationsView({
                 Tất cả
               </Button>
               <Button
-                variant="secondary"
+                variant="text"
                 size="sm"
                 aria-pressed={unreadOnly}
-                className="aria-pressed:border-primary aria-pressed:bg-primary-subtle aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:hover:border-primary aria-pressed:hover:bg-primary-subtle aria-pressed:hover:text-primary"
+                className="min-h-touch rounded-sm not-aria-pressed:text-muted hover:bg-surface/70 hover:text-text aria-pressed:bg-surface aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-xs"
                 onClick={() => {
                   setUnreadOnly(true);
                   setPage(1);
@@ -576,10 +576,10 @@ export function NotificationsView({
                 return (
                   <li
                     key={notice.id}
-                    className={`min-w-0 p-4 ${notice.readAt ? "" : "bg-primary-subtle/40"}`}
+                    className={`min-w-0 p-4 ${notice.readAt ? "" : "border-l-4 border-l-primary bg-primary-subtle/35"}`}
                   >
                     <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 [overflow-wrap:anywhere]">
+                      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                         <p className="font-semibold">
                           {!notice.readAt && (
                             <span className="mr-2 inline-flex items-center gap-1 text-xs text-primary">

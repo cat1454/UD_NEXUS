@@ -181,3 +181,17 @@ export async function loadMyActiveTeams(userId: string): Promise<MyTeamSummaryIt
     };
   });
 }
+
+/** Đếm số tin tuyển thành viên đang mở của cuộc thi (chỉ trả số lượng, giữ riêng tư tên đội cho Khách — T-423). */
+export async function countOpenRecruitmentsForCompetition(
+  competitionId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  return getPrisma().teamRecruitment.count({
+    where: {
+      status: "OPEN",
+      applyDeadline: { gt: now },
+      team: { competitionId, status: { not: "WITHDRAWN" } },
+    },
+  });
+}

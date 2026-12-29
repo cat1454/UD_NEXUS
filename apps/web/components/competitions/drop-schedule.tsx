@@ -21,24 +21,24 @@ export function DropSchedule({
   const ordered = [...sessions].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const days = groupByVnDay(ordered, (session) => session.startsAt) ?? [];
   return (
-    <ul className="flex flex-col gap-6">
+    <ul className="flex flex-col gap-4">
       {days.map((day) => (
-        <li key={day.key} className="flex flex-col gap-3">
+        <li key={day.key} className="flex flex-col gap-2">
           <DayHeading iso={day.iso} nowMs={nowMs} />
           {groupByBatch(day.items).map(({ batch, items }) => (
-            <div key={batch} className="flex flex-col gap-2">
+            <div key={batch} className="flex flex-col gap-1.5">
               <p className="text-sm text-muted">
                 {batch === 0 ? "Phiên chính thức" : `Phiên bổ sung đợt ${batch}`}
               </p>
-              <ul className="flex flex-wrap gap-2">
+              <ul className="flex flex-wrap gap-1.5">
                 {items.map((session) => (
                   <li
                     key={session.id}
-                    className="flex min-h-10 items-center gap-2 rounded-md bg-surface-sunken px-3"
+                    className="flex min-h-8 items-center gap-2 rounded-md bg-surface-sunken px-2.5"
                   >
                     <time
                       dateTime={session.startsAt}
-                      className="text-base font-semibold text-text tabular-nums"
+                      className="text-sm font-semibold text-text tabular-nums"
                     >
                       {vnDateParts(session.startsAt)?.time}
                     </time>

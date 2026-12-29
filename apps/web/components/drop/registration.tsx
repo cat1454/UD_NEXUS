@@ -801,9 +801,9 @@ function Editor({
             </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block font-medium text-text">
-              {team ? "Mảng đội đang cần" : "Thế mạnh của bạn"}
+          <div className="grid items-end gap-4 sm:grid-cols-2">
+            <label className="flex flex-col font-medium text-text">
+              <span>{team ? "Mảng đội đang cần" : "Thế mạnh của bạn"}</span>
               <select
                 className={fieldClass}
                 value={axis}
@@ -823,8 +823,10 @@ function Editor({
               </select>
             </label>
 
-            <label className="block font-medium text-text">
-              Mảng dự phòng <span className="font-normal text-muted">(tùy chọn)</span>
+            <label className="flex flex-col font-medium text-text">
+              <span>
+                Mảng dự phòng <span className="font-normal text-muted">(tùy chọn)</span>
+              </span>
               <select
                 className={fieldClass}
                 value={second}

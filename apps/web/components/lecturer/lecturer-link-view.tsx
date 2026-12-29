@@ -51,16 +51,54 @@ function Notice({ title, children }: { readonly title: string; readonly children
   );
 }
 
+const LINK_STEPS = [
+  { label: "Đăng nhập Google", status: "done" },
+  { label: "Chấp thuận dữ liệu", status: "done" },
+  { label: "Xác minh email cán bộ", status: "current" },
+] as const;
+
 export function LecturerLinkView({ state }: { readonly state: LecturerLinkState }) {
   return (
     <section className="mx-auto flex w-full max-w-xl min-w-0 flex-col gap-6">
-      <header className="flex flex-col gap-1">
+      <header className="flex flex-col gap-1 border-b border-border pb-4">
         <h1 className="text-2xl font-semibold text-text">Liên kết email cán bộ</h1>
         <p className="text-muted">
           Xác minh một lần để mở khu Giảng viên. Những lần sau bạn chỉ cần đăng nhập bằng tài khoản
           Google đang dùng.
         </p>
       </header>
+      <ol aria-label="Tiến trình liên kết" className="flex items-center gap-2">
+        {LINK_STEPS.map((step, index) => (
+          <li
+            key={step.label}
+            aria-current={step.status === "current" ? "step" : undefined}
+            className={`flex min-w-0 items-center gap-2 ${index < LINK_STEPS.length - 1 ? "flex-1" : "shrink-0"}`}
+          >
+            <span
+              aria-hidden="true"
+              className={
+                step.status === "done"
+                  ? "inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-success-subtle text-success"
+                  : "inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white"
+              }
+            >
+              {step.status === "done" ? <Icon name="check" className="size-3.5" /> : index + 1}
+            </span>
+            <span
+              className={
+                step.status === "current"
+                  ? "truncate text-xs font-semibold text-text sm:text-sm"
+                  : "truncate text-xs text-muted max-sm:sr-only sm:text-sm"
+              }
+            >
+              {step.label}
+            </span>
+            {index < LINK_STEPS.length - 1 && (
+              <span aria-hidden="true" className="h-px flex-1 bg-border" />
+            )}
+          </li>
+        ))}
+      </ol>
       {state.kind === "verify" && <VerifyForm />}
       {state.kind === "request" && <RequestCard state={state} />}
       {state.kind === "pending" && (

@@ -24,6 +24,18 @@ import {
 /** Danh sách dài hơn mức này thì thu gọn, mục đang chọn luôn hiện. */
 const VISIBLE_OPTIONS = 6;
 
+/**
+ * Hết hạn trong 7 ngày và Sắp có phiên ghép đội chỉ có nghĩa khi cuộc thi còn nhận đăng ký, nên chọn
+ * trạng thái muộn hơn thì bỏ hai điều kiện đó thay vì ra danh sách rỗng.
+ */
+export function statusPatch(
+  status: CompetitionPortalFilters["status"],
+): Partial<CompetitionPortalFilters> {
+  return status === "" || status === "PUBLISHED"
+    ? { status }
+    : { status, closingSoon: false, hasDropSession: false };
+}
+
 export interface CompetitionFiltersProps {
   readonly filters: CompetitionPortalFilters;
   readonly facets: CompetitionFacets;
@@ -115,7 +127,7 @@ export function CompetitionFilters({
             key: option.value,
             label: option.label,
             isSelected: filters.status === option.value,
-            onSelect: () => apply({ status: option.value }),
+            onSelect: () => apply(statusPatch(option.value)),
           })),
         ]}
       />

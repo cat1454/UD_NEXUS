@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { Button } from "./button";
 import { DataTable } from "./data-table";
+import { SelectField } from "./select-field";
 import { STATUS_DEFINITIONS, describeStatus } from "./status";
 import { StatusBadge } from "./status-badge";
 import { TextField } from "./text-field";
@@ -125,6 +126,76 @@ describe("TextField", () => {
     ["chuỗi rỗng", ""],
   ])("error và hint = %s: không báo lỗi, không thêm đoạn trống", (_name, empty) => {
     const markup = html(<TextField label="Tên" id="e" error={empty} hint={empty} />);
+    expect(markup).not.toContain("aria-invalid");
+    expect(markup).not.toContain("aria-describedby");
+    expect(markup).not.toContain('id="e-error"');
+    expect(markup).not.toContain('id="e-hint"');
+    expect(markup).toContain("border-border-control");
+  });
+});
+
+describe("SelectField", () => {
+  it("nhãn nối với ô chọn, chữ 16 px, viền border-control", () => {
+    const markup = html(
+      <SelectField label="Sắp xếp" id="sort" defaultValue="desc">
+        <option value="desc">Mới đăng trước</option>
+        <option value="asc">Cũ trước</option>
+      </SelectField>,
+    );
+    expect(markup).toContain('for="sort"');
+    expect(markup).toContain('id="sort"');
+    expect(markup).toContain("text-base");
+    expect(markup).toContain("border-border-control");
+    expect(markup).not.toContain("aria-invalid");
+  });
+
+  it("lỗi: aria-invalid, aria-describedby trỏ tới thông báo, viền danger", () => {
+    const markup = html(
+      <SelectField label="Giải thưởng" id="award" error="Chọn một giải thưởng.">
+        <option value="">Chọn</option>
+      </SelectField>,
+    );
+    expect(markup).toContain('aria-invalid="true"');
+    expect(markup).toContain('aria-describedby="award-error"');
+    expect(markup).toContain('id="award-error"');
+    expect(markup).toContain("border-danger");
+  });
+
+  it("ô bắt buộc dùng thuộc tính required, dấu * chỉ để nhìn", () => {
+    const markup = html(
+      <SelectField label="Trạng thái" required>
+        <option value="OPEN">Đang mở</option>
+      </SelectField>,
+    );
+    expect(markup).toMatch(/<select[^>]* required=""/);
+    expect(markup).toContain('<span aria-hidden="true" class="text-danger"> *</span>');
+  });
+
+  it("giữ aria-describedby của nơi gọi và ghép gợi ý", () => {
+    const markup = html(
+      <SelectField
+        label="Trạng thái"
+        id="st"
+        hint="Áp dụng ngay."
+        aria-describedby="ngoai"
+        error="Sai"
+      >
+        <option value="OPEN">Đang mở</option>
+      </SelectField>,
+    );
+    expect(markup).toContain('aria-describedby="ngoai st-hint st-error"');
+  });
+
+  it.each([
+    ["null", null],
+    ["false", false],
+    ["chuỗi rỗng", ""],
+  ])("error và hint = %s: không báo lỗi, không thêm đoạn trống", (_name, empty) => {
+    const markup = html(
+      <SelectField label="Sắp xếp" id="e" error={empty} hint={empty}>
+        <option value="desc">Mới đăng trước</option>
+      </SelectField>,
+    );
     expect(markup).not.toContain("aria-invalid");
     expect(markup).not.toContain("aria-describedby");
     expect(markup).not.toContain('id="e-error"');

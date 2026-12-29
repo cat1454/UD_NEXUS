@@ -13,7 +13,7 @@ import type { LauncherItem } from "@/components/chat-dock/launcher-data";
 import { refreshChannelUnread, useChannelUnread } from "@/components/chat-dock/use-channel-unread";
 import { conversationHref } from "@/components/chat-dock/dock-model";
 import { isDockActive, openInDock } from "@/components/chat-dock/dock-store";
-import { timeLeftLabel } from "@/components/drop/chat/chat-model";
+import { aliasAvatarTone, timeLeftLabel } from "@/components/drop/chat/chat-model";
 import { ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
 
@@ -179,7 +179,10 @@ export function MessagesMenu({
                       >
                         <span
                           aria-hidden="true"
-                          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-sm font-semibold text-primary"
+                          className={cx(
+                            "inline-flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+                            aliasAvatarTone(item.alias),
+                          )}
                         >
                           {initials(item.alias)}
                         </span>

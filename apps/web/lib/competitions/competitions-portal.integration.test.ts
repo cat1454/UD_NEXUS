@@ -371,7 +371,7 @@ describe("API-16 GET /api/v1/competitions (integration)", () => {
       listCompetitionsEndpoint,
       createListCompetitionsHandler({ prisma: () => prisma, now: () => NOW }),
     );
-    const facets = await loadCompetitionFacets(prisma, "ONGOING", NOW);
+    const facets = await loadCompetitionFacets(prisma, { phase: "ONGOING" }, NOW);
     const cards = {
       closingSoon: (card: Card) => {
         const left = Date.parse(card.registrationDeadline) - NOW.getTime();
@@ -403,6 +403,47 @@ describe("API-16 GET /api/v1/competitions (integration)", () => {
 
     const invalid = await handler(new Request(`${ORIGIN}/api/v1/competitions?closingSoon=1`));
     expect(invalid.status).toBe(400);
+
+    // Đang lọc sẵn: số của mỗi lựa chọn bằng số cuộc thi thấy được sau khi bấm lựa chọn đó.
+    for (const active of [
+      { query: "&closingSoon=true", filters: { closingSoon: "true" } },
+      { query: "&status=JUDGING", filters: { status: "JUDGING" } },
+      { query: `&organizerUnitId=${unitVkuId}`, filters: { organizerUnitId: unitVkuId } },
+    ] as const) {
+      const narrowed = await loadCompetitionFacets(
+        prisma,
+        { phase: "ONGOING", ...active.filters },
+        NOW,
+      );
+      for (const flag of ["closingSoon", "singleSchool", "hasDropSession"] as const) {
+        const query = active.query.replace(`&${flag}=true`, "");
+        expect(narrowed[flag]).toBe((await list(`${query}&${flag}=true`)).length);
+      }
+      const otherQuery = "organizerUnitId" in active.filters ? "" : active.query;
+      for (const unit of narrowed.units) {
+        expect(unit.count).toBe((await list(`${otherQuery}&organizerUnitId=${unit.id}`)).length);
+      }
+      for (const { value, count } of narrowed.fields) {
+        const field = encodeURIComponent(value);
+        expect(count).toBe((await list(`${active.query}&field=${field}`)).length);
+      }
+    }
+  });
+
+  it("đơn vị và lĩnh vực đang chọn vẫn có trong cột lọc khi điều kiện khác làm còn 0 cuộc thi", async () => {
+    const facets = await loadCompetitionFacets(
+      prisma,
+      {
+        phase: "ONGOING",
+        organizerUnitId: unitVkuId,
+        field: "Lĩnh vực không có",
+        keyword: "không cuộc thi nào khớp",
+      },
+      NOW,
+    );
+    expect(facets.units).toEqual([expect.objectContaining({ id: unitVkuId, count: 0 })]);
+    expect(facets.units[0]?.name).not.toBe("");
+    expect(facets.fields).toEqual([{ value: "Lĩnh vực không có", count: 0 }]);
   });
 
   it("không phát sinh truy vấn N+1 khi số lượng cuộc thi tăng", async () => {
