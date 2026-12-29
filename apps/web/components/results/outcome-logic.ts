@@ -21,6 +21,9 @@ export const publicResultsPath = (slug: string, roundId?: string) =>
   }`;
 export const teamResultsPath = (teamId: string) =>
   `/api/v1/teams/${encodeURIComponent(teamId)}/results`;
+export const teamSpacePath = (teamId: string) => `/api/v1/teams/${encodeURIComponent(teamId)}`;
+export const competitionDetailPath = (slug: string) =>
+  `/api/v1/competitions/${encodeURIComponent(slug)}`;
 export const postChoicePath = (teamId: string, resultId: string) =>
   `${teamResultsPath(teamId)}/${encodeURIComponent(resultId)}/post-choice`;
 export const certificatePath = (teamId: string, resultId: string) =>
@@ -283,6 +286,118 @@ export function classifyCertificate(
 
 export function certificateFileName(teamId: string, resultId: string): string {
   return `chung-nhan-${teamId.slice(0, 8)}-${resultId.slice(0, 8)}.png`;
+}
+
+// ---- Ngữ cảnh hiển thị Lớp 2 (API-22 + API-17) -----------------------------------------------
+
+export interface TeamResultsSchool {
+  readonly code: string;
+  readonly name: string;
+}
+
+export interface TeamResultsRoundMeta {
+  readonly name: string;
+  readonly publishedAt: string | null;
+}
+
+export interface TeamResultsCompetition {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly bannerUrl: string | null;
+  readonly appearance: CompetitionAppearance | null;
+}
+
+export interface TeamResultsContext {
+  readonly isLeader: boolean;
+  readonly teamName: string | null;
+  readonly schools: readonly TeamResultsSchool[];
+  readonly competition: TeamResultsCompetition | null;
+  readonly roundsById: Readonly<Record<string, TeamResultsRoundMeta>>;
+}
+
+export const EMPTY_TEAM_RESULTS_CONTEXT: TeamResultsContext = {
+  isLeader: false,
+  teamName: null,
+  schools: [],
+  competition: null,
+  roundsById: {},
+};
+
+export function parseTeamContext(teamId: string, body: unknown): TeamResultsContext {
+  if (!isRecord(body) || body.teamId !== teamId) return EMPTY_TEAM_RESULTS_CONTEXT;
+  const isLeader = body.myRole === "LEADER";
+  const teamName =
+    typeof body.name === "string" && body.name.trim() !== "" ? body.name.trim() : null;
+
+  const schools: TeamResultsSchool[] = [];
+  const seenCodes = new Set<string>();
+  if (Array.isArray(body.members)) {
+    for (const member of body.members) {
+      if (!isRecord(member) || !isRecord(member.university)) continue;
+      const { code, name } = member.university;
+      if (typeof code !== "string" || typeof name !== "string") continue;
+      if (code.trim() === "" || name.trim() === "" || seenCodes.has(code)) continue;
+      seenCodes.add(code);
+      schools.push({ code, name });
+    }
+  }
+
+  let competition: TeamResultsCompetition | null = null;
+  if (isRecord(body.competition)) {
+    const { id, slug, title } = body.competition;
+    if (
+      typeof id === "string" &&
+      id.length > 0 &&
+      typeof slug === "string" &&
+      slug.length > 0 &&
+      typeof title === "string" &&
+      title.length > 0
+    ) {
+      competition = { id, slug, title, bannerUrl: null, appearance: null };
+    }
+  }
+
+  return { isLeader, teamName, schools, competition, roundsById: {} };
+}
+
+export function mergeCompetitionMeta(
+  context: TeamResultsContext,
+  body: unknown,
+): TeamResultsContext {
+  if (!context.competition || !isRecord(body)) return context;
+  const parsedAppearance = competitionAppearanceSchema.safeParse(body.appearance);
+  const bannerUrl =
+    typeof body.bannerUrl === "string" && body.bannerUrl.length > 0 ? body.bannerUrl : null;
+  const roundsById: Record<string, TeamResultsRoundMeta> = {};
+  if (Array.isArray(body.rounds)) {
+    for (const round of body.rounds) {
+      if (!isRecord(round)) continue;
+      const { id, name, resultsPublishedAt } = round;
+      if (
+        typeof id !== "string" ||
+        id.length === 0 ||
+        typeof name !== "string" ||
+        name.length === 0
+      ) {
+        continue;
+      }
+      const publishedAt =
+        typeof resultsPublishedAt === "string" && !Number.isNaN(Date.parse(resultsPublishedAt))
+          ? resultsPublishedAt
+          : null;
+      roundsById[id] = { name, publishedAt };
+    }
+  }
+  return {
+    ...context,
+    competition: {
+      ...context.competition,
+      bannerUrl,
+      appearance: parsedAppearance.success ? parsedAppearance.data : null,
+    },
+    roundsById,
+  };
 }
 
 // ---- Thời gian -------------------------------------------------------------------------------
