@@ -17,8 +17,8 @@ test("không có lỗi WCAG 2.2 AA theo axe", async ({ page }, testInfo) => {
   await expectNoWcagViolations(page, testInfo);
 });
 
-test("mọi nút, liên kết, ô nhập đang hiển thị có vùng bấm ≥ 24×24 px", async ({ page }) => {
-  const small = await page.locator("button, a[href], input").evaluateAll(
+test("mọi nút, liên kết, ô nhập, ô chọn đang hiển thị có vùng bấm ≥ 24×24 px", async ({ page }) => {
+  const small = await page.locator("button, a[href], input, select").evaluateAll(
     (elements, min) =>
       elements
         .filter((el) => el.getClientRects().length > 0)
@@ -94,6 +94,13 @@ test("bộ đếm ký tự của TextField cập nhật sau khi reset form", asy
   await page.getByRole("button", { name: "Khôi phục giá trị ban đầu" }).click();
   await expect(input).toHaveValue(defaultValue);
   await expect(counter).toHaveText(`${defaultValue.length}/250 ký tự`);
+});
+
+test("SelectField chọn được giá trị bằng selectOption", async ({ page }) => {
+  const select = page.getByLabel("Sắp xếp");
+  await expect(select).toHaveValue("createdAt,desc");
+  await select.selectOption("createdAt,asc");
+  await expect(select).toHaveValue("createdAt,asc");
 });
 
 test("vùng bấm nút: thiết bị cảm ứng ≥ 44×44 px ở mọi bề rộng; dùng chuột thì nút nhỏ cao 32 px", async ({

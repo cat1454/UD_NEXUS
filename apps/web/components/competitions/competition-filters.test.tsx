@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CompetitionFacets } from "@/lib/competitions/portal-facets";
 
-import { CompetitionFilters } from "./competition-filters";
+import { CompetitionFilters, statusPatch } from "./competition-filters";
 import { DEFAULT_PORTAL_FILTERS, type CompetitionPortalFilters } from "./portal-model";
 
 const FACETS: CompetitionFacets = {
@@ -48,6 +48,26 @@ describe("CompetitionFilters", () => {
     expect(html.match(/Đơn vị số 7/g)).toHaveLength(2);
     expect(html).toContain("Đội một trường thi được");
     expect(html).toContain("Xóa bộ lọc");
+  });
+
+  it("chọn trạng thái đã qua đăng ký thì bỏ điều kiện chỉ hợp với cuộc thi đang nhận đăng ký", () => {
+    const filters = {
+      ...DEFAULT_PORTAL_FILTERS,
+      closingSoon: true,
+      hasDropSession: true,
+      singleSchool: true,
+    };
+    for (const status of ["JUDGING", "RESULTS_STAGED"] as const) {
+      expect({ ...filters, ...statusPatch(status) }).toEqual({
+        ...filters,
+        status,
+        closingSoon: false,
+        hasDropSession: false,
+      });
+    }
+    for (const status of ["", "PUBLISHED"] as const) {
+      expect({ ...filters, ...statusPatch(status) }).toEqual({ ...filters, status });
+    }
   });
 
   it("cuộc thi đã tổ chức không có nhóm chọn nhanh", () => {

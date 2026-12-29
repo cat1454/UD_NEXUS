@@ -48,7 +48,7 @@ const MAIL_URL = `mailto:${CONTACT.email}?subject=${encodeURIComponent("Quan tâ
 export default function PartnersPage() {
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-10 md:gap-12">
-      <header className="flex flex-col gap-3">
+      <header className="flex flex-col gap-3 rounded-lg bg-hero p-6 md:p-8">
         <h1 className="text-2xl text-balance md:text-3xl">Gói dành cho doanh nghiệp</h1>
         <p className="max-w-2xl text-muted text-pretty">
           Dành cho doanh nghiệp muốn theo dõi, đồng hành hoặc tìm dự án của sinh viên Đại học Đà
@@ -70,12 +70,16 @@ export default function PartnersPage() {
           <table className="w-full table-fixed text-sm md:text-base">
             <caption className="sr-only">Quyền lợi của ba gói dành cho doanh nghiệp</caption>
             <thead>
-              <tr className="border-b border-border align-bottom">
+              <tr className="border-b border-border bg-surface-sunken align-bottom">
                 <th scope="col" className="w-[43%] px-3 py-3 text-left font-semibold md:px-5">
                   Quyền lợi
                 </th>
                 {PLANS.map((plan) => (
-                  <th key={plan} scope="col" className="px-1 py-3 text-center font-semibold">
+                  <th
+                    key={plan}
+                    scope="col"
+                    className={`px-1 py-3 text-center font-semibold ${plan === "Đối tác" ? "bg-primary-subtle/60 text-primary" : ""}`}
+                  >
                     {plan}
                   </th>
                 ))}
@@ -88,7 +92,10 @@ export default function PartnersPage() {
                     {label}
                   </th>
                   {PLANS.map((plan, index) => (
-                    <td key={plan} className="px-1 py-3 text-center">
+                    <td
+                      key={plan}
+                      className={`px-1 py-3 text-center ${plan === "Đối tác" ? "bg-primary-subtle/40" : ""}`}
+                    >
                       <Included value={index >= PLANS.indexOf(from)} />
                     </td>
                   ))}
@@ -105,8 +112,16 @@ export default function PartnersPage() {
         </h2>
         <dl className="mt-4 grid gap-x-10 gap-y-5 md:grid-cols-2">
           {COMMITMENTS.map(([title, body]) => (
-            <div key={title}>
-              <dt className="font-semibold">{title}</dt>
+            <div key={title} className="relative min-w-0 pl-11">
+              <dt className="font-semibold">
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0.5 left-0 inline-flex size-8 items-center justify-center rounded-md bg-primary-subtle text-primary"
+                >
+                  <Icon name="check" className="size-4" />
+                </span>
+                {title}
+              </dt>
               <dd className="mt-1 text-muted text-pretty">{body}</dd>
             </div>
           ))}

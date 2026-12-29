@@ -1,0 +1,206 @@
+/*
+ * Giao diện Mẫu A — Chuẩn UD_NEXUS cho toàn bộ thẻ <select> đơn (không multiple, không size).
+ * - Trigger: bo góc --radius-md, viền --color-border-control, hover/open --color-primary,
+ *   mũi tên chevron SVG cách viền phải 14 px (0.875rem) để không dính sát mép.
+ * - Popup (::picker(select)): Top Layer (không bị cắt bởi pinned-pane hay Dialog), bo góc + bóng
+ *   --shadow-md, mục đang chọn nền --color-primary-subtle + chữ --color-primary-hover + dấu tick.
+ * - Fallback trình duyệt chưa hỗ trợ appearance: base-select: giữ trigger và khoảng cách mũi tên
+ *   thống nhất, popup dùng picker gốc của hệ điều hành.
+ * - Không ghi đè :focus-visible để giữ vòng 3 px --color-focus của tokens.css (WCAG 2.2 AA).
+ */
+
+@layer base {
+  select:not([multiple]):not([size]) {
+    cursor: pointer;
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border-radius: var(--radius-md);
+    transition:
+      border-color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-standard),
+      background-color var(--duration-fast) var(--ease-standard);
+  }
+
+  select:not([multiple]):not([size]):disabled {
+    cursor: not-allowed;
+    background-color: var(--color-surface-sunken);
+    color: var(--color-text-muted);
+  }
+}
+
+@supports not (appearance: base-select) {
+  select:not([multiple]):not([size]) {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23475569' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 7.5 10 12l4.5-4.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.875rem center;
+    background-size: 1rem 1rem;
+    padding-inline-end: 2.5rem;
+  }
+}
+
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]) {
+    appearance: base-select;
+    /* Giữ flex cả khi nơi gọi đặt lớp block, để mũi tên luôn nằm sát mép phải. */
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    text-align: start;
+    line-height: 1.4;
+    padding-inline-end: 0.875rem;
+  }
+
+  select:not([multiple]):not([size]):enabled:hover:not([aria-invalid="true"]) {
+    border-color: var(--color-primary);
+  }
+
+  select:not([multiple]):not([size]):open:not([aria-invalid="true"]) {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgb(1 85 174 / 0.14);
+  }
+
+  select:not([multiple]):not([size])[aria-invalid="true"]:open {
+    box-shadow: 0 0 0 3px rgb(185 28 28 / 0.14);
+  }
+
+  select:not([multiple]):not([size])::picker-icon {
+    content: "";
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    background-color: var(--color-text-muted);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 7.5 10 12l4.5-4.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 7.5 10 12l4.5-4.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transition:
+      transform var(--duration-fast) var(--ease-standard),
+      background-color var(--duration-fast) var(--ease-standard);
+  }
+
+  select:not([multiple]):not([size]):open::picker-icon {
+    transform: rotate(180deg);
+    background-color: var(--color-primary);
+  }
+
+  select:not([multiple]):not([size]):disabled::picker-icon {
+    opacity: 0.6;
+  }
+
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-1);
+    margin-block: var(--space-1);
+    box-shadow: var(--shadow-md);
+    min-width: anchor-size(width);
+    max-width: min(28rem, calc(100vw - 2rem));
+    max-height: min(20rem, 60dvh);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  /* Chỉ dùng transform, không đổi opacity để tránh lỗi axe color-contrast. */
+  @media (prefers-reduced-motion: no-preference) {
+    select:not([multiple]):not([size])::picker(select) {
+      transform: translateY(-4px);
+      transition:
+        transform var(--duration-fast) var(--ease-standard),
+        overlay var(--duration-fast) allow-discrete,
+        display var(--duration-fast) allow-discrete;
+    }
+
+    select:not([multiple]):not([size]):open::picker(select) {
+      transform: translateY(0);
+    }
+
+    @starting-style {
+      select:not([multiple]):not([size]):open::picker(select) {
+        transform: translateY(-4px);
+      }
+    }
+  }
+
+  select:not([multiple]):not([size]) option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.5rem;
+    padding: 0.375rem 0.625rem;
+    border-radius: calc(var(--radius-md) - 2px);
+    font-size: inherit;
+    line-height: 1.4;
+    font-weight: var(--weight-regular);
+    color: var(--color-text);
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  @media (pointer: coarse) {
+    select:not([multiple]):not([size]) option {
+      min-height: var(--target-touch);
+    }
+  }
+
+  select:not([multiple]):not([size]) option:not(:disabled):hover {
+    background-color: var(--color-surface-sunken);
+  }
+
+  select:not([multiple]):not([size]) option:focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: -3px;
+  }
+
+  select:not([multiple]):not([size]) option:checked {
+    background-color: var(--color-primary-subtle);
+    color: var(--color-primary-hover);
+    font-weight: var(--weight-semibold);
+  }
+
+  select:not([multiple]):not([size]) option:disabled {
+    color: var(--color-text-muted);
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+
+  select:not([multiple]):not([size]) option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    content: "";
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    background-color: var(--color-primary);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10.5 8 14.5 16 6.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10.5 8 14.5 16 6.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  @media (forced-colors: active) {
+    select:not([multiple]):not([size])::picker(select) {
+      border: 1px solid CanvasText;
+      background-color: Canvas;
+      color: CanvasText;
+    }
+
+    select:not([multiple]):not([size]) option:checked {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+
+    select:not([multiple]):not([size])::picker-icon,
+    select:not([multiple]):not([size]) option:checked::checkmark {
+      forced-color-adjust: none;
+      background-color: currentColor;
+    }
+  }
+}

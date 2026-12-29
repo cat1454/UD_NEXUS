@@ -169,6 +169,20 @@ export function initialsOf(name: string): string {
   return (first + second).toLocaleUpperCase("vi-VN");
 }
 
+const ALIAS_AVATAR_TONES = [
+  "bg-primary-subtle text-primary",
+  "bg-info-subtle text-info",
+  "bg-success-subtle text-success",
+  "bg-warning-subtle text-warning",
+] as const;
+
+/** Chọn màu nền/chữ pastel WCAG-AA cố định theo bí danh (không dùng màu tím --color-system). */
+export function aliasAvatarTone(name: string): string {
+  let hash = 0;
+  for (const ch of name.trim()) hash = (hash * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
+  return ALIAS_AVATAR_TONES[hash % ALIAS_AVATAR_TONES.length]!;
+}
+
 export function codePointLength(text: string): number {
   return Array.from(text).length;
 }

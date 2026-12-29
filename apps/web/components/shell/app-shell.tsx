@@ -186,7 +186,7 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         aria-current={selected ? (path === item.href ? "page" : "location") : undefined}
         className={
           item.icon === "login"
-            ? "flex min-h-touch items-center gap-2 rounded-md bg-primary px-3 md:ml-3 md:px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover aria-[current]:underline aria-[current]:underline-offset-4"
+            ? "flex min-h-touch items-center gap-2 rounded-md bg-primary px-3 md:ml-3 md:px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover"
             : `flex min-h-touch min-w-0 items-center hover:bg-primary-subtle hover:text-primary focus-visible:-outline-offset-4 ${compact ? "flex-1 flex-col justify-center gap-1 border-t-[3px] px-0.5 py-2 text-center text-xs leading-4" : `gap-2 rounded-md px-3 text-sm ${sidebar ? "lg:rounded-l-none lg:border-l-4" : ""}`} ${selected ? "border-primary bg-primary-subtle font-semibold text-primary" : "border-transparent font-medium text-muted"}`
         }
       >
@@ -203,7 +203,18 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       <span className="sr-only md:not-sr-only">Không gian làm việc</span>
       {/* Luôn ghi tên không gian (cả trên điện thoại) để biết đang ở đâu, không chỉ một biểu tượng. */}
       <span className="text-primary">{current.label}</span>
-      <span aria-hidden="true">▾</span>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        className="size-3.5 shrink-0 text-muted"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M4 6l4 4 4-4" />
+      </svg>
     </>
   );
   return (
@@ -218,8 +229,8 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         data-scrolled={stickyHeader ? scrolled : undefined}
         className={
           stickyHeader
-            ? "sticky top-0 z-(--z-sticky) border-b border-border bg-surface/95 backdrop-blur-md transition-shadow duration-(--duration-base) data-[scrolled=true]:shadow-sm"
-            : "border-b border-border bg-surface"
+            ? "sticky top-0 z-(--z-dropdown) border-b border-border bg-surface/95 backdrop-blur-md transition-shadow duration-(--duration-base) data-[scrolled=true]:shadow-sm"
+            : "relative z-(--z-dropdown) border-b border-border bg-surface"
         }
       >
         {/* Giữ một chiều cao khi cuộn: thanh trên co lại thì trình duyệt bù vị trí cuộn về dưới ngưỡng, thanh

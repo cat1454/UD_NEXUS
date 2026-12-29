@@ -120,7 +120,7 @@ export function EmptyState({
     >
       <span
         aria-hidden="true"
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-muted"
+        className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-primary"
       >
         <Icon name={icon} className="size-5" />
       </span>
@@ -213,13 +213,13 @@ export function GatedContent({
   return (
     <div
       className={cx(
-        "flex flex-col items-start gap-4 rounded-md border border-dashed border-border-control bg-surface-sunken p-6",
+        "flex flex-col items-start gap-4 rounded-md border border-dashed border-border-control bg-surface-page/70 p-6",
         className,
       )}
     >
       <span
         aria-hidden="true"
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-muted shadow-sm"
+        className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-primary"
       >
         <Icon name="lock" className="size-5" />
       </span>

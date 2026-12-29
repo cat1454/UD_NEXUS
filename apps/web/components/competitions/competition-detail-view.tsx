@@ -58,6 +58,7 @@ import { supportReference } from "@/lib/support-reference";
 import { RecruitingTeams, RecruitmentVersusDropNote } from "@/components/teams/recruiting-teams";
 
 import { CompetitionDetailSkeleton } from "./competition-detail-skeleton";
+import { CompetitionRecruitingAside } from "./competition-recruiting-aside";
 
 const EDITORIAL_CANVAS =
   "flex min-w-0 flex-col gap-4 sm:gap-6 xl:-mt-8 xl:-mb-8 xl:min-h-[calc(100dvh-4rem)] xl:bg-surface xl:pt-8 xl:pb-8 xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]";
@@ -92,7 +93,7 @@ type LoadState =
       readonly correlationId?: string;
     };
 
-type GuestActionIntent = "team" | "drop";
+type GuestActionIntent = "team" | "drop" | "recruit";
 
 export type ViewerCtaState = "guest" | "eligible-student" | "suspended" | "ineligible-role";
 
@@ -104,6 +105,8 @@ export interface CompetitionDetailViewProps {
   readonly initialViewerState?: ViewerCtaState | null;
   /** Cuộc thi người xem đã có đội; dùng để ẩn nút gửi đơn vào đội khác. */
   readonly joinedCompetitionIds?: readonly string[];
+  /** Số tin tuyển thành viên đang mở do server đếm sẵn (tránh Khách gọi API-183 gây 401). */
+  readonly initialOpenRecruitingCount?: number;
   /** Dữ liệu máy chủ đọc sẵn để hiện ngay (T-504); client vẫn gọi API-17 một lần để lấy bản mới nhất. */
   readonly initialCompetition?: CompetitionDetailData | null;
   /** Trạng thái lỗi khởi tạo cho kiểm thử (ví dụ `"not-found"`). */
@@ -202,6 +205,7 @@ export function CompetitionDetailView({
   initialAuthenticated = null,
   initialViewerState = null,
   joinedCompetitionIds,
+  initialOpenRecruitingCount,
   initialCompetition,
   initialStatus,
   referenceNowMs,
@@ -360,6 +364,7 @@ export function CompetitionDetailView({
       serverOffsetMs={loadState.serverOffsetMs}
       viewerState={viewerState}
       joinedCompetitionIds={joinedCompetitionIds}
+      initialOpenRecruitingCount={initialOpenRecruitingCount}
     />
   );
 }
@@ -369,6 +374,7 @@ interface CompetitionDetailContentProps {
   readonly serverOffsetMs: number;
   readonly viewerState: ViewerCtaState;
   readonly joinedCompetitionIds?: readonly string[];
+  readonly initialOpenRecruitingCount?: number;
 }
 
 /** Số giây còn lại tới `deadlineMs` theo giờ máy chủ; `null` nếu mốc hạn không hợp lệ. */
@@ -396,6 +402,7 @@ function CompetitionDetailContent({
   serverOffsetMs,
   viewerState,
   joinedCompetitionIds,
+  initialOpenRecruitingCount,
 }: CompetitionDetailContentProps) {
   const rulesContentId = useId();
   const registrationReasonId = useId();
@@ -501,7 +508,7 @@ function CompetitionDetailContent({
         appearance={competition.appearance}
         cover={
           bannerUrl === null ? null : (
-            <div className="relative h-44 w-full sm:h-56 lg:h-72">
+            <div className="relative h-36 w-full sm:h-44 lg:h-52">
               <Image
                 src={bannerUrl}
                 alt={`Ảnh bìa cuộc thi ${competition.title}`}
@@ -527,7 +534,7 @@ function CompetitionDetailContent({
           </p>
         </div>
 
-        <h1 className="text-3xl leading-tight font-bold text-balance [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">
+        <h1 className="text-2xl leading-tight font-bold text-balance [overflow-wrap:anywhere] sm:text-3xl lg:text-4xl">
           {competition.title}
         </h1>
 
@@ -548,9 +555,9 @@ function CompetitionDetailContent({
       </CompetitionHero>
 
       {/* Bố cục editorial phẳng 2 cột: Cột nội dung chính + Cột hành động sticky bên phải */}
-      <div className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-10">
+      <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_312px] lg:items-start lg:gap-8">
         {/* Cột nội dung chính */}
-        <div className="flex min-w-0 flex-col gap-9">
+        <div className="flex min-w-0 flex-col gap-6">
           {/* 1. Cơ cấu giải thưởng — đặt lên đầu, bục Giải Nhất cao hơn 2 giải còn lại */}
           {competition.prizeStructure !== null && competition.prizeStructure.trim() !== "" && (
             <PrizeSection
@@ -564,14 +571,14 @@ function CompetitionDetailContent({
           <section
             aria-labelledby="rounds-heading"
             className={cx(
-              "flex min-w-0 flex-col gap-5",
+              "flex min-w-0 flex-col gap-3.5",
               competition.prizeStructure !== null &&
                 competition.prizeStructure.trim() !== "" &&
-                "border-t border-border pt-7",
+                "border-t border-border pt-5",
             )}
           >
             <div className="flex flex-col gap-0.5">
-              <h2 id="rounds-heading" className="text-2xl font-bold text-text">
+              <h2 id="rounds-heading" className="text-xl font-bold text-text">
                 Các giai đoạn thi
               </h2>
               <p className="text-sm text-muted">
@@ -611,7 +618,7 @@ function CompetitionDetailContent({
                       <li
                         key={round.id}
                         className={cx(
-                          "relative flex min-w-0 flex-1 gap-4 pb-6 last:pb-0 md:flex-col md:gap-3 md:pb-0 md:pr-5 md:last:pr-0",
+                          "relative flex min-w-0 flex-1 gap-3.5 pb-4 last:pb-0 md:flex-col md:gap-2.5 md:pb-0 md:pr-5 md:last:pr-0",
                           orderedRounds.length > 3 && "md:w-56 md:flex-none",
                         )}
                       >
@@ -620,7 +627,7 @@ function CompetitionDetailContent({
                           <span
                             aria-hidden="true"
                             className={cx(
-                              "absolute top-[18px] left-9 right-0 hidden h-[2px] md:block",
+                              "absolute top-4 left-8 right-0 hidden h-[2px] md:block",
                               isDone ? "bg-success" : "bg-border",
                             )}
                           />
@@ -630,7 +637,7 @@ function CompetitionDetailContent({
                           <span
                             aria-hidden="true"
                             className={cx(
-                              "absolute top-9 bottom-0 left-[17px] w-[2px] md:hidden",
+                              "absolute top-8 bottom-0 left-[15px] w-[2px] md:hidden",
                               isDone ? "bg-success" : "bg-border",
                             )}
                           />
@@ -640,7 +647,7 @@ function CompetitionDetailContent({
                         <span
                           aria-hidden="true"
                           className={cx(
-                            "relative z-10 inline-flex size-9 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold",
+                            "relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold",
                             isDone
                               ? "bg-success text-white"
                               : isActive
@@ -653,7 +660,7 @@ function CompetitionDetailContent({
                         </span>
 
                         {/* Nội dung vòng đặt phẳng trên nền trắng */}
-                        <div className="flex min-w-0 flex-1 flex-col gap-1.5 pt-0.5 md:pt-0">
+                        <div className="flex min-w-0 flex-1 flex-col gap-1 pt-0.5 md:pt-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-xs font-semibold uppercase tracking-wide text-muted">
                               Vòng {round.seq}
@@ -664,7 +671,7 @@ function CompetitionDetailContent({
                             />
                           </div>
 
-                          <h3 className="text-lg font-semibold leading-snug text-text [overflow-wrap:anywhere]">
+                          <h3 className="text-base font-semibold leading-snug text-text [overflow-wrap:anywhere]">
                             {round.name}
                           </h3>
 
@@ -703,10 +710,10 @@ function CompetitionDetailContent({
           {/* 3. Yêu cầu cuộc thi & Tài liệu Thể lệ PDF */}
           <section
             aria-labelledby="requirements-heading"
-            className="flex min-w-0 flex-col gap-5 border-t border-border pt-7"
+            className="flex min-w-0 flex-col gap-3.5 border-t border-border pt-5"
           >
             <div className="min-w-0">
-              <h2 id="requirements-heading" className="text-2xl font-bold text-text">
+              <h2 id="requirements-heading" className="text-xl font-bold text-text">
                 Yêu cầu cuộc thi
               </h2>
               <p className="mt-0.5 text-sm text-muted">
@@ -714,10 +721,10 @@ function CompetitionDetailContent({
               </p>
             </div>
 
-            <dl className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-3">
+            <dl className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="min-w-0">
                 <dt className="text-sm text-muted">Quy mô đội</dt>
-                <dd className="mt-1 text-2xl leading-tight font-bold text-text tabular-nums">
+                <dd className="mt-1 text-lg leading-tight font-bold text-text tabular-nums sm:text-xl">
                   {formatTeamSizeRange(
                     competition.interSchoolRequirement.minTeamSize,
                     competition.interSchoolRequirement.maxTeamSize,
@@ -727,7 +734,7 @@ function CompetitionDetailContent({
               <div className="min-w-0">
                 <dt className="text-sm text-muted">Liên trường</dt>
                 <dd className="mt-1">
-                  <span className="block text-lg leading-tight font-bold text-text">
+                  <span className="block text-base leading-tight font-bold text-text">
                     {formatInterSchoolRule(competition.interSchoolRequirement.minUniversities)}
                   </span>
                   <span className="mt-1 block text-sm text-muted">
@@ -740,7 +747,7 @@ function CompetitionDetailContent({
               <div className="min-w-0">
                 <dt className="text-sm text-muted">Lĩnh vực</dt>
                 <dd className="mt-1">
-                  <span className="block text-lg leading-tight font-bold text-text [overflow-wrap:anywhere]">
+                  <span className="block text-base leading-tight font-bold text-text [overflow-wrap:anywhere]">
                     {competition.field ?? "Đa lĩnh vực"}
                   </span>
                   <span className="mt-1 block text-sm text-muted">
@@ -765,10 +772,10 @@ function CompetitionDetailContent({
             <ul className="divide-y divide-border border-y border-border">
               {eligibilityItems.length > 0 ? (
                 eligibilityItems.map((reqText, index) => (
-                  <li key={index} className="flex min-w-0 items-start gap-3 py-3.5">
+                  <li key={index} className="flex min-w-0 items-start gap-3 py-2.5">
                     <span
                       aria-hidden="true"
-                      className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-text"
+                      className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-text"
                     >
                       <Icon name="check" className="size-3.5" />
                     </span>
@@ -778,10 +785,10 @@ function CompetitionDetailContent({
                   </li>
                 ))
               ) : (
-                <li className="flex min-w-0 items-start gap-3 py-3.5">
+                <li className="flex min-w-0 items-start gap-3 py-2.5">
                   <span
                     aria-hidden="true"
-                    className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-text"
+                    className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-text"
                   >
                     <Icon name="check" className="size-3.5" />
                   </span>
@@ -798,7 +805,7 @@ function CompetitionDetailContent({
 
             {/* Thẻ đính kèm PDF thể lệ nổi bật */}
             {rulesFileUrl !== null ? (
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-surface-page/60 px-4 py-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-surface-page/60 px-3.5 py-2.5">
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden="true"
@@ -822,7 +829,7 @@ function CompetitionDetailContent({
                 </a>
               </div>
             ) : (
-              <div className="flex items-center gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted">
+              <div className="flex items-center gap-3 rounded-xl border border-dashed border-border px-3.5 py-2.5 text-sm text-muted">
                 <PdfGlyph className="size-4 shrink-0 text-muted" />
                 <span>Chưa có tệp thể lệ PDF.</span>
               </div>
@@ -832,11 +839,11 @@ function CompetitionDetailContent({
           {/* 4. Tiêu chí chấm điểm & Thể lệ chi tiết (mặc định thu gọn để giữ trang gọn gàng) */}
           <section
             aria-labelledby="rules-heading"
-            className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
+            className="flex min-w-0 flex-col gap-3.5 border-t border-border pt-5"
           >
             <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <h2 id="rules-heading" className="text-2xl font-bold text-text">
+                <h2 id="rules-heading" className="text-xl font-bold text-text">
                   Tiêu chí chấm điểm &amp; Chi tiết thể lệ
                 </h2>
                 <p className="mt-0.5 text-sm text-muted">
@@ -902,9 +909,9 @@ function CompetitionDetailContent({
           {viewerState === "eligible-student" && availability.open && (
             <section
               aria-labelledby="recruiting-teams-heading"
-              className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
+              className="flex min-w-0 flex-col gap-3.5 border-t border-border pt-5"
             >
-              <h2 id="recruiting-teams-heading" className="text-2xl font-bold text-text">
+              <h2 id="recruiting-teams-heading" className="text-xl font-bold text-text">
                 Đội đang tuyển
               </h2>
               <RecruitmentVersusDropNote />
@@ -920,10 +927,10 @@ function CompetitionDetailContent({
           {/* 6. Lịch Phiên ghép đội */}
           <section
             aria-labelledby="drop-sessions-heading"
-            className="flex min-w-0 flex-col gap-4 border-t border-border pt-7"
+            className="flex min-w-0 flex-col gap-3.5 border-t border-border pt-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="drop-sessions-heading" className="text-2xl font-bold text-text">
+              <h2 id="drop-sessions-heading" className="text-xl font-bold text-text">
                 Lịch Phiên ghép đội
               </h2>
               <span className="text-xs text-muted">Giờ Việt Nam (GMT+7)</span>
@@ -1063,6 +1070,14 @@ function CompetitionDetailContent({
             )}
           </div>
 
+          <CompetitionRecruitingAside
+            competitionId={competition.id}
+            isOpen={availability.open}
+            viewerState={viewerState}
+            initialOpenCount={initialOpenRecruitingCount}
+            onRequestLogin={() => openLoginPrompt("recruit")}
+          />
+
           {/* Tiện ích nhanh */}
           <div className="flex flex-col gap-1 border-t border-border pt-3 sm:pt-4">
             <button
@@ -1101,7 +1116,9 @@ function CompetitionDetailContent({
         description={
           loginIntent === "team"
             ? "Bạn cần đăng nhập tài khoản sinh viên để tạo hoặc quản lý đội dự thi."
-            : "Bạn cần đăng nhập tài khoản sinh viên để đăng ký tham gia Phiên ghép đội."
+            : loginIntent === "recruit"
+              ? "Bạn cần đăng nhập tài khoản sinh viên để xem danh sách đội đang tìm thành viên và gửi đơn xin vào đội."
+              : "Bạn cần đăng nhập tài khoản sinh viên để đăng ký tham gia Phiên ghép đội."
         }
         footer={
           <>

@@ -183,7 +183,10 @@ test("T-428 BTC xem số liệu đơn vị mình, tệp Excel khớp bảng cùn
   const seed = await seedTeams();
   await signIn(page, baseURL, seed.organizer);
   await page.goto("/organizer");
-  await page.getByRole("main").getByRole("link", { name: "Thống kê", exact: true }).click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /^Thống kê Xem tổng quan/ })
+    .click();
   await expect(page.getByRole("heading", { name: "Thống kê đơn vị", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Theo trường" }).click();
   await page.getByLabel("Chỉ số trên biểu đồ").selectOption({ label: "Sinh viên" });

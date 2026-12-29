@@ -269,7 +269,7 @@ test.describe("T-110 · SC-19 Trung tâm thông báo", () => {
       const listRegion = main.getByRole("region", { name: "Danh sách thông báo" });
       const notificationsTab = main.getByRole("tab", { name: /Thông báo/ });
       await expect(notificationsTab).toHaveAttribute("aria-selected", "true");
-      await expect(notificationsTab).toHaveClass(/aria-selected:bg-primary-subtle/);
+      await expect(notificationsTab).toHaveClass(/aria-selected:border-primary/);
       await expect(listRegion.getByRole("button", { name: "Tất cả", exact: true })).toHaveAttribute(
         "aria-pressed",
         "true",

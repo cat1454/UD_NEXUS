@@ -149,9 +149,18 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
         <span className="sr-only min-[832px]:hidden">
           {name}, {label}
         </span>
-        <span aria-hidden="true" className="hidden text-xs text-muted min-[832px]:inline">
-          ▾
-        </span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          className="hidden size-3.5 shrink-0 text-muted min-[832px]:block"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M4 6l4 4 4-4" />
+        </svg>
       </button>
       {open && (
         <>

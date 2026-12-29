@@ -30,11 +30,11 @@ export function CompetitionHero({
       style={competitionStage(id, appearance?.themeColor)}
     >
       {cover}
-      <div className="flex min-w-0 flex-col gap-5 p-5 sm:p-8 md:flex-row md:items-center md:gap-8">
+      <div className="flex min-w-0 flex-col gap-3 p-4 sm:p-5 md:flex-row md:items-center md:gap-5 md:p-6">
         {appearance?.logoUrl && (
           <CompetitionLogo id={id} title={title} slug={slug} appearance={appearance} size="xl" />
         )}
-        <div className="flex min-w-0 flex-1 flex-col gap-3">{children}</div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">{children}</div>
       </div>
     </header>
   );

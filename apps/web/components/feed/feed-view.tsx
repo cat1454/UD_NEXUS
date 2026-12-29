@@ -19,6 +19,7 @@ import { useOpenCompetitions } from "@/components/shell/open-competitions";
 import { Button, Dialog, EmptyState, ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
 import { CompetitionLogo } from "@/components/competitions/competition-logo";
 import { cx } from "@/components/ui/cx";
+import { competitionColor } from "@/lib/competition-color";
 import { formatVnDateTime } from "@/components/organizer/unit-labels";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 import { choiceParam, replaceUrlParams } from "@/lib/portal/url-params";
@@ -436,7 +437,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
                 onChange={(e) =>
                   replaceUrlParams({ sort: choiceParam(e.target.value, DEFAULT_FEED_SORT) })
                 }
-                className="min-h-touch rounded-md bg-transparent px-1 text-base font-medium md:text-sm text-muted hover:text-text"
+                className="min-h-touch rounded-md bg-transparent px-2 text-base font-medium md:text-sm text-muted hover:text-text"
               >
                 <option value="createdAt,desc">Mới đăng trước</option>
                 <option value="createdAt,asc">Cũ trước</option>
@@ -515,7 +516,14 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
                 const left = remainingLabel(c.registrationDeadline, nowMs);
                 const warn = Date.parse(c.registrationDeadline) - nowMs < DEADLINE_WARNING_MS;
                 return (
-                  <li key={c.id} className={guest ? GUEST_DEADLINE_ITEM : DEADLINE_ITEM}>
+                  <li
+                    key={c.id}
+                    className={cx(
+                      guest ? GUEST_DEADLINE_ITEM : DEADLINE_ITEM,
+                      "border-l-[3px] pl-3",
+                    )}
+                    style={{ borderLeftColor: competitionColor(c.id, c.appearance?.themeColor) }}
+                  >
                     {!guest && (
                       <CompetitionLogo
                         id={c.id}
@@ -656,8 +664,8 @@ function DropStrip({
 }) {
   const left = at ? remainingLabel(at, nowMs) : null;
   return (
-    <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-3">
-      <Icon name="clock" className="size-5 text-primary" />
+    <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-hero/60 px-3.5 py-2.5">
+      <Icon name="clock" className="size-5 shrink-0 text-primary" />
       <p className="min-w-0 flex-1 text-sm">
         {at ? (
           <>

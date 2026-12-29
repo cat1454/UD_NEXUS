@@ -42,6 +42,21 @@ export interface ChoiceProps {
   readonly onDiscussing?: (room: DropRoomDetail) => void;
 }
 
+const CHOICE_TONE: Record<DropChoiceValue, { readonly checked: string; readonly hover: string }> = {
+  REVEAL: {
+    checked: "border-primary bg-primary-subtle/50 shadow-sm",
+    hover: "border-border bg-surface hover:border-primary/60 hover:bg-primary-subtle/20",
+  },
+  SAVE_CONNECTION: {
+    checked: "border-info bg-info-subtle/60 shadow-sm",
+    hover: "border-border bg-surface hover:border-info/60 hover:bg-info-subtle/25",
+  },
+  END: {
+    checked: "border-border-control bg-surface-sunken/70 shadow-sm",
+    hover: "border-border bg-surface hover:border-border-control hover:bg-surface-sunken/50",
+  },
+};
+
 const POSITIVE_OUTCOMES: readonly DropRoomOutcomePayload["outcome"][] = [
   "TEAM_FORMED",
   "CANDIDATE_JOINED",
@@ -317,9 +332,7 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
                         className={cx(
                           "flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-[background-color,border-color,box-shadow] duration-(--duration-fast)",
                           "has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
-                          checked
-                            ? "border-primary bg-primary-subtle shadow-sm"
-                            : "border-border bg-surface hover:border-primary/60 hover:bg-surface-sunken/60",
+                          checked ? CHOICE_TONE[value].checked : CHOICE_TONE[value].hover,
                         )}
                       >
                         <input

@@ -12,7 +12,8 @@ import {
   type TeamDeadlineItem,
 } from "@/components/feed/feed-model";
 import { CompetitionLogo } from "@/components/competitions/competition-logo";
-import { navigation, type Viewer } from "@/components/shell/navigation";
+import { navigation, type Destination, type Viewer } from "@/components/shell/navigation";
+import { SymbolIcon } from "@/components/shell/symbol-icon";
 import { loadOpenCompetitions, type OpenCompetitions } from "@/components/shell/open-competitions";
 import { registrationLeft } from "@/components/shell/open-competitions-marquee";
 import { EmptyState, ErrorAlert, Icon, LoadingSkeleton, StatusBadge } from "@/components/ui";
@@ -94,6 +95,17 @@ function formatRemainingDeadline(
   };
 }
 
+const WORKSPACE_ACCENT: Readonly<
+  Record<string, { readonly tone: string; readonly icon: Destination["icon"] }>
+> = {
+  "/admin": { tone: "bg-warning-subtle text-warning", icon: "grid" },
+  "/organizer": { tone: "bg-primary-subtle text-primary", icon: "trophy" },
+  "/judge": { tone: "bg-info-subtle text-info", icon: "feed" },
+  "/mentor": { tone: "bg-success-subtle text-success", icon: "clock" },
+  "/lecturer": { tone: "bg-primary-subtle text-primary", icon: "lab" },
+  "/research/unit": { tone: "bg-info-subtle text-info", icon: "lab" },
+};
+
 function WorkspaceShortcuts({
   viewer,
   title,
@@ -157,41 +169,55 @@ function WorkspaceShortcuts({
       <div
         className={`grid gap-4 ${prominent ? "md:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3"}`}
       >
-        {extraWorkspaces.map((workspace) => (
-          <article
-            key={workspace.root}
-            className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-sm"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <h3 className="text-lg font-semibold text-text">{workspace.label}</h3>
-              <Link
-                href={{ pathname: workspace.home }}
-                prefetch={false}
-                className={actionStyles(prominent ? "primary" : "secondary", "sm")}
-              >
-                Mở không gian
-              </Link>
-            </div>
-            {prominent && (
-              <ul className="flex flex-wrap gap-2">
-                {workspace.items
-                  .filter((item) => item.href !== workspace.home)
-                  .slice(0, 5)
-                  .map((item) => (
-                    <li key={item.href}>
-                      <Link
-                        href={{ pathname: item.href }}
-                        prefetch={false}
-                        className="inline-flex min-h-touch items-center rounded-md border border-border bg-surface-page px-3 text-sm font-medium text-text hover:border-primary hover:bg-primary-subtle hover:text-primary"
-                      >
-                        {item.label}
-                      </Link>
-                    </li>
-                  ))}
-              </ul>
-            )}
-          </article>
-        ))}
+        {extraWorkspaces.map((workspace) => {
+          const accent = WORKSPACE_ACCENT[workspace.root] ?? {
+            tone: "bg-primary-subtle text-primary",
+            icon: "grid" as const,
+          };
+          return (
+            <article
+              key={workspace.root}
+              className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-sm transition-[border-color,box-shadow] duration-(--duration-fast) hover:border-primary/50 hover:shadow-md"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className={`inline-flex size-10 shrink-0 items-center justify-center rounded-md ${accent.tone}`}
+                  >
+                    <SymbolIcon name={accent.icon} size={20} />
+                  </span>
+                  <h3 className="truncate text-lg font-semibold text-text">{workspace.label}</h3>
+                </div>
+                <Link
+                  href={{ pathname: workspace.home }}
+                  prefetch={false}
+                  className={actionStyles(prominent ? "primary" : "secondary", "sm")}
+                >
+                  Mở không gian
+                </Link>
+              </div>
+              {prominent && (
+                <ul className="flex flex-wrap gap-2">
+                  {workspace.items
+                    .filter((item) => item.href !== workspace.home)
+                    .slice(0, 5)
+                    .map((item) => (
+                      <li key={item.href}>
+                        <Link
+                          href={{ pathname: item.href }}
+                          prefetch={false}
+                          className="inline-flex min-h-touch items-center rounded-md border border-border bg-surface-page px-3 text-sm font-medium text-text hover:border-primary hover:bg-primary-subtle hover:text-primary"
+                        >
+                          {item.label}
+                        </Link>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </article>
+          );
+        })}
       </div>
     </section>
   );

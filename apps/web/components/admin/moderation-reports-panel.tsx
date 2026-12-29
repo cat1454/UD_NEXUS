@@ -138,7 +138,7 @@ export function ModerationReportsPanel({ counts, onChanged }: ModerationReportsP
 
   return (
     <>
-      <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm 2xl:flex-row 2xl:items-end 2xl:justify-between">
         <FilterChips
           legend="Trạng thái báo cáo"
           options={REPORT_STATUS_FILTERS.map((option) => ({

@@ -364,4 +364,89 @@ describe("CompetitionDetailView (SC-02)", () => {
     expect(markup).toContain("cùng một trường");
     expect(markup).toContain('href="/competitions/bkshark-2026/results"');
   });
+
+  it("cột phải hiện khối Đội đang tìm thành viên cho Khách khi còn hạn mà không lộ tên đội (T-423)", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialViewerState="guest"
+        initialOpenRecruitingCount={3}
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+
+    expect(markup).toContain('data-testid="recruiting-aside-open"');
+    expect(markup).toContain("Đội đang tìm thành viên");
+    expect(markup).toContain("3 đội đang tuyển thành viên.");
+    expect(markup).toContain("Đăng nhập để xem đội");
+    expect(markup).not.toContain('data-testid="recruiting-aside-closed"');
+  });
+
+  it("cột phải hiện khối Đội đang tìm thành viên cho Sinh viên khi còn hạn", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialViewerState="eligible-student"
+        initialOpenRecruitingCount={2}
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+
+    expect(markup).toContain('data-testid="recruiting-aside-open"');
+    expect(markup).toContain("Đội đang tìm thành viên");
+    expect(markup).toContain('href="#recruiting-teams-heading"');
+    expect(markup).toContain(`/teams/recruiting?competition=${SAMPLE_COMPETITION.id}`);
+  });
+
+  it("vai trò không phải sinh viên chỉ thấy số lượng, không có liên kết tới trang dành cho sinh viên", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialViewerState="ineligible-role"
+        initialOpenRecruitingCount={2}
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+
+    expect(markup).toContain("2 đội đang tuyển thành viên.");
+    expect(markup).not.toContain("/teams/recruiting");
+    expect(markup).not.toContain("Đăng nhập để xem đội");
+  });
+
+  it("chưa đếm được số đội thì không báo là chưa có đội nào", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialViewerState="guest"
+        initialCompetition={SAMPLE_COMPETITION}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+
+    expect(markup).toContain("Chưa tải được số đội đang tuyển.");
+    expect(markup).not.toContain("Chưa có đội nào đăng tin tuyển.");
+  });
+
+  it("cột phải tự chốt xám vùng Đội đang tìm thành viên kèm biểu tượng khóa khi đã đóng đăng ký", () => {
+    const markup = html(
+      <CompetitionDetailView
+        slug={SAMPLE_COMPETITION.slug}
+        initialViewerState="eligible-student"
+        initialOpenRecruitingCount={5}
+        initialCompetition={{
+          ...SAMPLE_COMPETITION,
+          status: "JUDGING",
+        }}
+        referenceNowMs={REFERENCE_NOW_MS}
+      />,
+    );
+
+    expect(markup).toContain('data-testid="recruiting-aside-closed"');
+    expect(markup).toContain("Đã chốt");
+    expect(markup).toContain("Không còn nhận đơn xin vào đội.");
+    expect(markup).not.toContain("Đăng nhập để xem đội");
+  });
 });

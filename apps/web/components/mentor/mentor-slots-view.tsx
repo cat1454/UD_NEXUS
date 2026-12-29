@@ -501,7 +501,7 @@ export function MentorSlotsView({
           onSubmit={(e) => {
             void handleCreateSlot(e);
           }}
-          className="grid gap-4 md:grid-cols-2 lg:grid-cols-4"
+          className="grid gap-4 md:grid-cols-2"
         >
           <div>
             <label htmlFor="slot-round" className="mb-1 block text-sm font-medium text-text">
@@ -550,7 +550,7 @@ export function MentorSlotsView({
             maxLength={255}
           />
 
-          <div className="flex justify-end md:col-span-2 lg:col-span-4">
+          <div className="flex justify-end md:col-span-2">
             <Button type="submit" loading={creating}>
               {creating ? "Đang tạo…" : "Thêm khung giờ"}
             </Button>

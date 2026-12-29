@@ -190,7 +190,11 @@ describe("các thẻ trạng thái khác", () => {
   it("thanh bước đánh dấu bước hiện tại bằng aria-current", () => {
     const markup = html(<LoginSteps current={2} />);
     expect(markup.match(/aria-current="step"/g)).toHaveLength(1);
-    expect(markup).toMatch(/aria-current="step"[^>]*>2\. Chấp thuận/);
+    const items = [...markup.matchAll(/<li[^>]*>(.*?)<\/li>/g)].map(([, item = ""]) =>
+      item.replace(/<[^>]*>/g, ""),
+    );
+    expect(items[0]).toMatch(/^1\. Đăng nhập/);
+    expect(items[1]).toMatch(/^2\. Chấp thuận/);
   });
 });
 

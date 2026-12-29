@@ -13,7 +13,7 @@ import { getPrisma } from "@/lib/db";
 import { publicPageMetadata } from "@/lib/seo";
 import { hasSessionCookie, readInitialJson } from "@/lib/portal/initial-data";
 import { getShellContext } from "@/lib/shell/current";
-import { loadMyActiveTeams } from "@/lib/teams/server-data";
+import { countOpenRecruitmentsForCompetition, loadMyActiveTeams } from "@/lib/teams/server-data";
 
 interface CompetitionDetailPageProps {
   readonly params: Promise<{ readonly slug: string }>;
@@ -63,16 +63,22 @@ export default async function CompetitionDetailPage({ params }: CompetitionDetai
           ? "eligible-student"
           : "ineligible-role";
 
-  const teams =
+  const shouldCountRecruitments = competition !== null && competition.status === "PUBLISHED";
+  const [teams, openRecruitingCount] = await Promise.all([
     context !== null && initialViewerState === "eligible-student"
-      ? await loadMyActiveTeams(context.userId)
-      : [];
+      ? loadMyActiveTeams(context.userId)
+      : Promise.resolve([]),
+    shouldCountRecruitments
+      ? countOpenRecruitmentsForCompetition(competition.id)
+      : Promise.resolve(undefined),
+  ]);
 
   return (
     <CompetitionDetailView
       slug={parsed.data.slug}
       initialViewerState={initialViewerState}
       joinedCompetitionIds={teams.map((team) => team.competition.id)}
+      initialOpenRecruitingCount={openRecruitingCount}
       {...(competition === null
         ? {}
         : { initialCompetition: competition, referenceNowMs: new Date().getTime() })}

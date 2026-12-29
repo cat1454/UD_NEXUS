@@ -8,6 +8,7 @@ import { Button } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
 
 import {
+  aliasAvatarTone,
   formatChatClock,
   groupMessagesByDay,
   initialsOf,
@@ -166,7 +167,8 @@ function ChatBubble({
         <span
           aria-hidden="true"
           className={cx(
-            "inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-sm font-semibold text-primary",
+            "inline-flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+            aliasAvatarTone(message.author),
             continuation && "invisible",
           )}
         >

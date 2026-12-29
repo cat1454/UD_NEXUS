@@ -57,7 +57,7 @@ const statusParamSchema = z.enum(["ASSIGNED", "IN_PROGRESS", "LOCKED"]);
 const pageParamSchema = pageQuerySchema.pick({ page: true });
 
 const selectClassName =
-  "min-h-10 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text shadow-sm pointer-coarse:min-h-touch focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
+  "min-h-10 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text shadow-sm pointer-coarse:min-h-touch focus-visible:border-primary";
 
 function parseFiltersFromSearchParams(searchParams: URLSearchParams): JudgeAssignmentFilters {
   const competitionRaw = searchParams.get("competitionId") ?? "";

@@ -1,19 +1,31 @@
 "use client";
 // SC-12 (T-078): thông báo kết quả bảo mật Lớp 2 của một đội. Dữ liệu lấy từ API-39 ở trình duyệt với
 // `cache: "no-store"`, không có trong HTML của trang. Đội khác hoặc người ngoài đội nhận 404 chung (QT10).
+import type { Route } from "next";
+import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { CompetitionLogo } from "@/components/competitions/competition-logo";
+import { PrizeEmblem, hasPrizeEmblem } from "@/components/competitions/prize-emblem";
+import { StageBackdrop } from "@/components/competitions/stage-backdrop";
 import {
   Button,
   EmptyState,
   ErrorAlert,
+  Icon,
   LoadingSkeleton,
   NotFoundState,
   StatusBadge,
 } from "@/components/ui";
+import { actionStyles } from "@/components/ui/action-styles";
+import { cx } from "@/components/ui/cx";
+import { competitionStage } from "@/lib/competition-color";
+import { schoolVisual } from "@/lib/schools";
 
 import {
   CSRF_HEADER,
+  EMPTY_TEAM_RESULTS_CONTEXT,
   NETWORK_PROBLEM,
   OUTCOME_HEADINGS,
   SESSION_API_PATH,
@@ -22,12 +34,18 @@ import {
   classifyCertificate,
   classifyPostChoice,
   classifyTeam,
+  competitionDetailPath,
   formatPublishTime,
+  mergeCompetitionMeta,
+  parseTeamContext,
   postChoicePath,
+  resolveMedal,
   teamResultsPath,
+  teamSpacePath,
   type PostChoice,
   type Problem,
   type TeamResult,
+  type TeamResultsContext,
   type TeamState,
 } from "./outcome-logic";
 
@@ -41,7 +59,7 @@ async function readJson(response: Response): Promise<unknown> {
 
 interface ResultCardProps {
   readonly teamId: string;
-  readonly canChoose: boolean;
+  readonly context: TeamResultsContext;
   readonly result: TeamResult;
   readonly onChoiceSaved: (resultId: string, choice: PostChoice) => void;
 }
@@ -89,16 +107,23 @@ function CertificateButton({
   }
 
   return (
-    <div className="mt-4">
+    <section
+      aria-label="Chứng nhận thành tích"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-sunken/50 px-4 py-3.5"
+    >
+      <div className="min-w-0">
+        <p className="font-semibold text-text">Chứng nhận thành tích</p>
+        <p className="text-sm text-muted">Tải bản ảnh PNG chính thức của đội.</p>
+        {message && (
+          <p role="status" className="mt-1.5 text-sm text-muted">
+            {message}
+          </p>
+        )}
+      </div>
       <Button type="button" variant="primary" loading={isLoading} onClick={() => void download()}>
         Tải Chứng nhận thành tích
       </Button>
-      {message && (
-        <p role="status" className="mt-2 text-muted">
-          {message}
-        </p>
-      )}
-    </div>
+    </section>
   );
 }
 
@@ -182,21 +207,20 @@ function PostChoiceForm({ teamId, result, onChoiceSaved }: ResultCardProps) {
 
   return (
     <form
-      className="mt-4"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <fieldset className="flex flex-col gap-2" disabled={isSaving}>
-        <legend className="font-medium">Bạn muốn làm gì với ý tưởng?</legend>
+      <fieldset className="flex flex-col gap-2.5" disabled={isSaving}>
+        <legend className="font-semibold text-text">Bạn muốn làm gì với ý tưởng?</legend>
         <p className="text-sm text-muted">
           Không tự đăng nếu đội chưa chọn. Chỉ Trưởng nhóm chọn được.
         </p>
         {CHOICES.map((choice) => (
           <label
             key={choice.value}
-            className="flex min-h-touch cursor-pointer items-start gap-3 rounded-md border border-border-control p-3"
+            className="flex min-h-touch cursor-pointer items-start gap-3 rounded-lg border border-border-control bg-surface p-3.5 transition-colors hover:border-primary has-checked:border-primary has-checked:bg-hero/50"
           >
             <input
               type="radio"
@@ -283,91 +307,273 @@ const RESULT_LABELS = {
   ELIMINATED: "Không đạt",
 } as const;
 
-/** Đội đạt giải và đi tiếp có đầu thẻ xanh, tên giải là chữ lớn nhất; dừng bước giữ nền trắng. */
-function ResultHeader({ result }: { readonly result: TeamResult }) {
+/** Đội đạt giải và đi tiếp đứng trên sân khấu mang màu cuộc thi (T-553); dừng bước giữ nền trắng. */
+function ResultHeader({
+  teamId,
+  context,
+  result,
+}: {
+  readonly teamId: string;
+  readonly context: TeamResultsContext;
+  readonly result: TeamResult;
+}) {
+  const roundMeta = context.roundsById[result.roundId];
+  const roundName = result.roundName ?? roundMeta?.name ?? null;
+  const publishedAt = roundMeta?.publishedAt ?? null;
+  const roundSummary =
+    roundName !== null && publishedAt !== null
+      ? `${roundName} · Công bố lúc ${formatPublishTime(publishedAt)}`
+      : roundName !== null
+        ? roundName
+        : publishedAt !== null
+          ? `Công bố lúc ${formatPublishTime(publishedAt)}`
+          : null;
+  const competition = context.competition;
+
   if (result.outcome === "ELIMINATED") {
     return (
-      <div className="p-5 pb-0 sm:p-8 sm:pb-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-2xl font-bold">{OUTCOME_HEADINGS.ELIMINATED}</h2>
+      <div className="border-b border-border bg-surface px-5 py-5 sm:px-7 sm:py-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 text-sm text-muted">
+            {competition && <span className="font-medium text-text">{competition.title}</span>}
+            {competition && roundSummary && <span aria-hidden="true"> · </span>}
+            {roundSummary && <span>{roundSummary}</span>}
+          </div>
           <StatusBadge status="REJECTED" label={RESULT_LABELS.ELIMINATED} />
         </div>
-        {result.roundName && <p className="text-muted">{result.roundName}</p>}
+        <h2 className="mt-1.5 text-xl font-bold text-text sm:text-2xl">
+          {OUTCOME_HEADINGS.ELIMINATED}
+        </h2>
       </div>
     );
   }
+
   const isAwarded = result.outcome === "AWARDED";
-  const content = (
-    <div className="flex min-w-0 flex-col gap-2">
-      <h2 className="text-lg font-semibold sm:text-xl">{OUTCOME_HEADINGS[result.outcome]}</h2>
-      {isAwarded && result.awardTitle && (
-        <p className="text-4xl leading-tight font-bold [overflow-wrap:anywhere] sm:text-6xl">
-          {result.awardTitle}
-        </p>
-      )}
-      {result.roundName && <p className="text-base">{result.roundName}</p>}
-      <div>
+  const appearance = competition?.appearance ?? null;
+  const themeColor = appearance?.themeColor;
+  const stageId = competition?.id ?? teamId;
+  const medal = resolveMedal(result);
+  const showEmblem = isAwarded && hasPrizeEmblem(appearance);
+  const showLogo = competition !== null && Boolean(appearance?.logoUrl || competition.bannerUrl);
+
+  return (
+    <div
+      className="relative isolate overflow-hidden px-6 py-6 sm:px-8 sm:py-8"
+      style={competitionStage(stageId, themeColor)}
+    >
+      <StageBackdrop id={stageId} themeColor={themeColor} url={appearance?.resultsBackgroundUrl} />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {showLogo && (
+            <CompetitionLogo
+              id={stageId}
+              title={competition.title}
+              slug={competition.slug}
+              bannerUrl={competition.bannerUrl}
+              appearance={appearance}
+              size="sm"
+            />
+          )}
+          <div className="min-w-0 text-sm text-white">
+            {competition && (
+              <p className="font-semibold [overflow-wrap:anywhere]">{competition.title}</p>
+            )}
+            {roundSummary && <p className="[overflow-wrap:anywhere]">{roundSummary}</p>}
+          </div>
+        </div>
         <StatusBadge status="APPROVED" label={RESULT_LABELS[result.outcome]} />
       </div>
+
+      <div
+        className={cx(
+          "mt-5 grid min-w-0 items-center gap-6",
+          showEmblem && "sm:grid-cols-[minmax(0,1fr)_auto]",
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <h2 className="text-base font-semibold text-(--stage-accent) sm:text-lg">
+            {OUTCOME_HEADINGS[result.outcome]}
+          </h2>
+          {isAwarded && result.awardTitle && (
+            <p className="text-3xl leading-[1.12] font-bold tracking-[-0.025em] text-white [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">
+              {result.awardTitle}
+            </p>
+          )}
+        </div>
+        {showEmblem && (
+          <PrizeEmblem
+            appearance={appearance}
+            medal={medal}
+            className="order-first w-20 sm:order-last sm:w-28"
+          />
+        )}
+      </div>
+
+      {(context.teamName !== null || context.schools.length > 0) && (
+        <div className="mt-5 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2.5 border-t border-white/20 pt-4 text-sm text-white">
+          {context.teamName && (
+            <p className="text-base font-semibold text-white [overflow-wrap:anywhere]">
+              {context.teamName}
+            </p>
+          )}
+          {context.schools.length > 0 && (
+            <ul
+              aria-label="Trường của đội"
+              className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2"
+            >
+              {context.schools.map((school) => {
+                const { logoSrc } = schoolVisual(school.code);
+                return (
+                  <li key={school.code} className="flex min-w-0 items-center gap-2">
+                    {logoSrc !== null && (
+                      <Image
+                        src={logoSrc}
+                        alt=""
+                        width={28}
+                        height={28}
+                        className="size-7 shrink-0 rounded-full bg-white object-contain p-0.5"
+                      />
+                    )}
+                    <span className="min-w-0">
+                      <span className="font-semibold">{school.code}</span>
+                      <span> · {school.name}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
-  return <div className="bg-primary p-6 text-white sm:p-8">{content}</div>;
 }
 
 function ResultCard(props: ResultCardProps) {
-  const { teamId, result } = props;
+  const { teamId, context, result } = props;
+  const hasCertificate = result.outcome === "AWARDED" && result.certificateAvailable;
+  const hasBody =
+    result.extraAwards.length > 0 ||
+    Boolean(result.councilComment) ||
+    hasCertificate ||
+    result.outcome === "ELIMINATED";
+
   return (
     <article className="overflow-hidden rounded-xl border border-border bg-surface">
-      <ResultHeader result={result} />
-      <div className="p-5 pt-2 sm:p-8 sm:pt-4">
-        {result.extraAwards.length > 0 && (
-          <section className="mt-3" aria-label="Giải phụ">
-            <h3 className="text-base">Đội nhận thêm giải</h3>
-            <ul className="mt-1 flex flex-col gap-1">
-              {result.extraAwards.map((title) => (
-                <li
-                  key={title}
-                  className="text-2xl leading-tight font-bold [overflow-wrap:anywhere]"
-                >
-                  {title}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {result.councilComment && (
-          <section className="mt-3" aria-label="Nhận xét của Hội đồng chấm">
-            <h3 className="text-base">Nhận xét của Hội đồng chấm</h3>
-            <p className="mt-1 whitespace-pre-line">{result.councilComment}</p>
-          </section>
-        )}
-        {result.outcome === "AWARDED" && result.certificateAvailable && (
-          <CertificateButton teamId={teamId} result={result} />
-        )}
-        {result.outcome === "ELIMINATED" &&
-          (result.postChoice === null || result.postChoice === undefined ? (
-            props.canChoose ? (
-              <PostChoiceForm {...props} />
-            ) : (
-              <p className="mt-4 text-muted">
-                Chỉ trưởng nhóm được chọn cách lưu hoặc công bố ý tưởng.
+      <ResultHeader teamId={teamId} context={context} result={result} />
+      {hasBody && (
+        <div className="flex flex-col gap-5 p-5 sm:px-8 sm:py-6">
+          {result.extraAwards.length > 0 && (
+            <section aria-label="Giải phụ">
+              <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">
+                Đội nhận thêm giải
+              </h3>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {result.extraAwards.map((title) => (
+                  <li
+                    key={title}
+                    className="rounded-lg border border-border bg-surface-sunken px-3.5 py-2 text-base font-semibold text-text [overflow-wrap:anywhere]"
+                  >
+                    {title}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {result.councilComment && (
+            <section aria-label="Nhận xét của Hội đồng chấm">
+              <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">
+                Nhận xét của Hội đồng chấm
+              </h3>
+              <p className="mt-2 rounded-lg border border-border border-l-[3px] border-l-primary bg-surface-sunken/60 px-4 py-3.5 text-base leading-relaxed whitespace-pre-line text-text [overflow-wrap:anywhere]">
+                {result.councilComment}
               </p>
-            )
-          ) : (
-            <p role="status" className="mt-4 rounded-md bg-surface-sunken p-3">
-              {result.postChoice === "POST_TO_FEED"
-                ? "Đội đã chọn công bố ý tưởng lên Bảng tin."
-                : "Đội đã chọn lưu trữ nội bộ trong hồ sơ."}
-            </p>
-          ))}
-      </div>
+            </section>
+          )}
+          {hasCertificate && <CertificateButton teamId={teamId} result={result} />}
+          {result.outcome === "ELIMINATED" &&
+            (result.postChoice === null || result.postChoice === undefined ? (
+              context.isLeader ? (
+                <PostChoiceForm {...props} />
+              ) : (
+                <p className="text-sm text-muted">
+                  Chỉ trưởng nhóm được chọn cách lưu hoặc công bố ý tưởng.
+                </p>
+              )
+            ) : (
+              <p
+                role="status"
+                className="rounded-lg border border-border bg-surface-sunken px-4 py-3 text-sm font-medium text-text"
+              >
+                {result.postChoice === "POST_TO_FEED"
+                  ? "Đội đã chọn công bố ý tưởng lên Bảng tin."
+                  : "Đội đã chọn lưu trữ nội bộ trong hồ sơ."}
+              </p>
+            ))}
+        </div>
+      )}
     </article>
+  );
+}
+
+export function TeamResultsView({
+  teamId,
+  results,
+  context,
+  onChoiceSaved,
+}: {
+  readonly teamId: string;
+  readonly results: readonly TeamResult[];
+  readonly context: TeamResultsContext;
+  readonly onChoiceSaved: (resultId: string, choice: PostChoice) => void;
+}) {
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          href={`/teams/${teamId}` as Route}
+          className="inline-flex min-h-target items-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-primary"
+        >
+          ← Không gian đội
+        </Link>
+        {context.competition?.slug && (
+          <Link
+            href={`/competitions/${context.competition.slug}/results` as Route}
+            className={actionStyles("secondary")}
+          >
+            Xem bảng kết quả công khai
+          </Link>
+        )}
+      </div>
+      <div className="mt-3 flex flex-col gap-1">
+        <h1 className="text-2xl font-bold tracking-tight text-text sm:text-3xl">Kết quả của đội</h1>
+        <p className="inline-flex items-center gap-1.5 text-sm text-muted">
+          <Icon name="lock" className="size-4 shrink-0" />
+          Chỉ thành viên đội này xem được trang này.
+        </p>
+      </div>
+      <div className="mt-5 flex flex-col gap-5">
+        {results.length === 0 ? (
+          <EmptyState title="Chưa có kết quả" description="Đội chưa có kết quả nào được công bố." />
+        ) : (
+          results.map((result) => (
+            <ResultCard
+              key={result.resultId}
+              teamId={teamId}
+              context={context}
+              result={result}
+              onChoiceSaved={onChoiceSaved}
+            />
+          ))
+        )}
+      </div>
+    </div>
   );
 }
 
 export function TeamResultsScreen({ teamId }: { readonly teamId: string }) {
   const [state, setState] = useState<TeamState | { readonly kind: "loading" }>({ kind: "loading" });
-  const [leaderOf, setLeaderOf] = useState<string | null>(null);
+  const [context, setContext] = useState<TeamResultsContext>(EMPTY_TEAM_RESULTS_CONTEXT);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -379,30 +585,30 @@ export function TeamResultsScreen({ teamId }: { readonly teamId: string }) {
     })
       .then(async (response) => {
         const next = classifyTeam(response.status, await readJson(response));
-        let leader = false;
-        if (
-          next.kind === "ready" &&
-          next.results.some((r) => r.outcome === "ELIMINATED" && !r.postChoice)
-        ) {
-          // API-22 cung cấp vai trò. API-40 vẫn phải xác thực lại quyền khi ghi.
-          const team = await fetch("/api/v1/teams/" + encodeURIComponent(teamId), {
+        let nextContext = EMPTY_TEAM_RESULTS_CONTEXT;
+        if (next.kind === "ready") {
+          // API-22 cung cấp vai trò và ngữ cảnh đội/cuộc thi; API-40 vẫn xác thực lại quyền khi ghi.
+          const team = await fetch(teamSpacePath(teamId), {
             credentials: "same-origin",
             cache: "no-store",
             signal: controller.signal,
           }).catch(() => null);
           if (team?.ok) {
-            const body = await readJson(team);
-            leader =
-              typeof body === "object" &&
-              body !== null &&
-              "myRole" in body &&
-              body.myRole === "LEADER" &&
-              "teamId" in body &&
-              body.teamId === teamId;
+            nextContext = parseTeamContext(teamId, await readJson(team));
+          }
+          if (nextContext.competition?.slug) {
+            const comp = await fetch(competitionDetailPath(nextContext.competition.slug), {
+              credentials: "same-origin",
+              cache: "no-store",
+              signal: controller.signal,
+            }).catch(() => null);
+            if (comp?.ok) {
+              nextContext = mergeCompetitionMeta(nextContext, await readJson(comp));
+            }
           }
         }
         if (!controller.signal.aborted) {
-          setLeaderOf(leader ? teamId : null);
+          setContext(nextContext);
           setState(next);
         }
       })
@@ -454,7 +660,13 @@ export function TeamResultsScreen({ teamId }: { readonly teamId: string }) {
   if (state.kind === "not-published") {
     return (
       <div>
-        <h1 className="text-2xl">Kết quả của đội</h1>
+        <Link
+          href={`/teams/${teamId}` as Route}
+          className="inline-flex min-h-target items-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-primary"
+        >
+          ← Không gian đội
+        </Link>
+        <h1 className="mt-3 text-2xl font-bold tracking-tight text-text">Kết quả của đội</h1>
         <div className="mt-4">
           <EmptyState
             title="Kết quả chưa được công bố"
@@ -469,24 +681,11 @@ export function TeamResultsScreen({ teamId }: { readonly teamId: string }) {
     );
   }
   return (
-    <div>
-      <h1 className="text-3xl font-bold">Kết quả của đội</h1>
-      <p className="mt-1 text-muted">Chỉ thành viên đội này xem được trang này.</p>
-      <div className="mt-4 flex flex-col gap-4">
-        {state.results.length === 0 ? (
-          <EmptyState title="Chưa có kết quả" description="Đội chưa có kết quả nào được công bố." />
-        ) : (
-          state.results.map((result) => (
-            <ResultCard
-              key={result.resultId}
-              teamId={teamId}
-              result={result}
-              canChoose={leaderOf === teamId}
-              onChoiceSaved={saveChoice}
-            />
-          ))
-        )}
-      </div>
-    </div>
+    <TeamResultsView
+      teamId={teamId}
+      results={state.results}
+      context={context}
+      onChoiceSaved={saveChoice}
+    />
   );
 }
