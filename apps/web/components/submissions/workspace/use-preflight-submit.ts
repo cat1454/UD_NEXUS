@@ -24,11 +24,13 @@ interface PreflightSubmitOptions {
   readonly roundId: string;
   readonly performSave: PerformSave;
   readonly loadVersions: LoadVersions;
+  /** Tệp đang tải lên hoặc đang xóa: bộ tệp chưa xác định nên chưa kiểm tra và chưa nộp. */
+  readonly isFileChangePending: () => boolean;
 }
 
 export function usePreflightSubmit(
   session: WorkspaceSession,
-  { teamId, roundId, performSave, loadVersions }: PreflightSubmitOptions,
+  { teamId, roundId, performSave, loadVersions, isFileChangePending }: PreflightSubmitOptions,
 ) {
   const {
     revisions,
@@ -109,7 +111,7 @@ export function usePreflightSubmit(
 
   const handleRunPreflight = useCallback(async () => {
     const submission = submissionRef.current;
-    if (submission === null) return;
+    if (submission === null || isFileChangePending()) return;
 
     setPreflightLoading(true);
     setPreflightError(null);
@@ -165,6 +167,7 @@ export function usePreflightSubmit(
     }
   }, [
     editableRef,
+    isFileChangePending,
     mountedRef,
     performSave,
     preflightFiles,
@@ -194,6 +197,15 @@ export function usePreflightSubmit(
             setSubmitError({
               message: `Nội dung hồ sơ đã thay đổi so với phiên bản #${confirmedVersion} mà bạn vừa xác nhận.`,
               hint: "Lưu bản nháp mới nhất và kiểm tra lại trước khi nộp chính thức.",
+            });
+          }
+          return false;
+        }
+        if (isFileChangePending() || !editableRef.current) {
+          if (mountedRef.current) {
+            setSubmitError({
+              message: "Hồ sơ vừa thay đổi nên chưa gửi bài nộp.",
+              hint: "Chờ tệp xử lý xong, xem lại hạn nộp rồi kiểm tra lại.",
             });
           }
           return false;
@@ -290,6 +302,8 @@ export function usePreflightSubmit(
     },
     [
       clearSubmitFeedback,
+      editableRef,
+      isFileChangePending,
       loadVersions,
       mountedRef,
       pendingSubmitIdempotencyRef,

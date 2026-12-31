@@ -461,11 +461,11 @@ export function SignedInHomeView({
               )}
             </section>
 
-            {/* Đội của mình */}
+            {/* Đội của tôi */}
             <section aria-labelledby="home-teams-heading" className="flex flex-col gap-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="home-teams-heading" className="text-xl font-semibold text-text">
-                  Đội của mình
+                  Đội của tôi
                 </h2>
                 <Link
                   href={{ pathname: "/teams" }}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  DROP_CHOICE_RULE,
+  DROP_CHOICE_RULES,
   OUTCOME_TITLES,
   choiceLabel,
   choiceOptionDescription,
@@ -51,8 +51,8 @@ describe("decision helpers", () => {
   });
 
   it("giải thích quy tắc lựa chọn bằng lời thường, khớp phép lấy lựa chọn thấp hơn ở core", () => {
-    expect(DROP_CHOICE_RULE).toBe(
-      "Không ai thấy bạn chọn gì. Hai bạn chọn khác nhau thì lấy mức nhẹ hơn, theo thứ tự: Kết thúc, Lưu kết nối, Lập đội.",
+    expect(DROP_CHOICE_RULES).toContain(
+      "Hai bên chọn khác nhau thì lấy mức nhẹ hơn, theo thứ tự: Kết thúc, Lưu kết nối, Lập đội.",
     );
     expect(choiceOptionDescription("SAVE_CONNECTION", "SOLO")).toContain("7 ngày");
     expect(choiceOptionDescription("END", "SOLO")).toContain("Thẻ tổng kết");

@@ -15,6 +15,7 @@ import {
 
 import { ConnectCommentButton } from "@/components/connections/connect-comment-button";
 import { ReportDialog } from "@/components/drop/chat/report-dialog";
+import { aliasAvatarTone } from "@/components/drop/chat/chat-model";
 import { useOpenCompetitions } from "@/components/shell/open-competitions";
 import { Button, Dialog, EmptyState, ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
 import { CompetitionLogo } from "@/components/competitions/competition-logo";
@@ -55,6 +56,7 @@ import {
   type FeedPostItem,
   type FeedReactionType,
   type FeedSort,
+  withSelectedCompetition,
 } from "./feed-model";
 
 export interface FeedTeamItem {
@@ -83,20 +85,6 @@ interface FeedListState {
 
 const feedKey = (filter: string | null, sort: FeedSort, reloadToken: number) =>
   `${filter ?? "all"}|${sort}|${reloadToken}`;
-
-const AVATAR_TONES = [
-  "bg-info-subtle text-info",
-  "bg-system-subtle text-system",
-  "bg-success-subtle text-success",
-  "bg-primary-subtle text-primary",
-  "bg-warning-subtle text-warning",
-] as const;
-
-function toneOf(text: string) {
-  let sum = 0;
-  for (const ch of text) sum = (sum + ch.codePointAt(0)!) % 997;
-  return AVATAR_TONES[sum % AVATAR_TONES.length]!;
-}
 
 const fieldClass =
   "block w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text hover:border-primary focus:border-primary";
@@ -177,18 +165,21 @@ function useNotice() {
 export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewProps) {
   const open = useOpenCompetitions();
   const competitions = useMemo(() => (open?.kind === "ready" ? open.items : []), [open]);
-  // Đồng hồ trang: bắt đầu bằng giờ máy chủ, đổi sang giờ máy ngay khi mở rồi cập nhật mỗi phút để
-  // "2 giờ trước", "Còn …" không đứng yên.
+  // Đồng hồ trang chạy theo giờ máy chủ, cập nhật mỗi phút để "2 giờ trước", "Còn …" không đứng yên
+  // và vẫn đúng khi đồng hồ của máy người xem bị lệch.
   const [nowMs, setNowMs] = useState(initialNowMs);
+  const serverTime = open?.kind === "ready" ? open.serverTime : null;
   useEffect(() => {
-    const tick = () => setNowMs(Date.now());
+    const serverMs = serverTime === null ? initialNowMs : Date.parse(serverTime);
+    const startedAt = Date.now();
+    const tick = () => setNowMs(serverMs + (Date.now() - startedAt));
     const first = setTimeout(tick, 0);
     const timer = setInterval(tick, 60_000);
     return () => {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, []);
+  }, [initialNowMs, serverTime]);
   const titleById = useMemo(
     () => new Map(competitions.map((c) => [c.id, c.title] as const)),
     [competitions],
@@ -304,7 +295,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
     return times[0] ?? null;
   }, [competitions, nowMs]);
 
-  const tabs = competitions.slice(0, 5);
+  const filterOptions = withSelectedCompetition(competitions, filter);
 
   return (
     // Từ xl: nền trắng tràn ngang, ba cột ngăn bằng hai đường kẻ dọc 1 px chạy hết chiều cao (kiểu báo),
@@ -321,7 +312,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
       <aside aria-labelledby="bang-tin-doi" className="hidden xl:block xl:py-8 xl:pr-8">
         <div className="pinned-pane -mr-4 -ml-1 flex flex-col gap-4 pr-4 pl-1">
           <FeedFilterColumn
-            competitions={tabs}
+            competitions={filterOptions}
             selectedId={filter}
             sort={sort}
             onSelect={(competitionId) => replaceUrlParams({ competition: competitionId })}
@@ -350,7 +341,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
                       aria-hidden="true"
                       className={cx(
                         "inline-flex size-9 shrink-0 items-center justify-center rounded-md text-sm font-semibold",
-                        toneOf(team.name),
+                        aliasAvatarTone(team.name),
                       )}
                     >
                       {aliasInitials(team.name)}
@@ -410,7 +401,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
               aria-label="Lọc theo cuộc thi"
               className="-mb-px flex min-w-0 gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-              {[{ id: null, title: "Tất cả" }, ...tabs].map((c) => {
+              {[{ id: null, title: "Tất cả" }, ...filterOptions].map((c) => {
                 const selected = filter === c.id;
                 return (
                   <button
@@ -437,7 +428,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
                 onChange={(e) =>
                   replaceUrlParams({ sort: choiceParam(e.target.value, DEFAULT_FEED_SORT) })
                 }
-                className="min-h-touch rounded-md bg-transparent px-2 text-base font-medium md:text-sm text-muted hover:text-text"
+                className="min-h-touch rounded-md bg-transparent px-2 text-base font-medium text-muted hover:text-text"
               >
                 <option value="createdAt,desc">Mới đăng trước</option>
                 <option value="createdAt,asc">Cũ trước</option>
@@ -897,8 +888,6 @@ function FeedPostRow({
     } else if (event.key === "Tab") closeMenu(false);
   }
 
-  const meta = [competitionTitle, relativeTime(post.createdAt, nowMs)].filter(Boolean).join(" · ");
-
   return (
     <li className="flex flex-col gap-3 border-b border-border py-6">
       <div className="flex items-start gap-3">
@@ -906,14 +895,21 @@ function FeedPostRow({
           aria-hidden="true"
           className={cx(
             "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
-            toneOf(post.alias),
+            aliasAvatarTone(post.alias),
           )}
         >
           {aliasInitials(post.alias)}
         </span>
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-semibold text-text">{post.alias}</span>
-          <span className="truncate text-sm text-muted">{meta}</span>
+          <span className="flex min-w-0 items-baseline gap-x-2 text-sm">
+            <span className="truncate font-semibold text-text">{post.alias}</span>
+            <time dateTime={post.createdAt} className="shrink-0 text-muted">
+              {relativeTime(post.createdAt, nowMs)}
+            </time>
+          </span>
+          {competitionTitle && (
+            <span className="text-sm text-muted [overflow-wrap:anywhere]">{competitionTitle}</span>
+          )}
         </div>
         {!guest && (
           <div ref={menuRef} className="relative">

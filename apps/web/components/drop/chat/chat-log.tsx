@@ -111,11 +111,7 @@ export function ChatLog({
 
       {groups.map((group) => (
         <div key={group.key || "khong-ro-ngay"} className="flex flex-col gap-1">
-          {group.label && (
-            <p className="mx-auto my-2 rounded-full border border-border bg-surface px-3 py-1 text-sm font-medium text-muted shadow-sm">
-              {group.label}
-            </p>
-          )}
+          {group.label && <p className="my-2 text-center text-sm text-muted">{group.label}</p>}
           {group.messages.map((message, index) => (
             <ChatBubble
               key={message.id}
@@ -148,7 +144,7 @@ function ChatBubble({
           <p className="font-semibold text-system">
             {message.author} · <time dateTime={message.createdAt}>{time}</time>
           </p>
-          <p className="mt-1 whitespace-pre-wrap break-words">{message.text}</p>
+          <p className="mt-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{message.text}</p>
         </div>
         {actions}
       </article>
@@ -158,7 +154,7 @@ function ChatBubble({
   return (
     <article
       className={cx(
-        "ui-msg-in group flex items-end gap-2",
+        "ui-msg-in flex items-end gap-2",
         message.isMine ? "flex-row-reverse" : "flex-row",
         continuation ? "mt-1" : "mt-2",
       )}
@@ -192,7 +188,10 @@ function ChatBubble({
           <time dateTime={message.createdAt}>{time}</time>
         </p>
         <div
-          className={cx("flex items-start gap-1", message.isMine ? "flex-row-reverse" : "flex-row")}
+          className={cx(
+            "flex max-w-full min-w-0 items-start gap-1",
+            message.isMine ? "flex-row-reverse" : "flex-row",
+          )}
         >
           <div
             className={cx(
@@ -203,7 +202,7 @@ function ChatBubble({
               message.pinned && "ring-2 ring-warning-strong/60",
             )}
           >
-            <p className="whitespace-pre-wrap break-words">{message.text}</p>
+            <p className="[overflow-wrap:anywhere] whitespace-pre-wrap">{message.text}</p>
             {(message.pinned || continuation) && (
               <p
                 className={cx(
@@ -230,11 +229,7 @@ function ChatBubble({
               </p>
             )}
           </div>
-          {actions && (
-            <div className="shrink-0 self-center opacity-100 md:opacity-60 md:group-hover:opacity-100 md:focus-within:opacity-100">
-              {actions}
-            </div>
-          )}
+          {actions && <div className="shrink-0 self-center">{actions}</div>}
         </div>
       </div>
     </article>

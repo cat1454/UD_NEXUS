@@ -8,6 +8,7 @@ import {
   DOCK_ANIMATION_WINDOW_MS,
   DOCK_MEDIA_QUERY,
   DOCK_STORAGE_KEY,
+  DOCK_TWO_WINDOWS_QUERY,
   EMPTY_DOCK,
   dockKey,
   dockReducer,
@@ -93,6 +94,11 @@ export function useDockState(): DockState {
   return useSyncExternalStore(subscribeDock, getDockState, getServerDockState);
 }
 
+/** Thu một khung thành bong bóng mà không chuyển focus (khung đang che trang hoặc thiếu chỗ). */
+export function minimizeDock(key: string) {
+  dispatchDock({ type: "minimize", key, now: Date.now() });
+}
+
 /** Mở (hoặc đưa lên trước) một cuộc trò chuyện trong khung nổi và chuyển focus vào đó. */
 export function openInDock(conversation: DockConversationRef) {
   trustedKeys.add(dockKey(conversation.kind, conversation.id));
@@ -148,6 +154,23 @@ function subscribeDesktop(listener: () => void): () => void {
 /** `true` từ lg (1024 px) với chuột; luôn `false` khi render trên máy chủ. */
 export function useIsDesktop(): boolean {
   return useSyncExternalStore(subscribeDesktop, matchesDesktop, () => false);
+}
+
+function subscribeTwoWindows(listener: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  const query = window.matchMedia(DOCK_TWO_WINDOWS_QUERY);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
+/** `true` khi màn hình đủ rộng cho hai khung mở cạnh nhau. */
+export function useHasRoomForTwoWindows(): boolean {
+  return useSyncExternalStore(
+    subscribeTwoWindows,
+    () =>
+      typeof window.matchMedia !== "function" || window.matchMedia(DOCK_TWO_WINDOWS_QUERY).matches,
+    () => true,
+  );
 }
 
 /** Chỉ dùng trong kiểm thử: đưa kho về trạng thái ban đầu. */

@@ -600,7 +600,7 @@ function CompetitionDetailContent({
                 role="region"
                 aria-label="Dòng thời gian các vòng thi"
                 tabIndex={0}
-                className="w-full overflow-x-auto pb-1"
+                className="-m-1 overflow-x-auto p-1"
               >
                 <ol
                   className={cx(

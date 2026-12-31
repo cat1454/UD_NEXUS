@@ -254,7 +254,8 @@ test("tạo đội quá nhanh: biểu mẫu không xê dịch và giữ nội du
     const name = main(page).getByLabel(/^Tên đội/);
     await name.fill("Đội thử thông báo nổi");
     const submit = main(page).getByRole("button", { name: /^Tạo đội/ });
-    await submit.scrollIntoViewIfNeeded();
+    // Đưa nút ra giữa màn hình: ở mép dưới, thanh điều hướng che nút nên cú bấm sẽ cuộn trang.
+    await submit.evaluate((element) => element.scrollIntoView({ block: "center" }));
     const before = await submit.boundingBox();
     await submit.click();
     await expect(toast(page)).toBeVisible();

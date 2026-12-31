@@ -116,7 +116,7 @@ async function sendFirstMessage(page: Page, peerAlias: string, text: string) {
 }
 
 async function enableReveal(page: Page) {
-  await page.getByRole("button", { name: "Bật", exact: true }).click();
+  await page.getByRole("button", { name: "Bật chia sẻ danh tính", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Bật Xem danh tính" }).click();
 }
 

@@ -5,6 +5,7 @@ import { useId, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } fr
 
 import { Button } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
+import { Icon } from "@/components/ui/icons";
 
 import { CHAT_MESSAGE_MAX_LENGTH, codePointLength } from "./chat-model";
 
@@ -19,8 +20,10 @@ export interface ChatComposerProps {
   readonly pending?: boolean;
   /** Lý do tạm chưa gửi được (ví dụ đang kết nối lại); vẫn cho gõ trước. */
   readonly blockedReason?: string;
-  /** Lời nhắc ngắn dưới ô nhập. */
+  /** Lưu ý về nội dung (ví dụ bảo vệ danh tính), tách khỏi lời nhắc phím tắt. */
   readonly hint?: string;
+  /** Nhắc phím Enter; chỉ hiện trên thiết bị có chuột, vì bàn phím điện thoại có nút gửi riêng. */
+  readonly showShortcuts?: boolean;
 }
 
 export function ChatComposer({
@@ -33,6 +36,7 @@ export function ChatComposer({
   pending = false,
   blockedReason,
   hint,
+  showShortcuts = false,
 }: ChatComposerProps) {
   const inputId = useId();
   const hintId = useId();
@@ -63,7 +67,8 @@ export function ChatComposer({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-2">
       {blockedReason && (
-        <p role="status" className="text-sm text-muted">
+        <p role="status" className="flex items-center gap-2 text-sm text-text">
+          <Icon name="alert" className="shrink-0 text-warning-strong" />
           {blockedReason}
         </p>
       )}
@@ -77,7 +82,7 @@ export function ChatComposer({
           rows={1}
           value={value}
           readOnly={pending}
-          aria-describedby={hint || showCounter ? hintId : undefined}
+          aria-describedby={hint || showShortcuts || showCounter ? hintId : undefined}
           aria-invalid={tooLong || undefined}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={handleKeyDown}
@@ -99,9 +104,12 @@ export function ChatComposer({
           {pending ? "Đang gửi" : "Gửi"}
         </Button>
       </div>
-      {(hint || showCounter) && (
+      {(hint || showShortcuts || showCounter) && (
         <p id={hintId} className="flex flex-wrap justify-between gap-x-3 px-1 text-sm text-muted">
-          {hint && <span>{hint}</span>}
+          {hint && <span className="basis-full">{hint}</span>}
+          {showShortcuts && (
+            <span className="pointer-coarse:hidden">Enter để gửi, Shift+Enter xuống dòng.</span>
+          )}
           {showCounter && (
             <span className={cx("ml-auto tabular-nums", tooLong && "font-semibold text-danger")}>
               {length}/{maxLength}

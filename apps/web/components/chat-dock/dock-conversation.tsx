@@ -23,6 +23,7 @@ import {
   useSavedChannel,
 } from "@/components/drop/use-saved-channel";
 import { FEED_MESSAGE_MAX_LENGTH } from "@/components/connections/connection-model";
+import { HistoryErrorAlert, historyPlaceholder } from "@/components/connections/history-state";
 import { useFeedChannel } from "@/components/connections/use-feed-channel";
 import { Button, ConfirmDialog, ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
@@ -37,6 +38,7 @@ import {
   takePendingFocus,
   trustDockEntry,
 } from "./dock-store";
+import { isTypingElsewhere } from "./dock-cover";
 import { DockBubble, DockWindowFrame } from "./dock-window";
 
 export interface DockSlots {
@@ -92,10 +94,14 @@ function useEntrySync(
   }, [entry.key, unread]);
 
   // Có tin mới khi đang thu nhỏ: bật khung lên (không lấy focus), vạch xanh trên đầu khung báo tin mới
-  // trong 8 giây rồi tắt.
+  // trong 8 giây rồi tắt. Đang gõ ở chỗ khác (kể cả khung chat khác) thì chỉ nảy huy hiệu, không chiếm chỗ đang gõ.
   const lastUnread = useRef(0);
   useEffect(() => {
-    if (entry.minimized && unread > lastUnread.current)
+    if (
+      entry.minimized &&
+      unread > lastUnread.current &&
+      !isTypingElsewhere(document.activeElement, entry.key)
+    )
       dispatchDock({ type: "pop", key: entry.key, now: Date.now() });
     lastUnread.current = unread;
   }, [entry.key, entry.minimized, unread]);
@@ -171,7 +177,7 @@ function DockView({
   };
 
   return createPortal(
-    <div style={{ order }} className="flex items-end">
+    <div style={{ order }} data-dock-key={entry.key} className="flex items-end">
       {expanded ? (
         <DockWindowFrame
           ref={windowRef}
@@ -274,7 +280,10 @@ export function FeedDockConversation({ entry, slots, order, hidden }: HostProps)
     realtimeState,
     chatMessages,
     hasHistory,
+    historyLoaded,
+    historyError,
   } = channel;
+  const historyNote = historyPlaceholder({ loaded: historyLoaded, error: historyError });
   const [revealOpen, setRevealOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
@@ -333,7 +342,7 @@ export function FeedDockConversation({ entry, slots, order, hidden }: HostProps)
               Hai bạn đã xem danh tính nhau.{" "}
               <Link
                 href={{ pathname: conversationHref(entry) }}
-                className="font-medium text-primary underline underline-offset-4"
+                className="font-medium whitespace-nowrap text-primary underline underline-offset-4"
               >
                 Xem liên hệ
               </Link>
@@ -382,6 +391,14 @@ export function FeedDockConversation({ entry, slots, order, hidden }: HostProps)
             Mất kết nối, đang thử lại…
           </p>
         )}
+        {historyError && (
+          <div className="border-b border-border p-2">
+            <HistoryErrorAlert
+              error={historyError}
+              onRetry={() => void channel.syncLatestMessages()}
+            />
+          </div>
+        )}
         <ChatLog
           variant="flush"
           messages={chatMessages}
@@ -393,7 +410,9 @@ export function FeedDockConversation({ entry, slots, order, hidden }: HostProps)
             onLoad: () => void channel.loadOlder(),
           }}
           emptyState={
-            hasHistory ? (
+            hasHistory && historyNote ? (
+              historyNote
+            ) : hasHistory ? (
               <>
                 <span className="block font-medium text-text">Chưa có tin nhắn nào</span>
                 {canSend ? "Chào một câu để bắt đầu." : null}

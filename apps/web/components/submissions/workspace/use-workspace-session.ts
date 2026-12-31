@@ -11,11 +11,14 @@ import type { DraftEditorContent, SaveUiState } from "@/lib/submissions/workspac
 
 import { createDraftRevisions } from "./draft-revisions";
 import { createPreflightFiles } from "./preflight-files";
+import { createServerClock } from "./server-clock";
 import { createInterval, createTimeout } from "./single-timer";
 import type { LoadState, WorkspaceError } from "./types";
 
-export function useWorkspaceSession(currentUserId: string) {
+export function useWorkspaceSession(currentUserId: string, serverNowIso: string) {
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
+  const [serverClock] = useState(() => createServerClock(serverNowIso));
+  const [clockIso, setClockIso] = useState(serverNowIso);
   const [content, setContent] = useState<DraftEditorContent>({ fields: {}, linkValues: {} });
   const [serverContent, setServerContent] = useState<DraftEditorContent>({
     fields: {},
@@ -116,6 +119,12 @@ export function useWorkspaceSession(currentUserId: string) {
     setSubmitError(null);
   }, []);
 
+  const syncServerClock = useCallback(() => {
+    const now = serverClock.nowIso();
+    setClockIso(now);
+    return now;
+  }, [serverClock]);
+
   return {
     // Mọi thứ trong `session` giữ nguyên danh tính suốt thời gian mở hồ sơ.
     session: {
@@ -148,8 +157,10 @@ export function useWorkspaceSession(currentUserId: string) {
       upsertFieldLock,
       saveLocalCopy,
       clearSubmitFeedback,
+      syncServerClock,
     },
     loadState,
+    clockIso,
     content,
     serverContent,
     saveUiState,

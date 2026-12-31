@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { ActionError } from "@/components/ui/action-error";
 import { ErrorAlert } from "@/components/ui/error-alert";
+import { ExpandableList } from "@/components/ui/expandable-list";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { LoadingSkeleton } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -807,7 +808,7 @@ export function CompetencyProfileView() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <h2 id="pbl-heading" className="text-lg font-semibold text-text">
-                      Đồ án học phần (PBL): {profile.pblProjects.length})
+                      Đồ án học phần PBL ({profile.pblProjects.length})
                     </h2>
                     <p className="mt-0.5 text-sm text-muted">
                       PBL là học qua dự án. Thêm đồ án và sản phẩm thực hành bạn đã làm.
@@ -834,8 +835,13 @@ export function CompetencyProfileView() {
                     />
                   </div>
                 ) : (
-                  <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
-                    {profile.pblProjects.map((project) => (
+                  <ExpandableList
+                    items={profile.pblProjects}
+                    limit={3}
+                    noun="đồ án"
+                    className="w-full divide-y divide-border rounded-xl border border-border bg-surface"
+                  >
+                    {(project) => (
                       <li
                         key={project.projectId}
                         className="flex min-w-0 flex-col gap-2 p-4 sm:p-5"
@@ -910,8 +916,8 @@ export function CompetencyProfileView() {
                           </Button>
                         </div>
                       </li>
-                    ))}
-                  </ul>
+                    )}
+                  </ExpandableList>
                 )}
               </section>
 
@@ -945,8 +951,13 @@ export function CompetencyProfileView() {
                     />
                   </div>
                 ) : (
-                  <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
-                    {profile.achievements.map((item) => (
+                  <ExpandableList
+                    items={profile.achievements}
+                    limit={3}
+                    noun="thành tích"
+                    className="w-full divide-y divide-border rounded-xl border border-border bg-surface"
+                  >
+                    {(item) => (
                       <li key={item.resultId} className="flex min-w-0 flex-col gap-1.5 p-4 sm:p-5">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <Link
@@ -976,8 +987,8 @@ export function CompetencyProfileView() {
                           </p>
                         )}
                       </li>
-                    ))}
-                  </ul>
+                    )}
+                  </ExpandableList>
                 )}
               </section>
 
@@ -1011,8 +1022,13 @@ export function CompetencyProfileView() {
                     />
                   </div>
                 ) : (
-                  <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {profile.takeawayCards.map((card) => {
+                  <ExpandableList
+                    items={profile.takeawayCards}
+                    limit={4}
+                    noun="thẻ"
+                    className="w-full grid grid-cols-1 gap-3 md:grid-cols-2"
+                  >
+                    {(card) => {
                       const busy = togglingCardId === card.takeawayCardId;
                       return (
                         <li
@@ -1072,8 +1088,8 @@ export function CompetencyProfileView() {
                           </div>
                         </li>
                       );
-                    })}
-                  </ul>
+                    }}
+                  </ExpandableList>
                 )}
               </section>
 
@@ -1107,8 +1123,13 @@ export function CompetencyProfileView() {
                     />
                   </div>
                 ) : (
-                  <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
-                    {profile.contacts.map((contact) => (
+                  <ExpandableList
+                    items={profile.contacts}
+                    limit={4}
+                    noun="liên hệ"
+                    className="w-full divide-y divide-border rounded-xl border border-border bg-surface"
+                  >
+                    {(contact) => (
                       <li
                         key={contact.connectionId}
                         className="flex min-w-0 flex-col gap-0.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
@@ -1137,8 +1158,8 @@ export function CompetencyProfileView() {
                           </span>
                         )}
                       </li>
-                    ))}
-                  </ul>
+                    )}
+                  </ExpandableList>
                 )}
               </section>
             </>

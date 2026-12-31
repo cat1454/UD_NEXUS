@@ -1,5 +1,5 @@
 "use client";
-// Đồng hồ gọn có nhãn chữ cho trang đăng ký: "Còn 1:12 để xác nhận", "Còn 2 ngày 05:12 tới giờ mở
+// Đồng hồ gọn có nhãn chữ cho trang đăng ký: "Còn 1:12 để xác nhận", "Còn 2 ngày 5 giờ tới giờ mở
 // phiên". Bù lệch giờ máy chủ bằng helper chung của @/components/ui; trình đọc màn hình đọc một câu đầy
 // đủ qua tên của role="timer" và chỉ nghe báo ở các mốc (mỗi phút, 30 giây, 10 giây).
 import { useEffect, useRef, useState } from "react";
@@ -35,8 +35,7 @@ function visualRemaining(seconds: number): string {
   if (seconds >= 86_400) {
     const days = Math.floor(seconds / 86_400);
     const hours = Math.floor((seconds % 86_400) / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    return `${days} ngày ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+    return days >= 3 || hours === 0 ? `${days} ngày` : `${days} ngày ${hours} giờ`;
   }
   if (seconds >= 3600) {
     const hours = Math.floor(seconds / 3600);

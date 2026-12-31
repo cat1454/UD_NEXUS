@@ -31,7 +31,7 @@ test("CountdownTimer hiển thị 4 trạng thái trực quan, tắt hiệu ứn
   // 1. Trạng thái bình thường (>= 72 giờ): nền xám, 3 ô ngày/giờ/phút tách riêng
   const normalCard = countdownCards.nth(0);
   await expect(normalCard).toHaveAttribute("data-tone", "normal");
-  await expect(normalCard).toContainText("Còn xa");
+  await expect(normalCard).toContainText("Còn hạn");
   await expect(normalCard.locator('[data-countdown-segment="ngày"]')).toContainText("05");
   await expect(normalCard.locator('[data-countdown-segment="giờ"]')).toContainText("04");
   await expect(normalCard.locator('[data-countdown-segment="phút"]')).toContainText("12");

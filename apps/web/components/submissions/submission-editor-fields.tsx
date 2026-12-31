@@ -151,7 +151,7 @@ function EditorFieldShell({
             <span>{error}</span>
           </p>
         ) : foreignLock ? (
-          <p id={`${id}-lock-hint`} className="text-xs text-warning">
+          <p id={`${id}-lock-hint`} className="text-sm text-warning">
             Mục này tạm khóa vì có người đang sửa. Các mục khác vẫn sửa được.
           </p>
         ) : (
@@ -240,7 +240,7 @@ export function SubmissionEditorFields({
         foreignLock={foreignLock}
         isOwnLock={isOwnLock}
         footerRight={
-          <p id={`${id}-counter`} className="shrink-0 text-xs text-muted tabular-nums">
+          <p id={`${id}-counter`} className="shrink-0 text-sm text-muted tabular-nums">
             {value.length.toLocaleString("vi-VN")}/{field.maxLength.toLocaleString("vi-VN")} ký tự
           </p>
         }
@@ -366,7 +366,7 @@ export function SubmissionEditorFields({
           ].join(" ")}
         />
         {serverMeta?.failureReason && serverMeta.url === value.trim() && (
-          <p className="text-xs text-danger">Lý do kiểm tra: {serverMeta.failureReason}</p>
+          <p className="text-sm text-danger">Lý do kiểm tra: {serverMeta.failureReason}</p>
         )}
       </EditorFieldShell>
     );
