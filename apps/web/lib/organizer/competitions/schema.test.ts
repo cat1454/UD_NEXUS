@@ -5,6 +5,8 @@ import {
   competitionDraftFormSchema,
   competitionDraftSchema,
   defaultVietnamEveningDateTimeLocal,
+  draftIssues,
+  draftIssuesBeforeStep,
   formatLocalDateTime,
   isVietnamTwentyHours,
   slugifyCompetitionTitle,
@@ -39,6 +41,35 @@ const payload = {
   dropQuestions: ["Ai được lợi nhiều nhất?"],
   dropSchedule: [{ startsAt: "2027-01-16T13:00:00.000Z" }],
 };
+
+describe("chặn mở bước sau khi bước trước còn thiếu (T-558)", () => {
+  const form = {
+    ...payload,
+    title: "",
+    rubric: payload.rubric.map((item) => ({ ...item, name: "" })),
+  };
+
+  it("chỉ nêu lỗi của các bước đứng trước bước muốn mở", () => {
+    expect(draftIssuesBeforeStep(form, 0)).toEqual([]);
+    const beforeRounds = new Set(draftIssuesBeforeStep(form, 2).map(({ key }) => key));
+    expect(beforeRounds).toEqual(new Set(["title"]));
+    const beforeReview = new Set(draftIssuesBeforeStep(form, 5).map(({ key }) => key));
+    expect(beforeReview).toEqual(new Set(["title", "rubric"]));
+  });
+
+  it("xếp lỗi theo thứ tự bước và rỗng khi biểu mẫu hợp lệ", () => {
+    expect(draftIssues(form)[0]?.key).toBe("title");
+    expect(draftIssues(payload)).toEqual([]);
+  });
+
+  it("lỗi hạn đăng ký so với vòng 1 chỉ chặn sau bước Vòng thi", () => {
+    const late = { ...payload, registrationDeadline: "2027-01-21T00:00:00.000Z" };
+    expect(draftIssuesBeforeStep(late, stepIndexForField("rounds"))).toEqual([]);
+    expect(
+      draftIssuesBeforeStep(late, stepIndexForField("rounds") + 1).map(({ key }) => key),
+    ).toContain("registrationDeadline");
+  });
+});
 
 describe("competition draft contract", () => {
   it("accepts an API-83/API-84 body matching the documented structure", () => {

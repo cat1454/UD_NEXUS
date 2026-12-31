@@ -66,6 +66,9 @@ export function JudgeConflictsWorkspace({
   const [kind, setKind] = useState<ConflictKind>("SAME_FACULTY");
   const [reason, setReason] = useState("");
   const [confirm, setConfirm] = useState<"conflicts" | "empty" | null>(null);
+  /** Cuộc thi muốn chuyển sang khi còn mục chưa lưu; chờ người dùng xác nhận. */
+  const [pendingSwitch, setPendingSwitch] = useState<string | null>(null);
+  const listHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const inFlightRef = useRef(false);
   const requestRef = useRef<AbortController | null>(null);
 
@@ -92,6 +95,27 @@ export function JudgeConflictsWorkspace({
       });
     return () => controller.abort();
   }, [selected]);
+
+  // Lưu xong thì nút lưu nhường chỗ cho nhãn trạng thái, nên đưa focus về tiêu đề danh sách.
+  useEffect(() => {
+    if (notice !== null) listHeadingRef.current?.focus();
+  }, [notice]);
+
+  function switchTo(competitionId: string) {
+    requestRef.current?.abort();
+    setPendingSwitch(null);
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+    setData(null);
+    setDraft([]);
+    setSaved([]);
+    setTeamId("");
+    setTeamFilter("");
+    setFaculty("");
+    setReason("");
+    setSelected(competitionId);
+  }
 
   function add() {
     const item = normalizeConflict({ teamId: teamId || null, faculty, kind, reason });
@@ -148,7 +172,9 @@ export function JudgeConflictsWorkspace({
   const hasUnsavedChanges = compareUnsavedChanges(saved, draft);
   const declaredAt = selected ? (declared[selected] ?? selectedCompetition?.coiDeclaredAt) : null;
   const isDeclared = declaredAt !== null;
-  const canSubmitDeclaration = Boolean(data && (!isDeclared || hasUnsavedChanges));
+  const isSaved = isDeclared && !hasUnsavedChanges;
+  const hasUnsavedInput =
+    hasUnsavedChanges || teamId !== "" || faculty.trim() !== "" || reason.trim() !== "";
   return (
     <div className="w-full min-w-0 px-4 py-5 pb-28 md:px-6 md:pb-6">
       <header className="mb-5">
@@ -176,16 +202,9 @@ export function JudgeConflictsWorkspace({
                   type="button"
                   aria-pressed={selected === item.id}
                   onClick={() => {
-                    if (!saving && selected !== item.id) {
-                      requestRef.current?.abort();
-                      setLoading(true);
-                      setError(null);
-                      setNotice(null);
-                      setData(null);
-                      setDraft([]);
-                      setSaved([]);
-                      setSelected(item.id);
-                    }
+                    if (saving || selected === item.id) return;
+                    if (hasUnsavedInput) setPendingSwitch(item.id);
+                    else switchTo(item.id);
                   }}
                   className="min-h-touch min-w-0 rounded-lg border border-border-control p-3 text-left focus:outline-2 focus:outline-primary aria-pressed:border-primary aria-pressed:bg-primary-subtle"
                 >
@@ -218,9 +237,9 @@ export function JudgeConflictsWorkspace({
             <h2 id="add-conflict-heading" className="text-xl font-semibold">
               Thêm mục xung đột
             </h2>
-            <p className="mt-1 text-sm text-muted">
-              Chọn đội đại diện cho dự án dự thi của đội đó. Có thể chọn đội, nhập khoa / đơn vị,
-              hoặc cả hai.
+            <CompetitionName title={selectedCompetition?.title} />
+            <p className="mt-2 text-sm text-muted">
+              Chọn đội dự thi, nhập khoa / đơn vị, hoặc điền cả hai.
             </p>
             <div className="mt-4 space-y-4">
               {data.teams.length > 10 && (
@@ -297,9 +316,15 @@ export function JudgeConflictsWorkspace({
             aria-labelledby="current-conflicts-heading"
             className="min-w-0 rounded-lg border border-border bg-surface p-4 md:p-5"
           >
-            <h2 id="current-conflicts-heading" className="text-xl font-semibold">
+            <h2
+              id="current-conflicts-heading"
+              ref={listHeadingRef}
+              tabIndex={-1}
+              className="text-xl font-semibold focus:outline-none"
+            >
               Danh sách xung đột
             </h2>
+            <CompetitionName title={selectedCompetition?.title} />
             {draft.length === 0 ? (
               <p className="mt-3 text-sm text-muted">Chưa có mục xung đột nào.</p>
             ) : (
@@ -343,17 +368,16 @@ export function JudgeConflictsWorkspace({
               </ul>
             )}
             <div className="mt-5 flex flex-col items-start gap-3">
-              <Button
-                aria-disabled={!canSubmitDeclaration}
-                loading={saving}
-                onClick={() => setConfirm(draft.length === 0 ? "empty" : "conflicts")}
-              >
-                {isDeclared && !hasUnsavedChanges
-                  ? "Đã lưu khai báo"
-                  : draft.length > 0
-                    ? "Lưu khai báo xung đột"
-                    : "Xác nhận không có xung đột"}
-              </Button>
+              {isSaved && declaredAt ? (
+                <StatusBadge status="APPROVED" label={`Đã lưu lúc ${dateLabel(declaredAt)}`} />
+              ) : (
+                <Button
+                  loading={saving}
+                  onClick={() => setConfirm(draft.length === 0 ? "empty" : "conflicts")}
+                >
+                  {draft.length > 0 ? "Lưu khai báo xung đột" : "Xác nhận không có xung đột"}
+                </Button>
+              )}
               {declaredAt && (
                 <div className="mt-2 w-full border-t border-border pt-3">
                   <Link href="/judge/assignments" className={actionStyles("secondary")}>
@@ -378,6 +402,23 @@ export function JudgeConflictsWorkspace({
         confirmLabel={confirm === "empty" ? "Đồng ý xác nhận" : "Đồng ý lưu khai báo"}
         loading={saving}
       />
+      <ConfirmDialog
+        open={pendingSwitch !== null}
+        onClose={() => setPendingSwitch(null)}
+        onConfirm={() => {
+          if (pendingSwitch !== null) switchTo(pendingSwitch);
+        }}
+        title="Bỏ nội dung chưa lưu?"
+        description={`Khai báo cho ${selectedCompetition?.title ?? "cuộc thi này"} có nội dung chưa lưu. Chuyển sang cuộc thi khác sẽ bỏ nội dung đó.`}
+        confirmLabel="Bỏ và chuyển"
+        cancelLabel="Ở lại"
+      />
     </div>
   );
+}
+
+/** Nhắc tên cuộc thi trong từng khối, vì trên điện thoại khối chọn cuộc thi đã trôi khỏi màn hình. */
+function CompetitionName({ title }: { readonly title: string | undefined }) {
+  if (title === undefined) return null;
+  return <p className="mt-1 text-sm font-medium break-words text-text">Cuộc thi: {title}</p>;
 }

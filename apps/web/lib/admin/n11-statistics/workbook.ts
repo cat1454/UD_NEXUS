@@ -49,7 +49,7 @@ export function createInterSchoolWorkbook(report: AdminN11Report): ExcelJS.Workb
   summary.addRow(["Chỉ số", "Tử số", "Mẫu số", "Giá trị"]).font = { bold: true };
   const { dropToTeamRate, firstSubmitValidRate, reportsPer1000Messages, setupDuration } = metrics;
   for (const [label, ratio] of [
-    ["Phiên ghép đội lập được đội", dropToTeamRate],
+    ["Phiên ghép đội thành công", dropToTeamRate],
     ["Hồ sơ hợp lệ ngay lần nộp đầu", firstSubmitValidRate],
   ] as const) {
     summary

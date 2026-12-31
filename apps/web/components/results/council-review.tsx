@@ -4,17 +4,9 @@
 // đầy đủ ở giữa, thanh dính đáy có một nút quyết định (Xác nhận kết quả, hỏi lại kèm hậu quả) và một
 // lối trả lại kèm lý do bắt buộc.
 import Link from "next/link";
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import {
-  Button,
-  ConfirmDialog,
-  Dialog,
-  ErrorAlert,
-  Icon,
-  NotFoundState,
-  StatusBadge,
-} from "@/components/ui";
+import { Button, ConfirmDialog, Dialog, ErrorAlert, Icon, NotFoundState } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 
@@ -25,11 +17,7 @@ import {
   councilSteps,
   councilUrl,
   formatCouncilTime,
-  formatRank,
-  formatScore,
   loadCouncil,
-  OUTCOME_BADGE,
-  outcomeLabel,
   RETURN_SUGGESTIONS,
   roundLabel,
   sendCouncilAction,
@@ -37,15 +25,27 @@ import {
   type CouncilData,
   type CouncilLoadResult,
   type CouncilProblem,
-  type CouncilRow,
   type CouncilStep,
   type CouncilSummaryCounts,
 } from "./council-model";
+import { RankingTable } from "./council-ranking-table";
 import { MAX_TEXT_LENGTH } from "./publishing-logic";
 
 type Done = "APPROVE" | "RETURN" | null;
 
-export function CouncilReview({ roundId }: { readonly roundId: string }) {
+/** Vòng đang duyệt, để Trưởng BGK biết chắc mình xác nhận đúng cuộc thi và đúng vòng. */
+export interface CouncilRoundContext {
+  readonly competitionTitle: string;
+  readonly roundLabel: string;
+}
+
+export function CouncilReview({
+  roundId,
+  context,
+}: {
+  readonly roundId: string;
+  readonly context?: CouncilRoundContext;
+}) {
   const url = councilUrl(roundId);
   const [result, setResult] = useState<CouncilLoadResult | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -69,6 +69,7 @@ export function CouncilReview({ roundId }: { readonly roundId: string }) {
   return (
     <CouncilReviewView
       result={result}
+      context={context}
       done={done}
       onRetry={reload}
       onSend={async (action, reason) => {
@@ -91,6 +92,7 @@ export function CouncilReview({ roundId }: { readonly roundId: string }) {
 export interface CouncilReviewViewProps {
   /** null khi đang tải. */
   readonly result: CouncilLoadResult | null;
+  readonly context?: CouncilRoundContext;
   readonly done?: Done;
   readonly onRetry?: () => void;
   /** Gửi thao tác; trả về lỗi để hiện ngay trong hộp thoại, hoặc null khi thành công. */
@@ -102,6 +104,7 @@ export interface CouncilReviewViewProps {
 
 export function CouncilReviewView({
   result,
+  context,
   done = null,
   onRetry,
   onSend,
@@ -123,6 +126,11 @@ export function CouncilReviewView({
           <span className="text-text">Xét duyệt kết quả</span>
         </nav>
         <h1 className="text-2xl font-semibold text-text">Xét duyệt kết quả vòng</h1>
+        {context && (
+          <p className="font-medium break-words text-text">
+            {context.competitionTitle} · {context.roundLabel}
+          </p>
+        )}
         {data && <p className="text-sm text-muted">{roundLabel(data.final)}</p>}
       </header>
 
@@ -177,7 +185,7 @@ export function CouncilReviewView({
             </>
           )}
 
-          {pending && onSend && <ActionBar data={data} onSend={onSend} />}
+          {pending && onSend && <ActionBar data={data} context={context} onSend={onSend} />}
         </div>
       )}
     </div>
@@ -363,187 +371,6 @@ export function CouncilStepper({ steps }: { readonly steps: readonly CouncilStep
   );
 }
 
-function OutcomeBadge({ row }: { readonly row: CouncilRow }) {
-  return (
-    <StatusBadge
-      status={OUTCOME_BADGE[row.outcome]}
-      label={outcomeLabel(row)}
-      className="break-words"
-    />
-  );
-}
-
-function hasNotes(row: CouncilRow): boolean {
-  return Boolean(row.councilComment?.trim() || row.publicSummary?.trim());
-}
-
-function RowNotes({ row }: { readonly row: CouncilRow }) {
-  return (
-    <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
-      <dt className="text-muted">Nhận xét riêng cho đội</dt>
-      <dd className="break-words whitespace-pre-line text-text">{row.councilComment || "—"}</dd>
-      <dt className="text-muted">Tóm tắt công khai</dt>
-      <dd className="break-words whitespace-pre-line text-text">{row.publicSummary || "—"}</dd>
-    </dl>
-  );
-}
-
-export function RankingTable({ rows }: { readonly rows: readonly CouncilRow[] }) {
-  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
-  const baseId = useId();
-  if (rows.length === 0) {
-    return (
-      <p className="rounded-md border border-border bg-surface p-4 text-muted">
-        Dự thảo chưa có đội nào.
-      </p>
-    );
-  }
-  function toggle(teamId: string) {
-    setOpenRows((prev) => {
-      const next = new Set(prev);
-      if (next.has(teamId)) next.delete(teamId);
-      else next.add(teamId);
-      return next;
-    });
-  }
-  return (
-    <>
-      <div className="hidden overflow-x-auto rounded-md border border-border bg-surface shadow-sm md:block">
-        <table className="w-full border-collapse text-left">
-          <caption className="sr-only">Bảng xếp hạng dự thảo</caption>
-          <thead className="bg-surface-sunken">
-            <tr>
-              <th scope="col" className="w-20 px-4 py-3 text-sm font-semibold text-text">
-                Hạng
-              </th>
-              <th scope="col" className="px-4 py-3 text-sm font-semibold text-text">
-                Đội
-              </th>
-              <th scope="col" className="px-4 py-3 text-right text-sm font-semibold text-text">
-                Điểm TB
-              </th>
-              <th scope="col" className="px-4 py-3 text-sm font-semibold text-text">
-                Kết quả
-              </th>
-              <th scope="col" className="px-4 py-3 text-sm font-semibold text-text">
-                Ghi chú
-              </th>
-            </tr>
-          </thead>
-          <tbody className="ui-stagger">
-            {rows.map((row) => {
-              const open = openRows.has(row.teamId);
-              const detailId = `${baseId}-${row.teamId}`;
-              return (
-                <Fragment key={row.teamId}>
-                  <tr className="border-t border-border transition-colors duration-(--duration-fast) hover:bg-surface-page">
-                    <td className="px-4 py-3 align-top font-semibold text-text tabular-nums">
-                      {formatRank(row.rank, rows)}
-                    </td>
-                    <th
-                      scope="row"
-                      className="px-4 py-3 text-left align-top font-semibold text-text"
-                    >
-                      <span className="break-words">{row.name}</span>
-                    </th>
-                    <td className="px-4 py-3 text-right align-top text-text tabular-nums">
-                      {row.score === null ? (
-                        <span className="inline-flex items-center gap-1 text-sm text-warning">
-                          <Icon name="alert" />
-                          Chưa có điểm
-                        </span>
-                      ) : (
-                        formatScore(row.score)
-                      )}
-                    </td>
-                    <td className="px-4 py-3 align-top">
-                      <OutcomeBadge row={row} />
-                    </td>
-                    <td className="px-4 py-3 align-top">
-                      <div className="flex flex-col items-start gap-1">
-                        <span className="text-sm break-words text-text">
-                          {row.tieBreakNote || "—"}
-                        </span>
-                        {hasNotes(row) && (
-                          <Button
-                            variant="text"
-                            size="sm"
-                            className="px-0!"
-                            aria-expanded={open}
-                            aria-controls={detailId}
-                            onClick={() => toggle(row.teamId)}
-                          >
-                            {open ? "Ẩn nhận xét" : "Xem nhận xét"}
-                            <span className="sr-only"> của {row.name}</span>
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                  {hasNotes(row) && (
-                    <tr id={detailId} hidden={!open} className="bg-surface-page">
-                      <td colSpan={5} className="px-4 py-3">
-                        <div className="ui-enter">
-                          <RowNotes row={row} />
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      <section aria-label="Bảng xếp hạng dự thảo" className="md:hidden">
-        <ul className="ui-stagger flex flex-col gap-3">
-          {rows.map((row) => (
-            <li
-              key={row.teamId}
-              className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4 shadow-sm"
-            >
-              <div className="flex items-start gap-3">
-                <span className="inline-flex min-w-10 shrink-0 items-center justify-center rounded-md bg-surface-sunken px-2 py-1 font-semibold text-text tabular-nums">
-                  <span className="sr-only">Hạng </span>
-                  {formatRank(row.rank, rows)}
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <h2 className="text-base font-semibold break-words text-text">{row.name}</h2>
-                  <p className="text-sm text-muted">
-                    Điểm TB{" "}
-                    <span className="font-semibold text-text tabular-nums">
-                      {row.score === null ? "chưa có" : formatScore(row.score)}
-                    </span>
-                  </p>
-                  <OutcomeBadge row={row} />
-                  {row.tieBreakNote && (
-                    <p className="text-sm break-words text-text">Ghi chú: {row.tieBreakNote}</p>
-                  )}
-                </div>
-              </div>
-              {hasNotes(row) && (
-                <details className="group">
-                  <summary className="flex min-h-touch cursor-pointer list-none items-center gap-2 text-sm font-medium text-primary [&::-webkit-details-marker]:hidden">
-                    <Icon
-                      name="arrow-right"
-                      className="transition-transform duration-(--duration-fast) group-open:rotate-90"
-                    />
-                    Xem nhận xét
-                  </summary>
-                  <div className="pt-1">
-                    <RowNotes row={row} />
-                  </div>
-                </details>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-    </>
-  );
-}
-
 export function CouncilHistory({ data }: { readonly data: CouncilData }) {
   if (data.history.length === 0) {
     return <p className="pt-2 text-sm text-muted">Chưa có thao tác nào.</p>;
@@ -612,9 +439,11 @@ function DoneCard({ action }: { readonly action: "APPROVE" | "RETURN" }) {
 
 function ActionBar({
   data,
+  context,
   onSend,
 }: {
   readonly data: CouncilData;
+  readonly context: CouncilRoundContext | undefined;
   readonly onSend: NonNullable<CouncilReviewViewProps["onSend"]>;
 }) {
   const [dialog, setDialog] = useState<"approve" | "return" | null>(null);
@@ -681,7 +510,7 @@ function ActionBar({
         confirmVariant="cta"
         loading={busy}
       >
-        <ApprovalSummary counts={counts} />
+        <ApprovalSummary counts={counts} context={context} />
         {problem && (
           <ErrorAlert
             message={problem.message}
@@ -774,7 +603,13 @@ function ActionBar({
 }
 
 /** Tóm tắt điều sắp xác nhận, đặt ngay trong hộp xác nhận (mẫu "bạn đang ký những gì"). */
-export function ApprovalSummary({ counts }: { readonly counts: CouncilSummaryCounts }) {
+export function ApprovalSummary({
+  counts,
+  context,
+}: {
+  readonly counts: CouncilSummaryCounts;
+  readonly context?: CouncilRoundContext;
+}) {
   const parts = [
     counts.awarded > 0 ? `${counts.awarded} đội đạt giải` : null,
     counts.advanced > 0 ? `${counts.advanced} đội đi tiếp` : null,
@@ -783,6 +618,11 @@ export function ApprovalSummary({ counts }: { readonly counts: CouncilSummaryCou
   return (
     <div className="flex flex-col gap-2 rounded-md bg-surface-page p-3 text-sm">
       <p className="font-semibold text-text">Bạn đang xác nhận bảng xếp hạng {counts.teams} đội</p>
+      {context && (
+        <p className="break-words text-text">
+          {context.competitionTitle} · {context.roundLabel}
+        </p>
+      )}
       {parts.length > 0 && <p className="text-text">{parts.join(" · ")}</p>}
       {counts.missingScore > 0 && (
         <p className="flex items-start gap-2 text-warning">

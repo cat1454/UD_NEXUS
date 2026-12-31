@@ -8,6 +8,7 @@ import {
 import {
   canReplaceAssignment,
   canUnlockScore,
+  countAvailableJudges,
   describeCoiDeclaration,
   describeFacultyReviewStatus,
   describeJudgeInvitationStatus,
@@ -284,5 +285,13 @@ describe("COI, statuses and error mappings", () => {
       "accept",
     );
     expect(invalid.title).toContain("không còn hiệu lực");
+  });
+});
+
+describe("countAvailableJudges (T-558)", () => {
+  it("cộng người đang chấm với người còn nhận được bài, không đếm trùng", () => {
+    const eligibility = { a: "ELIGIBLE", b: "COI_CONFLICT", c: "ELIGIBLE" };
+    expect(countAvailableJudges(eligibility, new Set(["a", "d"]))).toBe(3);
+    expect(countAvailableJudges({}, new Set())).toBe(0);
   });
 });

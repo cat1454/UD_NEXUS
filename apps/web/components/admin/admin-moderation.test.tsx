@@ -26,6 +26,7 @@ import {
   reportsEmptyCopy,
   resolveDoneText,
   sanctionHistoryText,
+  targetSource,
   targetTypeText,
   verdictOptions,
   type ModerationReport,
@@ -148,6 +149,11 @@ describe("nhãn hiển thị", () => {
     expect(reportReasonText("MA_LA")).toBe("Lý do khác");
     expect(targetTypeText("MA_LA")).toBe("Nội dung khác");
     expect(reportStatusBadge("RESOLVED_DISMISSED").label).toBe("Đã bác bỏ");
+  });
+
+  it("tách nguồn thành nơi đăng và loại nội dung", () => {
+    expect(targetSource("FEED_COMMENT")).toEqual({ place: "Bảng tin", kind: "Bình luận" });
+    expect(targetSource("DROP_MESSAGE").place).toBe("Phòng ghép đội");
   });
 
   it("chỉ báo cáo còn mở mới kết luận được", () => {

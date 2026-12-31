@@ -248,6 +248,7 @@ test("T-119 BTC tạo cuộc thi, phân công, chấm, công bố rồi xuất E
 
     await test.step("Phân công hai giám khảo cho cả hai bài rồi bắt đầu chấm", async () => {
       await btc.getByRole("link", { name: "Hội đồng chấm" }).click();
+      await btc.getByRole("tab", { name: "Phân công chấm" }).click();
       for (const [index, team] of [winner, runnerUp].entries()) {
         for (const judge of judges) {
           await btc

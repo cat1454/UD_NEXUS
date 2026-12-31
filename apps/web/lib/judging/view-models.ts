@@ -166,6 +166,13 @@ export function canReplaceAssignment(assignment: Pick<RoundJudgeAssignmentRow, "
   return assignment.status === "ASSIGNED" || assignment.status === "IN_PROGRESS";
 }
 
+/** API thay giám khảo không chặn khi quá hạn chấm, vì đó là lúc cần thay người chưa chấm. */
+export function isRoundReplaceable(
+  round: Pick<OrganizerCompetitionRound, "status"> | null,
+): boolean {
+  return round !== null && (round.status === "CLOSED" || round.status === "JUDGING");
+}
+
 export function canUnlockScore(
   assignment: Pick<RoundJudgeAssignmentRow, "status" | "scoreId" | "scoreStatus">,
 ): boolean {
@@ -187,13 +194,24 @@ export function isRoundAssignable(
   return Number.isFinite(deadlineMs) && deadlineMs > serverNowMs;
 }
 
+/** Số giám khảo hợp lệ của một bài: đang phụ trách hoặc còn đủ điều kiện để phân công thêm. */
+export function countAvailableJudges(
+  eligibility: Readonly<Record<string, string>>,
+  activeJudgeIds: ReadonlySet<string>,
+): number {
+  const eligible = Object.keys(eligibility).filter((id) => eligibility[id] === "ELIGIBLE");
+  return new Set([...activeJudgeIds, ...eligible]).size;
+}
+
 export function getRoundNotAssignableReason(
   round: Pick<OrganizerCompetitionRound, "status" | "judgingDeadlineAt"> | null,
   serverNowMs: number,
 ): string | null {
   if (!round) return "Chọn một vòng thi để thao tác phân công.";
   if (round.status !== "CLOSED" && round.status !== "JUDGING") {
-    return "Chỉ phân công được khi vòng thi ở trạng thái Đã đóng hoặc Đang chấm.";
+    return round.status === "DONE"
+      ? "Vòng đã hoàn tất, ma trận chỉ để xem lại."
+      : "Chỉ phân công được khi vòng thi ở trạng thái Đã đóng hoặc Đang chấm.";
   }
   if (round.judgingDeadlineAt !== null) {
     const deadlineMs = Date.parse(round.judgingDeadlineAt);

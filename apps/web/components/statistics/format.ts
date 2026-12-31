@@ -18,6 +18,27 @@ export function parseDateParam(value: string | null): string {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : "";
 }
 
+const viDate = (value: string) => value.split("-").reverse().join("/");
+
+/** Khoảng ngày đang áp dụng, ghi cạnh từng khối số liệu và tệp xuất. */
+export function describePeriod(from: string, to: string): string {
+  if (from !== "" && to !== "") return `từ ${viDate(from)} đến hết ${viDate(to)}`;
+  if (from !== "") return `từ ${viDate(from)} đến nay`;
+  if (to !== "") return `đến hết ${viDate(to)}`;
+  return "toàn bộ thời gian";
+}
+
+const vnDateKey = (iso: string | null) =>
+  iso === null ? "" : new Date(Date.parse(iso) + 7 * 3_600_000).toISOString().slice(0, 10);
+
+/** Khoảng ngày của chính số liệu máy chủ trả về. */
+export function describeReportPeriod(period: {
+  readonly from: string | null;
+  readonly to: string | null;
+}): string {
+  return describePeriod(vnDateKey(period.from), vnDateKey(period.to));
+}
+
 /** Khoảng ngày GMT+7, bao gồm trọn ngày cuối, thành tham số của API-129. */
 export function dateRangeQuery(from: string, to: string): string {
   const params = new URLSearchParams();

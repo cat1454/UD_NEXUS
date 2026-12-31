@@ -11,6 +11,7 @@ import {
   ROUND_ACTION_LABELS,
   nextRoundStatus,
   organizerDateTimeLocal,
+  sessionsByDay,
 } from "./workspace-model";
 import type { OrganizerCompetitionDetail } from "./workspace-api";
 
@@ -128,4 +129,14 @@ describe("organizer workspace model", () => {
     expect(text("PUBLISHED", true)).toBe("Đã có tệp thể lệ.");
     expect(text("PUBLISHED", false)).toContain("chưa có thể lệ");
   });
+});
+
+it("gom phiên ghép đội cùng ngày theo giờ Việt Nam, giữ thứ tự lịch", () => {
+  const days = sessionsByDay([
+    { startsAt: "2027-01-05T12:30:00.000Z" },
+    { startsAt: "2027-01-05T13:00:00.000Z" },
+    { startsAt: "2027-01-05T18:00:00.000Z" },
+  ]);
+  expect(days.map(({ times }) => times)).toEqual([["19:30", "20:00"], ["01:00"]]);
+  expect(days[0]?.date).toContain("2027");
 });

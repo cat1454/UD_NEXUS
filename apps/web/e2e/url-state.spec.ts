@@ -154,7 +154,7 @@ const SCREENS: readonly Screen[] = [
   {
     name: "Hội đồng giám khảo",
     role: "ORGANIZER",
-    path: ({ competitionId }) => `/organizer/competitions/${competitionId}/judges`,
+    path: ({ competitionId }) => `/organizer/competitions/${competitionId}/judges?tab=assign`,
     ...bySelect("Lọc trạng thái", "LOCKED"),
   },
   {

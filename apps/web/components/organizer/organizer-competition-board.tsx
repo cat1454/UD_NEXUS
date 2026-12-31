@@ -9,8 +9,8 @@ import { useState } from "react";
 import { CompetitionLogo } from "@/components/competitions/competition-logo";
 import { StatusBadge } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
-import { vnDateParts } from "@/components/ui/vn-date";
 import type { CompetitionAppearance } from "@/lib/competitions/appearance";
+import { formatVietnamDate } from "@/lib/teams/view-models";
 
 export interface OrganizerBoardItem {
   readonly id: string;
@@ -42,7 +42,6 @@ export function OrganizerCompetitionBoard({
   const [selectedId, setSelectedId] = useState(items[0]?.id);
   const selected = items.find((item) => item.id === selectedId) ?? items[0];
   if (selected === undefined) return null;
-  const due = vnDateParts(selected.registrationDeadline);
   return (
     <div className="overflow-clip rounded-lg border border-border bg-surface lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <ul className="lg:border-r lg:border-border">
@@ -92,7 +91,7 @@ export function OrganizerCompetitionBoard({
       </ul>
       <section
         aria-labelledby="organizer-selected-heading"
-        className="hidden flex-col gap-7 p-8 lg:sticky lg:top-16 lg:flex lg:self-start"
+        className="hidden flex-col gap-5 p-6 lg:sticky lg:top-16 lg:flex lg:self-start"
       >
         <div className="flex items-center gap-5">
           <CompetitionLogo
@@ -110,8 +109,8 @@ export function OrganizerCompetitionBoard({
             <p className="text-muted">{selected.unitName}</p>
           </div>
         </div>
-        <dl className="grid grid-cols-[auto_1fr_1fr] gap-x-8 border-y border-border py-5">
-          <Fact label="Hạn đăng ký" value={due === null ? "" : `${due.day}/${due.month}`} />
+        <dl className="grid grid-cols-[auto_1fr_1fr] gap-x-6 border-y border-border py-5">
+          <Fact label="Hạn đăng ký" value={formatVietnamDate(selected.registrationDeadline)} />
           <Fact label="Đội đăng ký" value={selected.teamCount} />
           <Fact label="Vòng thi" value={selected.roundCount} />
         </dl>
@@ -125,7 +124,7 @@ function Fact({ label, value }: { readonly label: string; readonly value: number
   return (
     <div>
       <dt className="mb-2 text-sm text-muted">{label}</dt>
-      <dd className="ui-num text-4xl leading-none font-semibold">{value}</dd>
+      <dd className="ui-num text-2xl leading-none xl:text-3xl font-semibold">{value}</dd>
     </div>
   );
 }

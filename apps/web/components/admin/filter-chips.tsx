@@ -52,6 +52,7 @@ export function FilterChips<T extends string>({
             >
               {selected && <Icon name="check" />}
               {option.label}
+              {option.count !== undefined && <span className="sr-only">, số mục:</span>}
               {option.count !== undefined && (
                 <span
                   key={option.count}

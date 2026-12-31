@@ -11,6 +11,7 @@ import type { CompetitionStatisticsReport } from "@/lib/statistics/endpoints";
 import { CompetitionChart } from "./competition-chart";
 import {
   GROUP_OPTIONS,
+  describeExportScope,
   METRIC_OPTIONS,
   STATISTICS_API_PATH,
   formatMetric,
@@ -41,17 +42,23 @@ export function CompetitionStats() {
 
   return (
     <section aria-labelledby="competition-stats-heading" className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 id="competition-stats-heading" className="text-xl font-semibold text-text">
           Cuộc thi
         </h2>
-        <a
-          href={`${STATISTICS_API_PATH}/export.xlsx?${query}`}
-          download
-          className={actionStyles("secondary")}
-        >
-          Xuất Excel cuộc thi
-        </a>
+        <div className="flex min-w-0 flex-col gap-1.5 sm:items-end">
+          <a
+            href={`${STATISTICS_API_PATH}/export.xlsx?${query}`}
+            download
+            aria-describedby="competition-export-scope"
+            className={actionStyles("secondary")}
+          >
+            Xuất Excel cuộc thi
+          </a>
+          <p id="competition-export-scope" className="text-sm text-muted sm:text-right">
+            {describeExportScope(filters, options)}
+          </p>
+        </div>
       </div>
 
       <div
