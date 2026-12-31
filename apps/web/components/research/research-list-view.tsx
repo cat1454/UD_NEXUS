@@ -39,7 +39,7 @@ export function ResearchListView({ isStudent }: { readonly isStudent: boolean })
 
   return (
     <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl text-text">Nghiên cứu khoa học</h1>
           <p className="text-muted">Đề tài bạn chủ nhiệm, tham gia hoặc phụ trách xét duyệt.</p>

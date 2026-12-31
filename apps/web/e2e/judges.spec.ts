@@ -332,6 +332,7 @@ test.describe("SC-28 Hội đồng chấm", () => {
   test("Rà soát theo membership và yêu cầu tải lại khi đội thay đổi", async ({ page }) => {
     await mockJudgingApis(page);
     await page.goto("/design-system/judges");
+    await page.getByRole("tab", { name: "Phân công chấm" }).click();
     await page.locator("summary").filter({ hasText: "Rà soát theo khoa" }).click();
     await page.getByLabel("Kết luận").selectOption("CLEARED");
     await page.getByLabel("Lý do", { exact: true }).fill("Đã đối chiếu");
@@ -347,6 +348,9 @@ test.describe("SC-28 Hội đồng chấm", () => {
     await page.goto("/design-system/judges");
 
     await expect(page.getByRole("heading", { level: 1, name: "Hội đồng chấm" })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await expectNoWcagViolations(page, info);
+    await page.getByRole("tab", { name: "Phân công chấm" }).click();
     await expect(page.getByText("Cảnh báo: thiếu giám khảo (cần tối thiểu 2)")).toHaveCount(2);
     await expect(page.getByText("0 giám khảo phụ trách")).toBeVisible();
     await expect(
@@ -367,6 +371,7 @@ test.describe("SC-28 Hội đồng chấm", () => {
       .fill("giamkhao@dut.udn.vn, expert@gmail.com");
     await page.getByRole("button", { name: "Gửi lời mời giám khảo" }).click();
     await expect(page.getByText("Đã tạo 1 lời mời giám khảo")).toBeVisible();
+    await page.getByRole("tab", { name: "Phân công chấm" }).click();
 
     await page
       .getByRole("checkbox", { name: "Chọn TS. Trần Minh cho bài Đội Bách Khoa — VKU" })
@@ -388,6 +393,7 @@ test.describe("SC-28 Hội đồng chấm", () => {
     await page.getByRole("button", { name: "Xác nhận thay giám khảo" }).click();
     await expect(page.getByText(/Đã thay thế giám khảo PGS\.TS Nguyễn An/)).toBeVisible();
 
+    await page.getByRole("tab", { name: "Hội đồng chấm" }).click();
     await page.getByRole("button", { name: "Xem chi tiết theo đội" }).click();
     await expect(
       page.getByText(/Để ghi kết quả rà soát, mở mục “Rà soát theo khoa”/),

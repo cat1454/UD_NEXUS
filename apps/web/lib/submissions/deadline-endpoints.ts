@@ -3,6 +3,7 @@ import { SUBMISSION_DEADLINE_STATES, SUBMISSION_DEADLINES_MAX } from "@ud-nexus/
 import { z } from "zod";
 
 import { defineEndpoint } from "@/lib/api/endpoint";
+import { competitionAppearanceSchema } from "@/lib/competitions/appearance";
 
 const DEFAULT_LIMIT = 5;
 
@@ -11,6 +12,8 @@ export const submissionDeadlineItemSchema = z.object({
   teamName: z.string(),
   competitionId: z.uuid(),
   competitionTitle: z.string(),
+  competitionBannerUrl: z.string().nullable(),
+  competitionAppearance: competitionAppearanceSchema,
   roundId: z.uuid(),
   roundName: z.string(),
   submissionDeadline: z.iso.datetime(),

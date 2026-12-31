@@ -52,6 +52,10 @@ export function UnitMembersView({
         intro: "Chủ trì đơn vị mời thêm người, đổi vai trò hoặc thu hồi quyền thành viên.",
         caption: `Thành viên của ${unit?.name ?? "đơn vị"}`,
         inviteLocked: "Chỉ Chủ trì đơn vị mời được thành viên mới.",
+        roleDescription: {
+          LEAD: "Tạo cuộc thi, mời thêm người, đổi vai trò và thu hồi quyền thành viên.",
+          COLLABORATOR: "Tham gia vận hành, không tạo cuộc thi hay quản lý thành viên.",
+        },
         roleConsequence: {
           LEAD: "Chủ trì đơn vị mời được thành viên mới, đổi vai trò và thu hồi quyền của người khác.",
           COLLABORATOR:

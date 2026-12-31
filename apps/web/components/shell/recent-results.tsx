@@ -81,21 +81,21 @@ function ResultCard({
   return (
     <li
       className={cx(
-        "rounded-2xl border border-border bg-surface p-5 shadow-sm",
-        wide && "md:grid md:grid-cols-2 md:items-center md:gap-8 md:p-7",
+        "min-w-0 border-t-4 border-primary pt-4",
+        wide && "md:grid md:grid-cols-2 md:gap-10",
       )}
     >
       <div>
-        <h3 className={cx("font-semibold", wide ? "text-lg md:text-xl" : "text-base")}>{title}</h3>
+        <h3 className={cx("font-semibold", wide ? "text-xl md:text-2xl" : "text-lg")}>{title}</h3>
         <p className="mt-0.5 text-sm text-muted">
           Công bố {formatDateTimeGmt7(result.publishedAt)}
         </p>
       </div>
-      <ol className={cx("mt-4 grid gap-3", wide && "md:mt-0")}>
+      <ol className={cx("mt-3 divide-y divide-border", wide && "md:mt-0")}>
         {winners.slice(0, MAX_WINNERS).map((winner) => {
           const ring = winner.medal ? RINGS[winner.medal] : NEUTRAL;
           return (
-            <li key={winner.teamName} className="flex items-center gap-3">
+            <li key={winner.teamName} className="flex items-center gap-3 py-2.5">
               <TeamMark name={winner.teamName} logo={winner.logoUrl} ring={ring} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{winner.teamName}</span>
@@ -126,7 +126,9 @@ function ResultCard({
             </li>
           );
         })}
-        {hiddenCount > 0 && <li className="text-sm text-muted">và {hiddenCount} giải khác</li>}
+        {hiddenCount > 0 && (
+          <li className="pt-2.5 text-sm text-muted">và {hiddenCount} giải khác</li>
+        )}
       </ol>
     </li>
   );
@@ -141,7 +143,7 @@ export function RecentResults() {
   return (
     <section aria-labelledby="ket-qua-moi" className="mt-12 md:mt-16">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 id="ket-qua-moi" className="text-2xl text-balance md:text-3xl">
+        <h2 id="ket-qua-moi" className="text-3xl text-balance md:text-4xl">
           Kết quả vừa công bố
         </h2>
         {mock && (
@@ -162,7 +164,7 @@ export function RecentResults() {
           Xem các cuộc thi đã tổ chức
         </Link>
       </div>
-      <ul className={cx("mt-6 grid gap-4", !wide && "md:grid-cols-2")}>
+      <ul className={cx("mt-6 grid gap-8", !wide && "md:grid-cols-2")}>
         {results.map((result) => (
           <ResultCard key={result.competition.slug} result={result} mock={mock} wide={wide} />
         ))}

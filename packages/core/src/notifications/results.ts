@@ -24,3 +24,27 @@ export function buildResultsPublishedEvent(input: ResultsPublishedInput): Notify
     linkPath: `/teams/${input.teamId}`,
   });
 }
+
+export interface ExtraAwardGrantedInput {
+  readonly awardId: string;
+  readonly teamId: string;
+  readonly teamName: string;
+  readonly awardTitle: string;
+  readonly competitionTitle: string;
+  readonly recipientIds: readonly string[];
+}
+
+/** Giải phụ đã công khai ngay khi trao nên thông báo nêu được tên giải. Khóa theo giải nên không báo trùng. */
+export function buildExtraAwardGrantedEvent(input: ExtraAwardGrantedInput): NotifyOutboxEvent {
+  return buildNotifyEvent({
+    aggregateType: "TEAM",
+    aggregateId: input.teamId,
+    dedupeKey: `extra-award:${input.awardId}`,
+    type: "EXTRA_AWARD_GRANTED",
+    eventGroup: "RESULTS",
+    recipientIds: [...input.recipientIds],
+    title: "Đội của bạn được trao thêm giải",
+    body: `${input.teamName} nhận giải “${input.awardTitle}” tại ${input.competitionTitle}.`,
+    linkPath: `/teams/${input.teamId}/results`,
+  });
+}

@@ -20,7 +20,7 @@ export function MetricCards({ metrics, dataQuality, setup }: MetricCardsProps) {
     dataQuality.firstSubmitLegacyUnknown + dataQuality.firstSubmitUnobservable;
   const cards = [
     {
-      label: "Phiên ghép đội lập được đội",
+      label: "Phiên ghép đội thành công",
       value: formatPercent(dropToTeamRate.value),
       note: `${dropToTeamRate.numerator} / ${dropToTeamRate.denominator} phòng đã kết thúc`,
     },
@@ -29,7 +29,9 @@ export function MetricCards({ metrics, dataQuality, setup }: MetricCardsProps) {
       value: formatPercent(firstSubmitValidRate.value),
       note:
         `${firstSubmitValidRate.numerator} / ${firstSubmitValidRate.denominator} hồ sơ` +
-        (unknownFirstSubmits > 0 ? `, không xác định được ${unknownFirstSubmits} hồ sơ` : ""),
+        (unknownFirstSubmits > 0
+          ? `. Không tính ${unknownFirstSubmits} hồ sơ thiếu dữ liệu lần nộp đầu`
+          : ""),
     },
     {
       label: "Báo cáo trên 1.000 tin nhắn",

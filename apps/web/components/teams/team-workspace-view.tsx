@@ -48,6 +48,7 @@ import { StudentIdentityDialog, type StudentIdentityOutcome } from "./student-id
 import { TeamApplicationsPanel } from "./team-applications-panel";
 import { TeamMembersSection } from "./team-members-section";
 import { TeamRecruitmentPanel } from "./team-recruitment-panel";
+import { TeamRoundCard } from "./team-round-card";
 
 export interface TeamWorkspaceViewProps {
   readonly teamId: string;
@@ -500,7 +501,7 @@ export function TeamWorkspaceView({
               )}
             </div>
 
-            <h1 className="text-2xl sm:text-3xl text-text">{team.name}</h1>
+            <h1 className="text-2xl text-text [overflow-wrap:anywhere] sm:text-3xl">{team.name}</h1>
 
             <p className="text-sm text-muted sm:text-base">
               {leaderMember !== null && (
@@ -538,6 +539,28 @@ export function TeamWorkspaceView({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         {/* Cột trái: Điều kiện QT3 + Danh sách thành viên + Vòng thi hiện tại */}
         <div className="flex min-w-0 flex-col gap-6">
+          {team.currentRound !== null && (
+            <TeamRoundCard
+              teamId={teamId}
+              round={team.currentRound}
+              serverNowIso={serverAnchorIso ?? serverNowIso}
+              isWithdrawn={isWithdrawn}
+            >
+              {isLeader &&
+                team.status === "RECRUITING" &&
+                hasOpenSlot &&
+                team.eligibility.memberCount < team.competition.maxTeamSize && (
+                  <Link
+                    href={`/drop?teamId=${encodeURIComponent(team.teamId)}&competitionId=${encodeURIComponent(team.competition.id)}`}
+                    className={actionStyles("secondary", "sm")}
+                  >
+                    Tìm đồng đội khác trường ở Phiên ghép đội
+                    <Icon name="arrow-right" />
+                  </Link>
+                )}
+            </TeamRoundCard>
+          )}
+
           {/* Trạng thái điều kiện liên trường QT3 */}
           {isWithdrawn ? (
             <section
@@ -608,69 +631,6 @@ export function TeamWorkspaceView({
               router.refresh();
             }}
           />
-
-          {/* Vòng thi hiện tại & Gợi ý mở rộng đội */}
-          {team.currentRound !== null && (
-            <section
-              aria-labelledby="current-round-heading"
-              className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5 shadow-sm"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="current-round-heading" className="text-lg text-text">
-                  Vòng thi hiện tại: {team.currentRound.name}
-                </h2>
-                <StatusBadge status={team.currentRound.status} />
-              </div>
-              <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                <div className="flex flex-col gap-0.5">
-                  <dt className="text-muted">Mở vòng (GMT+7)</dt>
-                  <dd className="font-medium text-text tabular-nums">
-                    {formatVietnamDateTime(team.currentRound.opensAt)}
-                  </dd>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <dt className="text-muted">Hạn nộp bài (GMT+7)</dt>
-                  <dd className="font-medium text-text tabular-nums">
-                    {formatVietnamDateTime(team.currentRound.submissionDeadline)}
-                  </dd>
-                </div>
-              </dl>
-              {!isWithdrawn && (
-                <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
-                  {/* Lối vào SC-10 từ không gian đội; quyền soạn/nộp vẫn do trang và API kiểm tra. */}
-                  <Link
-                    href={{
-                      pathname: `/teams/${teamId}/submissions/${team.currentRound.id}`,
-                    }}
-                    prefetch={false}
-                    className={actionStyles("primary", "sm")}
-                  >
-                    Soạn hồ sơ vòng này
-                    <Icon name="arrow-right" />
-                  </Link>
-                  <Link
-                    href={{ pathname: `/teams/${teamId}/mentoring` }}
-                    prefetch={false}
-                    className={actionStyles("secondary", "sm")}
-                  >
-                    Lịch cố vấn và góp ý
-                  </Link>
-                  {isLeader &&
-                    team.status === "RECRUITING" &&
-                    hasOpenSlot &&
-                    team.eligibility.memberCount < team.competition.maxTeamSize && (
-                      <Link
-                        href={`/drop?teamId=${encodeURIComponent(team.teamId)}&competitionId=${encodeURIComponent(team.competition.id)}`}
-                        className={actionStyles("secondary", "sm")}
-                      >
-                        Tìm đồng đội khác trường ở Phiên ghép đội
-                        <Icon name="arrow-right" />
-                      </Link>
-                    )}
-                </div>
-              )}
-            </section>
-          )}
         </div>
 
         {/* Cột phải: Mã mời (chỉ Trưởng nhóm) hoặc tóm tắt quyền hạn (Thành viên) */}
@@ -808,6 +768,18 @@ export function TeamWorkspaceView({
             </section>
           )}
 
+          {/* Đồng hồ đếm ngược hạn đăng ký đồng bộ giờ máy chủ */}
+          {!isWithdrawn && (serverAnchorIso ?? serverNowIso) !== undefined && (
+            <CountdownTimer
+              deadline={team.competition.registrationDeadline}
+              serverTime={(serverAnchorIso ?? serverNowIso)!}
+              compact
+              mode="deadline"
+              label="Hạn đăng ký cuộc thi"
+              expiredLabel="Đã hết hạn đăng ký"
+            />
+          )}
+
           {!isWithdrawn && isLeader && (
             <TeamApplicationsPanel teamId={teamId} onAccepted={() => void loadTeamSpace()} />
           )}
@@ -815,17 +787,6 @@ export function TeamWorkspaceView({
           {!isWithdrawn && <TeamRecruitmentPanel key={team.eligibility.memberCount} team={team} />}
 
           <TeamResearchPanel team={team} />
-
-          {/* Đồng hồ đếm ngược hạn đăng ký đồng bộ giờ máy chủ */}
-          {!isWithdrawn && (serverAnchorIso ?? serverNowIso) !== undefined && (
-            <CountdownTimer
-              deadline={team.competition.registrationDeadline}
-              serverTime={(serverAnchorIso ?? serverNowIso)!}
-              mode="deadline"
-              label="Hạn đăng ký cuộc thi"
-              expiredLabel="Đã hết hạn đăng ký"
-            />
-          )}
 
           {/* Gợi ý xác minh email trường nếu thành viên hiện tại đang UNVERIFIED */}
           {identity !== null && identity.verificationStatus === "UNVERIFIED" && (

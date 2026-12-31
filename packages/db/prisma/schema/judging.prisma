@@ -152,6 +152,8 @@ model CompetitionResult {
   publicSummary  String?   @map("public_summary") @db.Text
   councilComment String?   @map("council_comment") @db.Text
   certificateKey String?   @map("certificate_key") @db.VarChar(255)
+  /// Ảnh đội đạt giải trên trang kết quả công khai; chỉ gắn sau khi công bố.
+  photoKey       String?   @map("photo_key") @db.VarChar(255)
   postChoice     String    @default("NONE") @map("post_choice") @db.VarChar(16)
   publishedAt    DateTime? @map("published_at") @db.Timestamptz(6)
 
@@ -159,11 +161,26 @@ model CompetitionResult {
   round       Round       @relation(fields: [roundId], references: [id], onDelete: Restrict)
   team        Team        @relation(fields: [teamId, competitionId], references: [id, competitionId], onDelete: Restrict)
 
+  extraAwards ExtraAward[]
+
   @@unique([roundId, teamId])
   @@index([competitionId, status], map: "idx_comp_results_comp")
   @@index([teamId], map: "idx_results_team")
   @@index([roundId, status], map: "idx_results_round_status")
   @@map("competition_results")
+}
+
+/// Giải phụ trao thêm sau khi công bố; vòng, đội và cuộc thi suy từ kết quả của đội.
+model ExtraAward {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  resultId  String   @map("result_id") @db.Uuid
+  title     String   @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  result CompetitionResult @relation(fields: [resultId], references: [id], onDelete: Cascade)
+
+  @@unique([resultId, title])
+  @@map("extra_awards")
 }
 
 model AuditLog {

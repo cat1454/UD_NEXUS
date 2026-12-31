@@ -55,4 +55,21 @@ describe("judge conflict views", () => {
     expect(markup).toContain("Đi tới khai báo xung đột lợi ích");
     expect(markup).toContain('href="/judge/conflicts"');
   });
+  it("chỉ mời thử lại khi lỗi do mạng hoặc máy chủ", () => {
+    const render = (statusCode: number, errorCode: string) =>
+      html(
+        <JudgeScoreLoadError
+          error={
+            new JudgeScoreApiError({ statusCode, errorCode, message: "Có lỗi.", hint: "Xem lại." })
+          }
+          onRetry={() => {}}
+        />,
+      );
+    const closed = render(409, "CONFLICT");
+    expect(closed).toContain("Bài này hiện chưa mở để chấm.");
+    expect(closed).toContain('href="/judge/assignments"');
+    expect(closed).not.toContain("Thử lại");
+    expect(render(503, "INTERNAL_ERROR")).toContain("Thử lại");
+    expect(render(0, "NETWORK_ERROR")).toContain("Thử lại");
+  });
 });

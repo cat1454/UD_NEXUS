@@ -6,6 +6,7 @@ import {
   type SubmissionDeadlineState,
 } from "@ud-nexus/core";
 import { parseChoiceParam, parseIdParam } from "@/lib/portal/url-params";
+import type { CompetitionAppearance } from "@/lib/competitions/appearance";
 
 export type FeedReactionType = (typeof FEED_REACTION_TYPES)[number];
 export type FeedCommentTag = (typeof FEED_COMMENT_TAGS)[number];
@@ -201,6 +202,8 @@ export interface TeamDeadlineItem {
   readonly teamName: string;
   readonly competitionId: string;
   readonly competitionTitle: string;
+  readonly competitionBannerUrl?: string | null;
+  readonly competitionAppearance?: CompetitionAppearance;
   readonly roundId: string;
   readonly roundName: string;
   readonly submissionDeadline: string;
@@ -219,4 +222,25 @@ export const SUBMISSION_STATE_LABELS: Readonly<Record<SubmissionDeadlineState, s
 /** Trang nộp bài của đội ở đúng vòng. */
 export function submissionHref(item: Pick<TeamDeadlineItem, "teamId" | "roundId">): string {
   return `/teams/${item.teamId}/submissions/${item.roundId}`;
+}
+
+/** Số cuộc thi hiện sẵn trong cột bộ lọc; phần còn lại mở bằng "Xem thêm". */
+export const FEED_FILTER_SHORT_LIMIT = 5;
+
+/** Danh sách rút gọn của bộ lọc: các mục đầu, cộng cuộc thi đang chọn nếu nó nằm ngoài phần đó. */
+export function shortFilterList<T extends { readonly id: string }>(
+  options: readonly T[],
+  selectedId: string | null,
+  limit = FEED_FILTER_SHORT_LIMIT,
+): readonly T[] {
+  return options.filter((option, index) => index < limit || option.id === selectedId);
+}
+
+/** Thêm mục cho cuộc thi đang lọc nhưng không còn mở đăng ký, để người xem luôn thấy mình đang lọc gì. */
+export function withSelectedCompetition<T extends { readonly id: string; readonly title: string }>(
+  competitions: readonly T[],
+  selectedId: string | null,
+): readonly (T | { readonly id: string; readonly title: string })[] {
+  if (selectedId === null || competitions.some((c) => c.id === selectedId)) return competitions;
+  return [{ id: selectedId, title: "Cuộc thi đang lọc" }, ...competitions];
 }

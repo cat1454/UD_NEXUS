@@ -4,6 +4,7 @@ import type {
   OrganizerUnitStatus,
   OrganizerUnitType,
 } from "./portal-schemas";
+import type { UnitEvidenceFile } from "@/lib/organizer-units/files";
 
 export interface UniversityOption {
   id: string;
@@ -21,6 +22,8 @@ export interface OrganizerUnitItem {
   contactName: string;
   contactEmail: string;
   evidenceUrl: string | null;
+  evidenceFile?: UnitEvidenceFile | null;
+  logoUrl?: string | null;
   status: OrganizerUnitStatus;
   reviewNote: string | null;
   reviewedAt: string | null;
@@ -91,10 +94,11 @@ async function fetchSessionCsrfToken(): Promise<string> {
   return session.csrfToken;
 }
 
-async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+export async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const method = (init.method ?? "GET").toUpperCase();
-  if (init.body && !headers.has("Content-Type")) {
+  // Với FormData, trình duyệt tự đặt Content-Type kèm boundary.
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   if (method !== "GET" && method !== "HEAD" && !headers.has("X-CSRF-Token")) {
@@ -142,37 +146,54 @@ export async function listMyOrganizerUnits(): Promise<OrganizerUnitItem[]> {
   return data.data ?? data.items ?? [];
 }
 
-export async function createOrganizerUnit(input: {
+interface OrganizerUnitInput {
   universityId: string | null;
   parentUnitId: string;
   name: string;
   unitType: OrganizerUnitType;
   contactName: string;
   contactEmail: string;
-  evidenceUrl: string;
-}): Promise<OrganizerUnitItem> {
+  evidenceUrl?: string | undefined;
+  evidenceFile?: File | undefined;
+}
+
+/** Có tệp minh chứng thì gửi multipart, còn lại gửi JSON. */
+function unitProfileBody({ evidenceFile, ...profile }: Partial<OrganizerUnitInput>) {
+  if (evidenceFile === undefined) return JSON.stringify(profile);
+  const form = new FormData();
+  form.set("profile", JSON.stringify(profile));
+  form.set("evidence", evidenceFile);
+  return form;
+}
+
+export async function createOrganizerUnit(input: OrganizerUnitInput): Promise<OrganizerUnitItem> {
   return requestJson<OrganizerUnitItem>("/api/v1/organizer/units", {
     method: "POST",
-    body: JSON.stringify(input),
+    body: unitProfileBody(input),
   });
 }
 
 export async function updateOrganizerUnit(
   unitId: string,
-  input: Partial<{
-    universityId: string | null;
-    parentUnitId: string;
-    name: string;
-    unitType: OrganizerUnitType;
-    contactName: string;
-    contactEmail: string;
-    evidenceUrl: string;
-  }>,
+  input: Partial<OrganizerUnitInput>,
 ): Promise<OrganizerUnitItem> {
   return requestJson<OrganizerUnitItem>(`/api/v1/organizer/units/${encodeURIComponent(unitId)}`, {
     method: "PATCH",
-    body: JSON.stringify(input),
+    body: unitProfileBody(input),
   });
+}
+
+const unitLogoPath = (unitId: string) =>
+  `/api/v1/organizer/units/${encodeURIComponent(unitId)}/logo`;
+
+export async function uploadUnitLogo(unitId: string, file: File): Promise<{ logoUrl: string }> {
+  const body = new FormData();
+  body.set("file", file);
+  return requestJson(unitLogoPath(unitId), { method: "PUT", body });
+}
+
+export async function deleteUnitLogo(unitId: string): Promise<void> {
+  await requestJson(unitLogoPath(unitId), { method: "DELETE" });
 }
 
 export async function listOrganizerMembers(unitId: string): Promise<{
@@ -250,6 +271,8 @@ export interface ChildUnitItem {
   contactName: string;
   contactEmail: string;
   evidenceUrl: string | null;
+  evidenceFile?: UnitEvidenceFile | null;
+  logoUrl?: string | null;
   status: OrganizerUnitStatus;
   reviewNote: string | null;
   submittedAt: string;

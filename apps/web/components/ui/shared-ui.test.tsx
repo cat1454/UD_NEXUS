@@ -266,13 +266,13 @@ describe("CountdownTimer & hàm thuần countdown (T-038)", () => {
   it("phân tách 4 trạng thái normal / warning (< 72 giờ) / critical (60 giây cuối) / expired kèm các ô số", () => {
     const safe = describeCountdown(5 * 86_400 + 4 * 3600 + 12 * 60, { label: "Hạn đăng ký" });
     expect(safe.tone).toBe("normal");
-    expect(safe.statusLabel).toBe("Còn xa");
+    expect(safe.statusLabel).toBe("Còn hạn");
     expect(safe.segments).toEqual([
       { value: "05", unit: "ngày" },
       { value: "04", unit: "giờ" },
       { value: "12", unit: "phút" },
     ]);
-    expect(safe.visualText).toBe("Còn 5 ngày 04:12");
+    expect(safe.visualText).toBe("Còn 5 ngày");
     expect(safe.spokenText).toBe("Hạn đăng ký: còn 5 ngày 4 giờ 12 phút");
 
     const at72h = describeCountdown(DEADLINE_WARNING_SECONDS);

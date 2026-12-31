@@ -107,7 +107,12 @@ export function AppShell({ viewer, children, previewPath }: Props) {
   // Thanh trên dính trên các trang thường (ẩn dính ở màn tập trung chat/soạn bài để chừa tối đa khung nhìn).
   const landing = !viewer && path === "/";
   // Trang của khách nới rộng trên màn lớn; không gian làm việc giữ bề rộng cũ.
-  const maxWidth = viewer ? "max-w-[1232px]" : "max-w-[1232px] 2xl:max-w-[1392px]";
+  // Không gian có thanh bên cần bề ngang cho bảng và khung xem trước.
+  const maxWidth = viewer
+    ? sidebar
+      ? "max-w-[1440px]"
+      : "max-w-[1232px]"
+    : "max-w-[1232px] 2xl:max-w-[1392px]";
   const focused = isFocusScreen(path);
   const stickyHeader = !focused;
   const scrolled = useScrolled(stickyHeader);
@@ -120,6 +125,9 @@ export function AppShell({ viewer, children, previewPath }: Props) {
   // Một không gian: một hàng từ md (căn giữa thật bằng lưới 3 cột từ lg). Có nút đổi không gian: một hàng từ xl.
   const iconNav = viewer !== null && !sidebar;
   const isSignedInActive = viewer !== null && !viewer.suspended;
+  // Chọn giao diện sau đăng nhập trong app/signed-in.css; khách và trang đăng nhập không có.
+  const signedInUi =
+    isSignedInActive && path !== "/login" ? (sidebar ? "workspace" : "student") : undefined;
   const tipsHidden = useEscDismiss(isSignedInActive);
   const oneRowFrom = choices.length === 1 ? "md" : "xl";
   const centerGrid = iconNav && oneRowFrom === "md";
@@ -178,8 +186,8 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         aria-current={selected ? (path === item.href ? "page" : "location") : undefined}
         className={
           item.icon === "login"
-            ? "flex min-h-touch items-center gap-2 rounded-md bg-primary px-3 md:ml-3 md:px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover aria-[current]:underline aria-[current]:underline-offset-4"
-            : `flex min-h-touch min-w-0 items-center hover:bg-primary-subtle hover:text-primary focus-visible:-outline-offset-4 ${compact ? "flex-1 flex-col justify-center gap-1 border-t-[3px] px-0.5 py-2 text-center text-xs leading-4" : "gap-2 rounded-md px-3 text-sm"} ${selected ? "border-primary bg-primary-subtle font-semibold text-primary" : "border-transparent font-medium text-muted"}`
+            ? "flex min-h-touch items-center gap-2 rounded-md bg-primary px-3 md:ml-3 md:px-5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover"
+            : `flex min-h-touch min-w-0 items-center hover:bg-primary-subtle hover:text-primary focus-visible:-outline-offset-4 ${compact ? "flex-1 flex-col justify-center gap-1 border-t-[3px] px-0.5 py-2 text-center text-xs leading-4" : `gap-2 rounded-md px-3 text-sm ${sidebar ? "lg:rounded-l-none lg:border-l-4" : ""}`} ${selected ? "border-primary bg-primary-subtle font-semibold text-primary" : "border-transparent font-medium text-muted"}`
         }
       >
         <span className={compact || sidebar || !viewer ? "flex" : "hidden xl:flex"}>
@@ -195,11 +203,22 @@ export function AppShell({ viewer, children, previewPath }: Props) {
       <span className="sr-only md:not-sr-only">Không gian làm việc</span>
       {/* Luôn ghi tên không gian (cả trên điện thoại) để biết đang ở đâu, không chỉ một biểu tượng. */}
       <span className="text-primary">{current.label}</span>
-      <span aria-hidden="true">▾</span>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        className="size-3.5 shrink-0 text-muted"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M4 6l4 4 4-4" />
+      </svg>
     </>
   );
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div data-ui={signedInUi} className="flex min-h-dvh flex-col overflow-x-clip">
       <a
         href="#noi-dung"
         className="sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:not-sr-only focus:rounded-md focus:bg-surface focus:p-3"
@@ -210,8 +229,8 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         data-scrolled={stickyHeader ? scrolled : undefined}
         className={
           stickyHeader
-            ? "sticky top-0 z-(--z-sticky) border-b border-border bg-surface/95 backdrop-blur-md transition-shadow duration-(--duration-base) data-[scrolled=true]:shadow-sm"
-            : "border-b border-border bg-surface"
+            ? "sticky top-0 z-(--z-dropdown) border-b border-border bg-surface/95 backdrop-blur-md transition-shadow duration-(--duration-base) data-[scrolled=true]:shadow-sm"
+            : "relative z-(--z-dropdown) border-b border-border bg-surface"
         }
       >
         {/* Giữ một chiều cao khi cuộn: thanh trên co lại thì trình duyệt bù vị trí cuộn về dưới ngưỡng, thanh
@@ -371,13 +390,14 @@ export function AppShell({ viewer, children, previewPath }: Props) {
         </div>
       )}
       <div
-        className={`mx-auto w-full ${maxWidth} flex-1 px-4 ${!landing ? "min-h-[calc(100dvh-4rem)]" : ""} ${sidebar ? "lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-8" : ""}`}
+        className={`mx-auto w-full ${maxWidth} flex-1 px-4 ${!landing ? "min-h-[calc(100dvh-4rem)]" : ""} ${sidebar ? "lg:grid lg:grid-cols-[216px_minmax(0,1fr)] lg:gap-8" : ""}`}
       >
         {viewer && sidebar && (
           <nav
             aria-label="Điều hướng chính"
             aria-busy={isLocked || undefined}
-            className="hidden flex-wrap gap-1 border-b border-border py-3 md:flex lg:flex-col lg:border-r lg:border-b-0 lg:pr-5 lg:pt-7"
+            /* Từ lg: cột trắng dính theo màn hình, nền kéo hết sang mép trái cửa sổ. */
+            className="hidden flex-wrap gap-1 border-b border-border py-3 md:flex lg:sticky lg:top-16 lg:h-[calc(100dvh-4rem)] lg:flex-col lg:flex-nowrap lg:border-r lg:border-b-0 lg:bg-surface lg:pt-7 lg:pr-4 lg:shadow-[0_0_0_100vmax_var(--color-surface)] lg:[clip-path:inset(0_0_0_-100vmax)]"
           >
             <p className="hidden px-3 pb-3 text-base font-semibold lg:block">
               <span className={isLocked ? "invisible" : undefined}>{current.label}</span>

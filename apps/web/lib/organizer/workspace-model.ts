@@ -142,3 +142,22 @@ export function rulesFileText(
     ? "Đã có tệp thể lệ. Bạn thay được tệp khác cho tới khi phát hành."
     : "Bắt buộc có trước khi phát hành. Tệp PDF, tối đa 20 MB.";
 }
+
+export interface SessionDay {
+  /** Ngày kèm năm, ví dụ "5 thg 1, 2027". */
+  readonly date: string;
+  readonly times: readonly string[];
+}
+
+/** Gom các phiên cùng ngày (giờ Việt Nam), giữ thứ tự của lịch. */
+export function sessionsByDay(
+  sessions: readonly { readonly startsAt: string }[],
+): readonly SessionDay[] {
+  const days = new Map<string, string[]>();
+  for (const { startsAt } of sessions) {
+    const date = formatOrganizerDate(startsAt, false);
+    const time = organizerDateTimeLocal(startsAt).slice(11, 16);
+    days.set(date, [...(days.get(date) ?? []), time]);
+  }
+  return [...days].map(([date, times]) => ({ date, times }));
+}

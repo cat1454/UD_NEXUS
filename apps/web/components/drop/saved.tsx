@@ -280,17 +280,17 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
         backLabel="Về Kết nối 7 ngày"
         title={selected.peerAlias}
         meta={
-          <p className="flex flex-wrap gap-x-2">
+          <p>
             <SourceLine
               source={SOURCE_LABEL}
               snapshot={snapshot}
               fallback={closedText(selected.status)}
+              detail={
+                selected.status === "OPEN"
+                  ? `Hết hạn ${formatDeadline(selected.expiresAt)}`
+                  : undefined
+              }
             />
-            {selected.status === "OPEN" && (
-              <span className="text-sm text-muted max-sm:hidden">
-                · hết hạn lúc {formatDeadline(selected.expiresAt)}
-              </span>
-            )}
           </p>
         }
         badge={
@@ -396,7 +396,8 @@ function SavedConnectionChannel({ id }: { readonly id: string }) {
             onSubmit={() => void channel.sendMessage()}
             label={`Tin nhắn gửi ${selected.peerAlias}`}
             pending={sending}
-            hint="Enter để gửi, Shift+Enter xuống dòng. Không gửi số điện thoại, email hay đường dẫn cá nhân."
+            hint="Không gửi số điện thoại, email hay đường dẫn cá nhân."
+            showShortcuts
           />
         ) : (
           !blocked && (

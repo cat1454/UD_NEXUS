@@ -19,6 +19,12 @@ import {
 } from "@ud-nexus/core";
 
 import { getPrisma } from "@/lib/db";
+import {
+  COMPETITION_APPEARANCE_SELECT,
+  competitionAppearance,
+  type CompetitionAppearance,
+} from "@/lib/competitions/appearance";
+import { competitionBannerUrl } from "@/lib/competitions/banner-url";
 
 import { hasTeamIdentity } from "./team-identity";
 
@@ -53,6 +59,8 @@ export interface MyTeamSummaryItem {
     readonly minTeamSize: number;
     readonly maxTeamSize: number;
     readonly minUniversities: number;
+    readonly bannerUrl?: string | null;
+    readonly appearance?: CompetitionAppearance;
   };
   readonly memberCount: number;
   readonly universityCount: number;
@@ -129,6 +137,8 @@ export async function loadMyActiveTeams(userId: string): Promise<MyTeamSummaryIt
               minTeamSize: true,
               maxTeamSize: true,
               minUniversities: true,
+              bannerFileKey: true,
+              ...COMPETITION_APPEARANCE_SELECT,
             },
           },
           members: {
@@ -161,11 +171,27 @@ export async function loadMyActiveTeams(userId: string): Promise<MyTeamSummaryIt
         minTeamSize: team.competition.minTeamSize,
         maxTeamSize: team.competition.maxTeamSize,
         minUniversities: team.competition.minUniversities,
+        bannerUrl: competitionBannerUrl(team.competition.slug, team.competition.bannerFileKey),
+        appearance: competitionAppearance(team.competition),
       },
       memberCount: eligibility.memberCount,
       universityCount: eligibility.universityCount,
       eligible: eligibility.eligible,
       universityCodes,
     };
+  });
+}
+
+/** Đếm số tin tuyển thành viên đang mở của cuộc thi (chỉ trả số lượng, giữ riêng tư tên đội cho Khách — T-423). */
+export async function countOpenRecruitmentsForCompetition(
+  competitionId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  return getPrisma().teamRecruitment.count({
+    where: {
+      status: "OPEN",
+      applyDeadline: { gt: now },
+      team: { competitionId, status: { not: "WITHDRAWN" } },
+    },
   });
 }

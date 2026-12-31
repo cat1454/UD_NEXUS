@@ -15,14 +15,18 @@ import {
 
 import { ConnectCommentButton } from "@/components/connections/connect-comment-button";
 import { ReportDialog } from "@/components/drop/chat/report-dialog";
+import { aliasAvatarTone } from "@/components/drop/chat/chat-model";
 import { useOpenCompetitions } from "@/components/shell/open-competitions";
 import { Button, Dialog, EmptyState, ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
+import { CompetitionLogo } from "@/components/competitions/competition-logo";
 import { cx } from "@/components/ui/cx";
+import { competitionColor } from "@/lib/competition-color";
 import { formatVnDateTime } from "@/components/organizer/unit-labels";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 import { choiceParam, replaceUrlParams } from "@/lib/portal/url-params";
 import { useUrlParams } from "@/lib/portal/use-url-params";
 
+import { FeedFilterColumn } from "./feed-filter-column";
 import {
   DEADLINE_WARNING_MS,
   DEFAULT_FEED_SORT,
@@ -52,6 +56,7 @@ import {
   type FeedPostItem,
   type FeedReactionType,
   type FeedSort,
+  withSelectedCompetition,
 } from "./feed-model";
 
 export interface FeedTeamItem {
@@ -80,20 +85,6 @@ interface FeedListState {
 
 const feedKey = (filter: string | null, sort: FeedSort, reloadToken: number) =>
   `${filter ?? "all"}|${sort}|${reloadToken}`;
-
-const AVATAR_TONES = [
-  "bg-info-subtle text-info",
-  "bg-system-subtle text-system",
-  "bg-success-subtle text-success",
-  "bg-primary-subtle text-primary",
-  "bg-warning-subtle text-warning",
-] as const;
-
-function toneOf(text: string) {
-  let sum = 0;
-  for (const ch of text) sum = (sum + ch.codePointAt(0)!) % 997;
-  return AVATAR_TONES[sum % AVATAR_TONES.length]!;
-}
 
 const fieldClass =
   "block w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text hover:border-primary focus:border-primary";
@@ -174,18 +165,21 @@ function useNotice() {
 export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewProps) {
   const open = useOpenCompetitions();
   const competitions = useMemo(() => (open?.kind === "ready" ? open.items : []), [open]);
-  // Đồng hồ trang: bắt đầu bằng giờ máy chủ, đổi sang giờ máy ngay khi mở rồi cập nhật mỗi phút để
-  // "2 giờ trước", "Còn …" không đứng yên.
+  // Đồng hồ trang chạy theo giờ máy chủ, cập nhật mỗi phút để "2 giờ trước", "Còn …" không đứng yên
+  // và vẫn đúng khi đồng hồ của máy người xem bị lệch.
   const [nowMs, setNowMs] = useState(initialNowMs);
+  const serverTime = open?.kind === "ready" ? open.serverTime : null;
   useEffect(() => {
-    const tick = () => setNowMs(Date.now());
+    const serverMs = serverTime === null ? initialNowMs : Date.parse(serverTime);
+    const startedAt = Date.now();
+    const tick = () => setNowMs(serverMs + (Date.now() - startedAt));
     const first = setTimeout(tick, 0);
     const timer = setInterval(tick, 60_000);
     return () => {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, []);
+  }, [initialNowMs, serverTime]);
   const titleById = useMemo(
     () => new Map(competitions.map((c) => [c.id, c.title] as const)),
     [competitions],
@@ -301,7 +295,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
     return times[0] ?? null;
   }, [competitions, nowMs]);
 
-  const tabs = competitions.slice(0, 3);
+  const filterOptions = withSelectedCompetition(competitions, filter);
 
   return (
     // Từ xl: nền trắng tràn ngang, ba cột ngăn bằng hai đường kẻ dọc 1 px chạy hết chiều cao (kiểu báo),
@@ -316,7 +310,14 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
       <h1 className="sr-only">Bảng tin</h1>
 
       <aside aria-labelledby="bang-tin-doi" className="hidden xl:block xl:py-8 xl:pr-8">
-        <div className="sticky top-24 flex flex-col gap-4">
+        <div className="pinned-pane -mr-4 -ml-1 flex flex-col gap-4 pr-4 pl-1">
+          <FeedFilterColumn
+            competitions={filterOptions}
+            selectedId={filter}
+            sort={sort}
+            onSelect={(competitionId) => replaceUrlParams({ competition: competitionId })}
+            onSort={(value) => replaceUrlParams({ sort: choiceParam(value, DEFAULT_FEED_SORT) })}
+          />
           <h2
             id="bang-tin-doi"
             className="text-xs font-semibold tracking-wider text-muted uppercase"
@@ -340,7 +341,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
                       aria-hidden="true"
                       className={cx(
                         "inline-flex size-9 shrink-0 items-center justify-center rounded-md text-sm font-semibold",
-                        toneOf(team.name),
+                        aliasAvatarTone(team.name),
                       )}
                     >
                       {aliasInitials(team.name)}
@@ -394,13 +395,13 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
         )}
 
         <div className="flex flex-col gap-0">
-          <div className="flex items-end justify-between gap-4 border-b border-border">
+          <div className="flex items-end justify-between gap-4 border-b border-border xl:hidden">
             <div
               role="group"
               aria-label="Lọc theo cuộc thi"
               className="-mb-px flex min-w-0 gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-              {[{ id: null, title: "Tất cả" }, ...tabs].map((c) => {
+              {[{ id: null, title: "Tất cả" }, ...filterOptions].map((c) => {
                 const selected = filter === c.id;
                 return (
                   <button
@@ -427,7 +428,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
                 onChange={(e) =>
                   replaceUrlParams({ sort: choiceParam(e.target.value, DEFAULT_FEED_SORT) })
                 }
-                className="min-h-touch rounded-md bg-transparent px-1 text-base font-medium md:text-sm text-muted hover:text-text"
+                className="min-h-touch rounded-md bg-transparent px-2 text-base font-medium text-muted hover:text-text"
               >
                 <option value="createdAt,desc">Mới đăng trước</option>
                 <option value="createdAt,asc">Cũ trước</option>
@@ -486,7 +487,7 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
       </div>
 
       <aside aria-labelledby="bang-tin-han" className="hidden xl:block xl:py-8 xl:pl-8">
-        <div className="sticky top-24 flex flex-col gap-4">
+        <div className="pinned-pane -mx-1 flex flex-col gap-4 px-1">
           <div className="flex items-baseline justify-between">
             <h2
               id="bang-tin-han"
@@ -506,7 +507,25 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
                 const left = remainingLabel(c.registrationDeadline, nowMs);
                 const warn = Date.parse(c.registrationDeadline) - nowMs < DEADLINE_WARNING_MS;
                 return (
-                  <li key={c.id} className="flex flex-col gap-0.5">
+                  <li
+                    key={c.id}
+                    className={cx(
+                      guest ? GUEST_DEADLINE_ITEM : DEADLINE_ITEM,
+                      "border-l-[3px] pl-3",
+                    )}
+                    style={{ borderLeftColor: competitionColor(c.id, c.appearance?.themeColor) }}
+                  >
+                    {!guest && (
+                      <CompetitionLogo
+                        id={c.id}
+                        title={c.title}
+                        slug={c.slug}
+                        bannerUrl={c.bannerUrl}
+                        appearance={c.appearance}
+                        size="sm"
+                        className="row-span-3"
+                      />
+                    )}
                     <Link
                       href={{ pathname: `/competitions/${c.slug}` }}
                       prefetch={false}
@@ -548,6 +567,11 @@ export function FeedView({ guest, teams, initialPage, initialNowMs }: FeedViewPr
   );
 }
 
+const GUEST_DEADLINE_ITEM = "flex flex-col gap-0.5";
+/** Ô hình của cuộc thi ở cột trái, các dòng chữ xếp ở cột phải. */
+const DEADLINE_ITEM =
+  "grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-3 gap-y-0.5 [&>*:not(:first-child)]:col-start-2";
+
 /** Hạn nộp bài của các đội người xem đang tham gia (API-174, #368). Không có hạn nào thì không chiếm chỗ. */
 function TeamDeadlines({ nowMs }: { readonly nowMs: number }) {
   const [items, setItems] = useState<readonly TeamDeadlineItem[] | null>(null);
@@ -578,17 +602,25 @@ function TeamDeadlines({ nowMs }: { readonly nowMs: number }) {
           const done = item.state === "SUBMITTED";
           const warn = !done && Date.parse(item.submissionDeadline) - nowMs < DEADLINE_WARNING_MS;
           return (
-            <li key={`${item.teamId}:${item.roundId}`} className="flex flex-col gap-0.5">
+            <li key={`${item.teamId}:${item.roundId}`} className={DEADLINE_ITEM}>
+              <CompetitionLogo
+                id={item.competitionId}
+                title={item.competitionTitle}
+                bannerUrl={item.competitionBannerUrl}
+                appearance={item.competitionAppearance}
+                size="sm"
+                className="row-span-4"
+              />
               <Link
                 href={{ pathname: submissionHref(item) }}
                 prefetch={false}
                 className="text-sm font-medium text-text hover:text-primary hover:underline"
               >
-                {item.teamName} · {item.roundName}
+                {item.teamName}, {item.roundName}
               </Link>
               <span className="text-sm text-muted">{item.competitionTitle}</span>
               <span className="text-sm text-muted">
-                Hạn nộp {formatVnDateTime(item.submissionDeadline)} ·{" "}
+                Hạn nộp {formatVnDateTime(item.submissionDeadline)},{" "}
                 <span className={cx(done ? "font-medium text-success" : "font-medium text-text")}>
                   {SUBMISSION_STATE_LABELS[item.state]}
                 </span>
@@ -623,8 +655,8 @@ function DropStrip({
 }) {
   const left = at ? remainingLabel(at, nowMs) : null;
   return (
-    <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-3">
-      <Icon name="clock" className="size-5 text-primary" />
+    <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-hero/60 px-3.5 py-2.5">
+      <Icon name="clock" className="size-5 shrink-0 text-primary" />
       <p className="min-w-0 flex-1 text-sm">
         {at ? (
           <>
@@ -856,8 +888,6 @@ function FeedPostRow({
     } else if (event.key === "Tab") closeMenu(false);
   }
 
-  const meta = [competitionTitle, relativeTime(post.createdAt, nowMs)].filter(Boolean).join(" · ");
-
   return (
     <li className="flex flex-col gap-3 border-b border-border py-6">
       <div className="flex items-start gap-3">
@@ -865,14 +895,21 @@ function FeedPostRow({
           aria-hidden="true"
           className={cx(
             "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
-            toneOf(post.alias),
+            aliasAvatarTone(post.alias),
           )}
         >
           {aliasInitials(post.alias)}
         </span>
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-semibold text-text">{post.alias}</span>
-          <span className="truncate text-sm text-muted">{meta}</span>
+          <span className="flex min-w-0 items-baseline gap-x-2 text-sm">
+            <span className="truncate font-semibold text-text">{post.alias}</span>
+            <time dateTime={post.createdAt} className="shrink-0 text-muted">
+              {relativeTime(post.createdAt, nowMs)}
+            </time>
+          </span>
+          {competitionTitle && (
+            <span className="text-sm text-muted [overflow-wrap:anywhere]">{competitionTitle}</span>
+          )}
         </div>
         {!guest && (
           <div ref={menuRef} className="relative">

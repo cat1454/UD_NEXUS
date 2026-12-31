@@ -76,14 +76,11 @@ export function LandingStats() {
           </span>
         )}
       </div>
-      <dl className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
+      <dl className="mt-4 grid grid-cols-3 gap-4 border-y border-border py-5">
         {ITEMS.map(([key, label]) => (
-          <div
-            key={key}
-            className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-3 shadow-sm sm:p-5"
-          >
-            <dt className="text-sm text-muted">{label}</dt>
-            <dd className="mt-1 font-mono text-3xl font-semibold text-primary md:text-4xl">
+          <div key={key} className="flex flex-col-reverse justify-end gap-1">
+            <dt className="text-sm text-muted md:text-base">{label}</dt>
+            <dd className="text-4xl leading-none font-semibold tracking-tight text-primary tabular-nums md:text-6xl">
               <span className="sr-only">{NUMBER.format(loaded.data[key])}</span>
               <CountUp value={loaded.data[key]} />
             </dd>

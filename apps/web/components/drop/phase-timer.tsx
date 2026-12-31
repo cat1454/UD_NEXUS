@@ -22,7 +22,7 @@ export function phaseTone(remainingSeconds: number): PhaseTone {
 }
 
 const CHIP_TONE: Record<PhaseTone, string> = {
-  normal: "border-border bg-surface text-text",
+  normal: "border-primary/30 bg-primary-subtle/40 text-primary-hover",
   warning: "border-warning-strong bg-warning-subtle text-warning",
   expired: "border-border bg-surface-sunken text-muted",
 };

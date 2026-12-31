@@ -71,6 +71,23 @@ export function savedClosedText(status: SavedChannelItem["status"]): string | un
   return undefined;
 }
 
+/**
+ * Trạng thái đúng tại thời điểm `serverNowMs`: kênh máy chủ báo OPEN nhưng đã qua hạn thì coi là hết hạn
+ * ngay, không chờ lần đọc sau. `serverNowMs` bằng 0 nghĩa là chưa có đồng hồ, giữ nguyên trạng thái.
+ */
+export function savedStatusAt(
+  channel: Pick<SavedChannelItem, "status" | "expiresAt">,
+  serverNowMs: number,
+): SavedChannelItem["status"] {
+  if (channel.status !== "OPEN" || serverNowMs <= 0) return channel.status;
+  return serverNowMs >= Date.parse(channel.expiresAt) ? "EXPIRED" : "OPEN";
+}
+
+/** Giờ máy chủ ước tính ngay lúc gọi. */
+function serverNow(offsetMs: number): number {
+  return Date.now() + offsetMs;
+}
+
 /** Đồng hồ máy khách cập nhật định kỳ; 0 cho tới khi chạy trên trình duyệt. */
 export function useNowMs(intervalMs = 30_000): number {
   const [nowMs, setNowMs] = useState(0);
@@ -106,16 +123,37 @@ export function useSavedChannel(
   const [actionBusy, setActionBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const [blocked, setBlocked] = useState(false);
-  const nowMs = useNowMs();
+  const [offsetMs, setOffsetMs] = useState(0);
+  const [isPastExpiry, setIsPastExpiry] = useState(false);
+  const clientNowMs = useNowMs();
+  const nowMs = clientNowMs > 0 ? clientNowMs + offsetMs : 0;
 
   const outgoingRef = useRef({ text: "", clientMsgId: "" });
-  const selected = channels?.find((c) => c.savedConnectionId === id);
+  const channel = channels?.find((c) => c.savedConnectionId === id);
+  const channelStatus =
+    channel && isPastExpiry ? "EXPIRED" : channel && savedStatusAt(channel, nowMs);
+  const selected =
+    channel && channelStatus && channelStatus !== channel.status
+      ? { ...channel, status: channelStatus }
+      : channel;
   const path = `${SAVED_CONNECTIONS_URL}/${id}`;
 
   useEffect(() => {
     if (!channels || blocked) return;
     snapshots.set(id, { channels, messages, nextCursor });
   }, [blocked, channels, id, messages, nextCursor]);
+
+  // Khóa gửi đúng lúc kênh hết hạn theo giờ máy chủ, không đợi nhịp đồng hồ 30 giây.
+  const openUntil = channel?.status === "OPEN" ? channel.expiresAt : null;
+  useEffect(() => {
+    if (openUntil === null) return undefined;
+    const remainingMs = Date.parse(openUntil) - serverNow(offsetMs);
+    const timer = window.setTimeout(() => setIsPastExpiry(true), Math.max(0, remainingMs));
+    return () => {
+      window.clearTimeout(timer);
+      setIsPastExpiry(false);
+    };
+  }, [offsetMs, openUntil]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -136,6 +174,12 @@ export function useSavedChannel(
         setError(result.problem.message);
         setErrorCode(result.problem.code ?? null);
         return;
+      }
+      const serverMs = Date.parse(result.serverDate ?? "");
+      if (Number.isFinite(serverMs)) {
+        const measured = serverMs - Date.now();
+        // Đầu mục Date chỉ chính xác tới giây; lệch nhỏ hơn thì giữ mốc cũ để đồng hồ không nhảy.
+        setOffsetMs((old) => (Math.abs(measured - old) > 2000 ? measured : old));
       }
       setError("");
       setErrorCode(null);
@@ -203,6 +247,10 @@ export function useSavedChannel(
   async function sendMessage() {
     const trimmed = text.trim();
     if (!trimmed || sending || codePointLength(trimmed) > CHAT_MESSAGE_MAX_LENGTH) return;
+    if (!channel || savedStatusAt(channel, serverNow(offsetMs)) !== "OPEN") {
+      setIsPastExpiry(true);
+      return;
+    }
     if (outgoingRef.current.text !== trimmed) {
       outgoingRef.current = { text: trimmed, clientMsgId: crypto.randomUUID() };
     }

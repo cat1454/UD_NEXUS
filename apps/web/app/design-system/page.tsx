@@ -14,6 +14,7 @@ import {
   LoadingSkeleton,
   NotFoundState,
   STATUS_DEFINITIONS,
+  SelectField,
   StatusBadge,
   TextField,
   type DataTableColumn,
@@ -123,6 +124,7 @@ export default function DesignSystemPage() {
           ["mau", "Màu"],
           ["nut", "Nút"],
           ["o-nhap", "Ô nhập"],
+          ["o-chon", "Ô chọn"],
           ["huy-hieu", "Huy hiệu trạng thái"],
           ["the", "Thẻ"],
           ["bang", "Bảng"],
@@ -215,6 +217,40 @@ export default function DesignSystemPage() {
         </form>
       </Section>
 
+      <Section id="o-chon" title="Ô chọn">
+        <div className="grid max-w-xl gap-6">
+          <SelectField label="Sắp xếp" name="sort" defaultValue="createdAt,desc">
+            <option value="createdAt,desc">Mới đăng trước</option>
+            <option value="createdAt,asc">Cũ trước</option>
+          </SelectField>
+          <SelectField
+            label="Trạng thái cuộc thi"
+            name="status"
+            required
+            hint="Lựa chọn áp dụng ngay khi thay đổi."
+            defaultValue="OPEN"
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="OPEN">Đang mở đăng ký</option>
+            <option value="UPCOMING">Sắp diễn ra</option>
+            <option value="JUDGING">Đang chấm điểm</option>
+          </SelectField>
+          <SelectField
+            label="Giải thưởng"
+            name="award"
+            defaultValue=""
+            error="Chọn một giải thưởng trước khi lưu."
+          >
+            <option value="">Chọn giải thưởng</option>
+            <option value="FIRST">Giải Nhất</option>
+            <option value="SECOND">Giải Nhì</option>
+          </SelectField>
+          <SelectField label="Đơn vị tổ chức" name="unit" disabled defaultValue="DUT">
+            <option value="DUT">Trường Đại học Bách khoa</option>
+          </SelectField>
+        </div>
+      </Section>
+
       <Section id="huy-hieu" title="Huy hiệu trạng thái">
         <div className="grid gap-4 md:grid-cols-2">
           {(Object.keys(TONE_TITLES) as StatusTone[]).map((tone) => (
@@ -238,7 +274,7 @@ export default function DesignSystemPage() {
             title="Hackathon Đà Nẵng Xanh 2027"
             href="/"
             description="Cả thẻ là một đường dẫn, trình đọc màn hình chỉ đọc tên cuộc thi."
-            footer="Còn 5 ngày 04:12 để đăng ký"
+            footer="Còn 5 ngày để đăng ký"
           >
             <StatusBadge status="OPEN" />
           </Card>

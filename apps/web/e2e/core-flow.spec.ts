@@ -419,6 +419,7 @@ test("T-081 luồng lõi: đăng nhập → lập đội → nộp bài → khai
     const btcPage = await btcCtx.newPage();
     await btcPage.goto(`/organizer/competitions/${competition.id}/judges`);
     await expect(btcPage.getByRole("heading", { level: 1, name: "Hội đồng chấm" })).toBeVisible();
+    await btcPage.getByRole("tab", { name: "Phân công chấm" }).click();
     await expect(btcPage.getByText(teamName)).toBeVisible();
 
     for (const judgeName of [primaryJudge.fullName, judge2.fullName]) {

@@ -57,7 +57,7 @@ const statusParamSchema = z.enum(["ASSIGNED", "IN_PROGRESS", "LOCKED"]);
 const pageParamSchema = pageQuerySchema.pick({ page: true });
 
 const selectClassName =
-  "min-h-10 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text shadow-sm pointer-coarse:min-h-touch focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30";
+  "min-h-10 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text shadow-sm pointer-coarse:min-h-touch focus-visible:border-primary";
 
 function parseFiltersFromSearchParams(searchParams: URLSearchParams): JudgeAssignmentFilters {
   const competitionRaw = searchParams.get("competitionId") ?? "";
@@ -204,6 +204,7 @@ export function JudgeAssignmentsView() {
     [items],
   );
   const nextUp = useMemo(() => pickNextUp(items), [items]);
+  const hasNextUp = nextUp !== null && pendingCount > 1;
 
   const competitionHasSelected =
     !filters.competitionId || competitions.some((comp) => comp.id === filters.competitionId);
@@ -258,8 +259,8 @@ export function JudgeAssignmentsView() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-2xl font-semibold text-text">Bài dự thi được phân công</h1>
-          <p className="hidden text-sm text-muted sm:block">
-            Bài có hạn gần nhất xếp lên đầu. Chọn một bài để mở phiếu chấm.
+          <p className="text-sm text-muted">
+            Mỗi trang xếp bài cần chấm lên trước, hạn gần nhất ở đầu, bài đã khóa điểm ở cuối.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -412,12 +413,22 @@ export function JudgeAssignmentsView() {
         />
       )}
 
-      {viewState === "ready" && nextUp !== null && pendingCount > 1 && (
-        <NextUpCard row={nextUp} nowMs={loadedAt} />
-      )}
-
       {viewState === "ready" && items.length > 0 && (
-        <AssignmentList items={items} nowMs={loadedAt} />
+        <div
+          className={cx(
+            "flex flex-col gap-5",
+            hasNextUp && "xl:grid xl:grid-cols-[minmax(0,1fr)_19rem] xl:items-start xl:gap-6",
+          )}
+        >
+          {hasNextUp && (
+            <div className="xl:sticky xl:top-24 xl:order-last">
+              <NextUpCard row={nextUp} nowMs={loadedAt} />
+            </div>
+          )}
+          <div className="min-w-0">
+            <AssignmentList items={items} nowMs={loadedAt} />
+          </div>
+        </div>
       )}
 
       {response !== null && meta.totalPages > 1 && (
@@ -593,7 +604,7 @@ export function NextUpCard({
   return (
     <section
       aria-labelledby="next-up-heading"
-      className="ui-enter flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5"
+      className="ui-enter flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5 xl:flex-col xl:items-stretch"
     >
       <div className="flex min-w-0 flex-col gap-1">
         <h2 id="next-up-heading" className="text-sm font-medium text-muted">
@@ -642,12 +653,13 @@ export function AssignmentList({
   return (
     <>
       <div className="hidden flex-col gap-2 md:flex">
-        <div className="overflow-x-auto rounded-md border border-border bg-surface shadow-sm">
+        {/* Vùng cuộn ngang giữ chân hàng tên cột, nên chỉ bật khi màn hình hẹp hơn xl. */}
+        <div className="isolate overflow-x-auto rounded-md border border-border bg-surface shadow-sm xl:overflow-visible">
           <table className="w-full border-collapse text-left">
             <caption className="sr-only">
               {LIST_CAPTION}. Dùng phím mũi tên lên, xuống để chuyển giữa các bài.
             </caption>
-            <thead className="bg-surface-sunken">
+            <thead className="bg-surface-sunken xl:sticky xl:top-16 xl:z-1 xl:shadow-[inset_0_-1px_0_var(--color-border)]">
               <tr>
                 <th scope="col" className="px-4 py-3 text-sm font-semibold text-text">
                   Đội dự thi
@@ -666,7 +678,7 @@ export function AssignmentList({
                 </th>
               </tr>
             </thead>
-            <tbody className="ui-stagger" onKeyDown={onRowKeyDown}>
+            <tbody className="ui-stagger xl:[&_a]:scroll-mt-12" onKeyDown={onRowKeyDown}>
               {rows.map((row) => {
                 const deadline = describeDeadline(
                   row.judgingDeadlineAt,

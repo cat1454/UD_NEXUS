@@ -4,15 +4,22 @@ import { ApiError } from "@ud-nexus/core";
 import type { PrismaClient } from "@ud-nexus/db";
 
 import type { ApiHandler, RouteHandlerContext } from "@/lib/api/route";
+import {
+  COMPETITION_APPEARANCE_SELECT,
+  competitionAppearance,
+} from "@/lib/competitions/appearance";
+import { competitionBannerUrl } from "@/lib/competitions/banner-url";
 import { PUBLIC_COMPETITION_STATUSES } from "@/lib/competitions/endpoints";
 
 import type { getPublicResultsEndpoint } from "./endpoints";
+import { resultPhotoUrl } from "./photo-url";
 
 export interface PublicResultsDeps {
   readonly prisma: () => PrismaClient;
 }
 
 const PUBLIC_OUTCOMES = ["AWARDED", "ADVANCED"] as const;
+const MEDALS = ["GOLD", "SILVER", "BRONZE"] as const;
 const OUTCOME_ORDER: Record<string, number> = { AWARDED: 0, ADVANCED: 1 };
 const PUBLIC_CACHE_CONTROL = "public, max-age=60";
 const NO_STORE = "no-store";
@@ -38,7 +45,13 @@ export function createPublicResultsHandler(
     const prisma = deps.prisma();
     const competition = await prisma.competition.findFirst({
       where: { slug: params.slug, status: { in: [...PUBLIC_COMPETITION_STATUSES] } },
-      select: { id: true, slug: true, title: true },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        bannerFileKey: true,
+        ...COMPETITION_APPEARANCE_SELECT,
+      },
     });
     if (competition === null) throw new ApiError("NOT_FOUND");
 
@@ -55,11 +68,19 @@ export function createPublicResultsHandler(
     if (round.resultsPublishedAt === null) throw notPublished(round.resultsPublishAt);
 
     const rows = await prisma.competitionResult.findMany({
-      where: { roundId: round.id, status: "PUBLISHED", outcome: { in: [...PUBLIC_OUTCOMES] } },
+      where: {
+        roundId: round.id,
+        status: "PUBLISHED",
+        OR: [{ outcome: { in: [...PUBLIC_OUTCOMES] } }, { extraAwards: { some: {} } }],
+      },
       select: {
+        id: true,
+        photoKey: true,
         outcome: true,
         awardTitle: true,
+        medal: true,
         publicSummary: true,
+        extraAwards: { select: { title: true } },
         team: {
           select: {
             name: true,
@@ -73,12 +94,16 @@ export function createPublicResultsHandler(
     });
 
     // Xếp theo loại kết quả rồi theo tên đội, không theo điểm hay thứ hạng nội bộ.
+    // Đội dừng bước chỉ có mặt nhờ giải phụ: không lộ kết quả chính của đội đó.
     const teams = rows
+      .filter((row) => PUBLIC_OUTCOMES.some((outcome) => outcome === row.outcome))
       .map((row) => ({
         teamName: row.team.name,
         outcome: row.outcome as (typeof PUBLIC_OUTCOMES)[number],
         awardTitle: row.awardTitle,
+        medal: MEDALS.find((medal) => medal === row.medal) ?? null,
         publicSummary: row.publicSummary,
+        photoUrl: resultPhotoUrl(competition.slug, row),
         schools: uniqueSchools(row.team.members.map((member) => member.university)),
         // PUBLIC_OK chỉ xác nhận khả năng truy cập. Chờ TV2 chốt trường sản phẩm
         // trong manifest chính thức trước khi xuất bất kỳ URL nào.
@@ -90,12 +115,32 @@ export function createPublicResultsHandler(
           a.teamName.localeCompare(b.teamName, "vi"),
       );
 
+    const extraAwards = rows
+      .flatMap((row) =>
+        row.extraAwards.map(({ title }) => ({
+          title,
+          teamName: row.team.name,
+          schools: uniqueSchools(row.team.members.map((member) => member.university)),
+        })),
+      )
+      .sort(
+        (a, b) =>
+          a.title.localeCompare(b.title, "vi") || a.teamName.localeCompare(b.teamName, "vi"),
+      );
+
     return Response.json(
       {
-        competition: { slug: competition.slug, title: competition.title },
+        competition: {
+          id: competition.id,
+          slug: competition.slug,
+          title: competition.title,
+          bannerUrl: competitionBannerUrl(competition.slug, competition.bannerFileKey),
+          appearance: competitionAppearance(competition),
+        },
         round: { id: round.id, seq: round.seq, name: round.name },
         publishedAt: round.resultsPublishedAt.toISOString(),
         teams,
+        extraAwards,
       },
       { headers: { "Cache-Control": PUBLIC_CACHE_CONTROL } },
     );

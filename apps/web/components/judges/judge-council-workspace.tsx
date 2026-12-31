@@ -25,11 +25,7 @@ import {
   type PaginationMeta,
   type RoundJudgeAssignmentRow,
 } from "@/lib/judging/api-client";
-import {
-  describeRoundStatus,
-  formatJudgingDateTime,
-  isRoundCoverageComplete,
-} from "@/lib/judging/view-models";
+import { describeRoundStatus, formatJudgingDateTime } from "@/lib/judging/view-models";
 import {
   choiceParam,
   pageParam,
@@ -38,6 +34,10 @@ import {
   replaceUrlParams,
 } from "@/lib/portal/url-params";
 import { useUrlParams } from "@/lib/portal/use-url-params";
+
+import { OrganizerBreadcrumb } from "@/components/organizer/organizer-breadcrumb";
+import { nextTabIndex } from "@/components/ui/tab-keys";
+import { formatRoundLabel } from "@/lib/rounds/round-label";
 
 import { AssignmentMatrix } from "./assignment-matrix";
 import { JudgeCouncilTable } from "./judge-council-table";
@@ -48,6 +48,13 @@ export interface JudgeCouncilWorkspaceProps {
   readonly competitionId: string;
   readonly serverNowIso?: string;
 }
+
+type CouncilTab = "council" | "assign";
+const TABS: readonly CouncilTab[] = ["council", "assign"];
+const TAB_LABELS: Readonly<Record<CouncilTab, string>> = {
+  council: "Hội đồng chấm",
+  assign: "Phân công chấm",
+};
 
 const EMPTY_META: PaginationMeta = { page: 1, size: 50, total: 0, totalPages: 0 };
 
@@ -107,6 +114,10 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
   const statusFilter = parseChoiceParam(param("status"), ASSIGNMENT_STATUSES, "");
   const page = parsePageParam(param("page"));
   const pageSize = Number(parseChoiceParam(param("size"), PAGE_SIZES, DEFAULT_PAGE_SIZE));
+
+  const tabsId = useId();
+  const activeTab = parseChoiceParam(param("tab"), TABS, "council");
+  const selectTab = (tab: CouncilTab) => replaceUrlParams({ tab: choiceParam(tab, "council") });
 
   const [initialLoading, setInitialLoading] = useState(true);
   const [initialError, setInitialError] = useState<LoadErrorState | null>(null);
@@ -356,31 +367,23 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
     );
   }
 
-  const coverageComplete = isRoundCoverageComplete(meta, statusFilter);
+  // Đã công bố kết quả cuối cùng thì Hội đồng chấm chỉ còn để xem lại.
+  const canInvite =
+    competition !== null &&
+    competition.status !== "RESULTS_PUBLISHED" &&
+    competition.status !== "ARCHIVED";
 
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-4 rounded-lg border border-border bg-hero p-5 sm:p-6">
-        <nav
-          aria-label="Đường dẫn"
-          className="flex flex-wrap items-center gap-2 text-sm text-muted"
-        >
-          <Link href="/organizer" className="hover:text-primary hover:underline">
-            Ban tổ chức
-          </Link>
-          <span aria-hidden="true">/</span>
-          <span className="text-text">{competition?.title ?? "Cuộc thi"}</span>
-          <span aria-hidden="true">/</span>
-          <span className="font-medium text-text">Hội đồng chấm</span>
-        </nav>
+        <OrganizerBreadcrumb
+          competition={{ id: competitionId, title: competition?.title ?? "Cuộc thi" }}
+          current="Hội đồng chấm"
+        />
 
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <h1 className="text-2xl font-semibold text-text sm:text-3xl">Hội đồng chấm</h1>
-            <p className="text-sm text-muted sm:text-base">
-              {competition?.title ?? "Đang tải cuộc thi"} — quản lý lời mời giám khảo, khai báo xung
-              đột lợi ích, phân công bài dự thi và mở khóa bảng điểm.
-            </p>
             {competition !== null && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <StatusBadge status={competition.status} />
@@ -410,16 +413,19 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
             >
               Làm mới dữ liệu
             </Button>
-            <Button
-              variant="cta"
-              aria-expanded={inviteOpen}
-              onClick={() => {
-                setFeedback(null);
-                setInviteOpen((open) => !open);
-              }}
-            >
-              {inviteOpen ? "Đóng biểu mẫu mời" : "Mời giám khảo"}
-            </Button>
+            {canInvite && (
+              <Button
+                variant="cta"
+                aria-expanded={inviteOpen}
+                onClick={() => {
+                  setFeedback(null);
+                  setInviteOpen((open) => !open);
+                  selectTab("council");
+                }}
+              >
+                {inviteOpen ? "Đóng biểu mẫu mời" : "Mời giám khảo"}
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -440,7 +446,7 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
         </div>
       )}
 
-      {inviteOpen && (
+      {inviteOpen && canInvite && activeTab === "council" && (
         <JudgeInviteForm
           competitionId={competitionId}
           onClose={() => setInviteOpen(false)}
@@ -452,30 +458,6 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
           }}
         />
       )}
-
-      <section
-        aria-label="Tóm tắt Hội đồng chấm và vòng thi"
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        <div className="rounded-lg border border-border bg-surface p-4">
-          <p className="text-sm text-muted">Giám khảo đã nhận lời</p>
-          <p className="mt-1 text-2xl font-semibold text-text tabular-nums">{summary.accepted}</p>
-        </div>
-        <div className="rounded-lg border border-border bg-surface p-4">
-          <p className="text-sm text-muted">Lời mời đang chờ</p>
-          <p className="mt-1 text-2xl font-semibold text-text tabular-nums">{summary.pending}</p>
-        </div>
-        <div className="rounded-lg border border-border bg-surface p-4">
-          <p className="text-sm text-muted">Chưa khai báo xung đột</p>
-          <p className="mt-1 text-2xl font-semibold text-text tabular-nums">{summary.coiMissing}</p>
-        </div>
-        <div className="rounded-lg border border-border bg-surface p-4">
-          <p className="text-sm text-muted">
-            Bài thi {coverageComplete ? "toàn vòng" : "đang lọc/phân trang"}
-          </p>
-          <p className="mt-1 text-2xl font-semibold text-text tabular-nums">{meta.total}</p>
-        </div>
-      </section>
 
       {summary.pendingFaculty > 0 && (
         <div
@@ -490,92 +472,160 @@ export function JudgeCouncilWorkspace({ competitionId, serverNowIso }: JudgeCoun
         </div>
       )}
 
-      <JudgeCouncilTable
-        judges={judges}
-        onRequestRevoke={(judge) => {
-          setFeedback(null);
-          setRevokeTarget(judge);
-        }}
-      />
-
-      <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex min-w-60 flex-col gap-1.5">
-            <label htmlFor={roundSelectId} className="font-medium text-text">
-              Chọn vòng thi
-            </label>
-            <select
-              id={roundSelectId}
-              value={selectedRoundId}
-              disabled={!competition || competition.rounds.length === 0}
-              onChange={(event) => handleRoundChange(event.target.value)}
-              className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base text-text focus:border-primary disabled:cursor-not-allowed disabled:bg-surface-sunken"
-            >
-              {!competition || competition.rounds.length === 0 ? (
-                <option value="">Cuộc thi chưa có vòng thi</option>
-              ) : (
-                competition.rounds.map((round) => (
-                  <option key={round.id} value={round.id}>
-                    Vòng {round.seq}: {round.name} — {describeRoundStatus(round.status)}
-                  </option>
-                ))
-              )}
-            </select>
-          </div>
-          {activeRound !== null && (
-            <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
-              <StatusBadge
-                status={activeRound.status}
-                label={describeRoundStatus(activeRound.status)}
-              />
-              <span className="flex items-center gap-1.5">
-                <Icon name="clock" className="size-4" />
-                <span>Hạn chấm: {formatJudgingDateTime(activeRound.judgingDeadlineAt)}</span>
-              </span>
-            </div>
-          )}
-        </div>
+      <div
+        role="tablist"
+        aria-label="Hội đồng chấm và phân công"
+        className="flex flex-wrap gap-2 border-b border-border"
+      >
+        {TABS.map((tab, index) => (
+          <button
+            key={tab}
+            id={`${tabsId}-${tab}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab}
+            aria-controls={`${tabsId}-panel`}
+            tabIndex={activeTab === tab ? 0 : -1}
+            className="min-h-touch border-b-2 border-transparent px-4 font-medium text-text aria-selected:border-primary aria-selected:text-primary"
+            onClick={() => selectTab(tab)}
+            onKeyDown={(event) => {
+              const next = nextTabIndex(event.key, index, TABS.length);
+              const nextTab = next === null ? undefined : TABS[next];
+              if (nextTab === undefined) return;
+              event.preventDefault();
+              selectTab(nextTab);
+              document.getElementById(`${tabsId}-${nextTab}`)?.focus();
+            }}
+          >
+            {TAB_LABELS[tab]}
+          </button>
+        ))}
       </div>
 
-      <AssignmentMatrix
-        round={activeRound}
-        judges={judges}
-        competitionId={competitionId}
-        teams={matrixTeams}
-        assignments={assignments}
-        meta={meta}
-        statusFilter={statusFilter}
-        pageSize={pageSize}
-        loading={assignmentsLoading}
-        error={assignmentsError}
-        serverNowMs={serverNowMs}
-        onChangeStatusFilter={(nextStatus) => {
-          replaceUrlParams({ status: nextStatus, page: "" });
-          if (selectedRoundId) setAssignmentsLoading(true);
-        }}
-        onChangePage={(nextPage) => {
-          replaceUrlParams({ page: pageParam(nextPage) });
-          if (selectedRoundId) setAssignmentsLoading(true);
-        }}
-        onChangePageSize={(nextSize) => {
-          replaceUrlParams({ size: choiceParam(String(nextSize), DEFAULT_PAGE_SIZE), page: "" });
-          if (selectedRoundId) setAssignmentsLoading(true);
-        }}
-        onRetry={() => {
-          if (selectedRoundId) {
-            void loadAssignments(selectedRoundId, page, pageSize, statusFilter);
-          }
-        }}
-        onMutationSuccess={handleMutationSuccess}
-        onRequestReplace={(assignment, activeJudgeIds) => {
-          setFeedback(null);
-          setReplaceTarget({ assignment, activeJudgeIds });
-        }}
-        onRequestUnlock={(assignment) => {
-          setFeedback(null);
-          setUnlockTarget(assignment);
-        }}
-      />
+      <div
+        id={`${tabsId}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${tabsId}-${activeTab}`}
+        tabIndex={0}
+        className="flex min-w-0 flex-col gap-6"
+      >
+        {activeTab === "council" ? (
+          <>
+            <section aria-label="Tóm tắt Hội đồng chấm" className="grid gap-4 sm:grid-cols-3">
+              <div className="rounded-lg border border-border bg-surface p-4">
+                <p className="text-sm text-muted">Giám khảo hiện tại</p>
+                <p className="mt-1 text-2xl font-semibold text-text tabular-nums">
+                  {summary.accepted}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-surface p-4">
+                <p className="text-sm text-muted">Lời mời đang chờ</p>
+                <p className="mt-1 text-2xl font-semibold text-text tabular-nums">
+                  {summary.pending}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-surface p-4">
+                <p className="text-sm text-muted">Giám khảo chưa khai báo xung đột</p>
+                <p className="mt-1 text-2xl font-semibold text-text tabular-nums">
+                  {summary.coiMissing}
+                </p>
+              </div>
+            </section>
+            <JudgeCouncilTable
+              judges={judges}
+              onRequestRevoke={(judge) => {
+                setFeedback(null);
+                setRevokeTarget(judge);
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-5">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div className="flex min-w-60 flex-col gap-1.5">
+                  <label htmlFor={roundSelectId} className="font-medium text-text">
+                    Chọn vòng thi
+                  </label>
+                  <select
+                    id={roundSelectId}
+                    value={selectedRoundId}
+                    disabled={!competition || competition.rounds.length === 0}
+                    onChange={(event) => handleRoundChange(event.target.value)}
+                    className="min-h-touch rounded-md border border-border-control bg-surface px-3 text-base text-text focus:border-primary disabled:cursor-not-allowed disabled:bg-surface-sunken"
+                  >
+                    {!competition || competition.rounds.length === 0 ? (
+                      <option value="">Cuộc thi chưa có vòng thi</option>
+                    ) : (
+                      competition.rounds.map((round) => (
+                        <option key={round.id} value={round.id}>
+                          {formatRoundLabel(round.seq, round.name)} —{" "}
+                          {describeRoundStatus(round.status)}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+                {activeRound !== null && (
+                  <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
+                    <StatusBadge
+                      status={activeRound.status}
+                      label={describeRoundStatus(activeRound.status)}
+                    />
+                    <span className="flex items-center gap-1.5">
+                      <Icon name="clock" className="size-4" />
+                      <span>Hạn chấm: {formatJudgingDateTime(activeRound.judgingDeadlineAt)}</span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <AssignmentMatrix
+              round={activeRound}
+              judges={judges}
+              competitionId={competitionId}
+              teams={matrixTeams}
+              assignments={assignments}
+              meta={meta}
+              statusFilter={statusFilter}
+              pageSize={pageSize}
+              loading={assignmentsLoading}
+              error={assignmentsError}
+              serverNowMs={serverNowMs}
+              onChangeStatusFilter={(nextStatus) => {
+                replaceUrlParams({ status: nextStatus, page: "" });
+                if (selectedRoundId) setAssignmentsLoading(true);
+              }}
+              onChangePage={(nextPage) => {
+                replaceUrlParams({ page: pageParam(nextPage) });
+                if (selectedRoundId) setAssignmentsLoading(true);
+              }}
+              onChangePageSize={(nextSize) => {
+                replaceUrlParams({
+                  size: choiceParam(String(nextSize), DEFAULT_PAGE_SIZE),
+                  page: "",
+                });
+                if (selectedRoundId) setAssignmentsLoading(true);
+              }}
+              onRetry={() => {
+                if (selectedRoundId) {
+                  void loadAssignments(selectedRoundId, page, pageSize, statusFilter);
+                }
+              }}
+              onMutationSuccess={handleMutationSuccess}
+              onRequestReplace={(assignment, activeJudgeIds) => {
+                setFeedback(null);
+                setReplaceTarget({ assignment, activeJudgeIds });
+              }}
+              onRequestUnlock={(assignment) => {
+                setFeedback(null);
+                setUnlockTarget(assignment);
+              }}
+            />
+          </>
+        )}
+      </div>
 
       <RevokeJudgeDialog
         competitionId={competitionId}

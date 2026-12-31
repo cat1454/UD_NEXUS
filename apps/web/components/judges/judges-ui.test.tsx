@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CompetitionJudgeItem, RoundJudgeAssignmentRow } from "@/lib/judging/api-client";
 
-import { AssignmentMatrix } from "./assignment-matrix";
+import { AssignmentMatrix, type AssignmentMatrixProps } from "./assignment-matrix";
 import { JudgeCouncilTable } from "./judge-council-table";
 import { JudgeInviteForm } from "./judge-invite-form";
 
@@ -126,8 +126,8 @@ describe("AssignmentMatrix", () => {
     mentorSessionsPerTeam: null,
   };
 
-  it("cảnh báo bài thiếu giám khảo (không tính REPLACED), hiện nút Thay thế khi chưa khóa điểm và ghi rõ vùng cuộn bàn phím", () => {
-    const markup = html(
+  const renderMatrix = (overrides: Partial<AssignmentMatrixProps> = {}) =>
+    html(
       <AssignmentMatrix
         round={round}
         judges={sampleJudges}
@@ -145,8 +145,12 @@ describe("AssignmentMatrix", () => {
         onMutationSuccess={() => {}}
         onRequestReplace={() => {}}
         onRequestUnlock={() => {}}
+        {...overrides}
       />,
     );
+
+  it("cảnh báo bài thiếu giám khảo (không tính REPLACED), hiện nút Thay thế khi chưa khóa điểm và ghi rõ vùng cuộn bàn phím", () => {
+    const markup = renderMatrix();
     expect(markup).toContain('role="region"');
     expect(markup).toContain('tabindex="0"');
     expect(markup).toContain("1 giám khảo phụ trách");
@@ -158,27 +162,25 @@ describe("AssignmentMatrix", () => {
     expect(markup).toContain("bài chưa có giám khảo");
   });
 
+  it("vòng JUDGING đã quá hạn vẫn cho Thay thế nhưng không có cột Thao tác phân công", () => {
+    const markup = renderMatrix({ serverNowMs: Date.parse("2026-12-26T12:00:00.000Z") });
+    expect(markup).toMatch(/>Thay thế</);
+    expect(markup).not.toContain("Thao tác phân công");
+  });
+
+  it("vòng đã xong thì chỉ xem, không có cột và nút phân công", () => {
+    const markup = renderMatrix({ round: { ...round, status: "DONE" } });
+    expect(markup).toContain("Đội Bách Khoa");
+    expect(markup).not.toContain("Thao tác phân công");
+    expect(markup).not.toMatch(/>Thay thế</);
+    expect(markup).not.toMatch(/>Phân công</);
+  });
+
   it("không kết luận thiếu giám khảo khi đang phân trang nhiều trang", () => {
-    const markup = html(
-      <AssignmentMatrix
-        round={round}
-        judges={sampleJudges}
-        assignments={sampleAssignments}
-        meta={{ page: 1, size: 20, total: 25, totalPages: 2 }}
-        statusFilter=""
-        pageSize={20}
-        loading={false}
-        error={null}
-        serverNowMs={Date.parse("2026-12-19T12:00:00.000Z")}
-        onChangeStatusFilter={() => {}}
-        onChangePage={() => {}}
-        onChangePageSize={() => {}}
-        onRetry={() => {}}
-        onMutationSuccess={() => {}}
-        onRequestReplace={() => {}}
-        onRequestUnlock={() => {}}
-      />,
-    );
+    const markup = renderMatrix({
+      meta: { page: 1, size: 20, total: 25, totalPages: 2 },
+      pageSize: 20,
+    });
     expect(markup).toContain("trang 1/2");
     expect(markup).toContain("1 trên trang này");
     expect(markup).not.toContain("Cảnh báo: thiếu giám khảo");

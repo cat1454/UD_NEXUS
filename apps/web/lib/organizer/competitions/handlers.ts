@@ -21,6 +21,12 @@ import {
 } from "@ud-nexus/db";
 
 import type { ApiHandler } from "@/lib/api/route";
+import { unitLogoUrl } from "@/lib/organizer-units/files";
+import {
+  APPEARANCE_ASSET_COLUMNS,
+  COMPETITION_APPEARANCE_SELECT,
+  competitionAppearance,
+} from "@/lib/competitions/appearance";
 import { isAncestorUnitMember } from "@/lib/access/organizer-unit-parent";
 import { requirePrincipal } from "@/lib/auth/guard";
 import {
@@ -66,6 +72,7 @@ const ITEM_SELECT = {
       id: true,
       name: true,
       unitType: true,
+      logoFileKey: true,
       university: { select: { id: true, code: true, name: true } },
     },
   },
@@ -160,6 +167,7 @@ function serializeItem(row: SelectedCompetition, nextDropSessionAt: Date | null)
       name: row.organizerUnit.name,
       unitType: row.organizerUnit.unitType,
       university: unitUniversity(row.organizerUnit.university),
+      logoUrl: unitLogoUrl(row.organizerUnit),
     },
   };
 }
@@ -280,6 +288,7 @@ export function createGetOrganizerCompetitionHandler(
             dropPromptQuestions: true,
             rulesFileKey: true,
             bannerFileKey: true,
+            ...COMPETITION_APPEARANCE_SELECT,
             rounds: {
               orderBy: { seq: "asc" },
               select: {
@@ -336,6 +345,7 @@ export function createGetOrganizerCompetitionHandler(
             : [],
           rulesFileUploaded: competition.rulesFileKey !== null,
           bannerUploaded: competition.bannerFileKey !== null,
+          appearance: competitionAppearance(competition),
           ...(competition.councilRequired ? { councilRequired: true } : {}),
           rounds: competition.rounds.map((round) => ({
             id: round.id,
@@ -959,6 +969,7 @@ export function createDeleteOrganizerCompetitionHandler(
             status: true,
             rulesFileKey: true,
             bannerFileKey: true,
+            ...COMPETITION_APPEARANCE_SELECT,
             _count: {
               select: {
                 teams: true,
@@ -986,6 +997,10 @@ export function createDeleteOrganizerCompetitionHandler(
         }
         if (competition.rulesFileKey) objectKeys.push(competition.rulesFileKey);
         if (competition.bannerFileKey) objectKeys.push(competition.bannerFileKey);
+        for (const column of Object.values(APPEARANCE_ASSET_COLUMNS)) {
+          const key = competition[column];
+          if (key) objectKeys.push(key);
+        }
 
         const rounds = await tx.round.findMany({
           where: { competitionId: params.competitionId },

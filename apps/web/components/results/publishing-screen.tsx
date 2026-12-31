@@ -2,8 +2,6 @@
 // Màn hình SC-29 (T-184): tổng hợp và công bố kết quả hai lớp cho BTC (API-101..104).
 // Backend là nguồn sự thật cho thứ hạng, cờ đồng điểm và trạng thái công bố; màn hình chỉ nhập quyết định
 // của BTC, lưu Dự thảo, xem trước và gửi lệnh công bố kèm Idempotency-Key.
-import type { Route } from "next";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -21,7 +19,10 @@ import {
 
 import { actionStyles } from "@/components/ui/action-styles";
 
+import { AwardPhotos } from "./award-photos";
+import { RoundPicker } from "./round-picker";
 import { CouncilPanel } from "./council-panel";
+import { ExtraAwards } from "./extra-awards";
 import { PreviewPanels, RankingTable, TieSection } from "./publishing-parts";
 import {
   CSRF_HEADER,
@@ -157,19 +158,7 @@ export function PublishingScreen({
     return (
       <div className="flex flex-col gap-5">
         <h1 className="text-2xl font-semibold text-text">Công bố kết quả</h1>
-        <EmptyState
-          headingLevel={2}
-          title="Chưa chọn vòng thi"
-          description="Mở màn hình này từ danh sách vòng thi của cuộc thi để tổng hợp và công bố kết quả."
-          action={
-            <Link
-              href={`/organizer/competitions/${encodeURIComponent(competitionId)}` as Route}
-              className={actionStyles("secondary")}
-            >
-              Đến danh sách vòng thi
-            </Link>
-          }
-        />
+        <RoundPicker competitionId={competitionId} />
       </div>
     );
   }
@@ -187,16 +176,21 @@ export function PublishingScreen({
   }
   if (load.kind === "error") {
     return (
-      <ErrorAlert
-        title="Chưa lấy được bảng xếp hạng"
-        message={load.problem.message}
-        hint={load.problem.hint}
-        correlationId={load.problem.correlationId}
-        onRetry={() => {
-          setLoad({ kind: "loading" });
-          setAttemptNo((value) => value + 1);
-        }}
-      />
+      <>
+        <ErrorAlert
+          title="Chưa lấy được bảng xếp hạng"
+          message={load.problem.message}
+          hint={load.problem.hint}
+          correlationId={load.problem.correlationId}
+          onRetry={() => {
+            setLoad({ kind: "loading" });
+            setAttemptNo((value) => value + 1);
+          }}
+        />
+        {/* Kết quả đã công bố vẫn thêm ảnh và giải phụ được dù bảng điểm có vấn đề. */}
+        <AwardPhotos roundId={roundId} />
+        <ExtraAwards roundId={roundId} canGrant={canPublish} />
+      </>
     );
   }
   return (
@@ -594,6 +588,13 @@ function PublishingBoard({
           Có bảng điểm vừa mở khóa hoặc vừa sửa. Hãy khóa lại, kiểm tra thứ hạng, rồi lưu lại Dự
           thảo.
         </p>
+      )}
+
+      {status === "PUBLISHED" && (
+        <>
+          <AwardPhotos roundId={roundId} />
+          <ExtraAwards roundId={roundId} canGrant={canPublish} />
+        </>
       )}
 
       <section aria-labelledby="ranking-heading" className="mt-6">

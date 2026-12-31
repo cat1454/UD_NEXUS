@@ -1,6 +1,7 @@
 import type { Endpoint } from "@/lib/api/endpoint";
 
 import {
+  getCompetitionAppearanceAssetEndpoint,
   getCompetitionBannerEndpoint,
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
@@ -11,5 +12,6 @@ export const competitionsApiEndpoints: readonly Endpoint[] = [
   listCompetitionsEndpoint,
   getCompetitionDetailEndpoint,
   getCompetitionRulesFileEndpoint,
+  getCompetitionAppearanceAssetEndpoint,
   getCompetitionBannerEndpoint,
 ];

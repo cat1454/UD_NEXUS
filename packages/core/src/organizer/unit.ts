@@ -29,10 +29,39 @@ export const organizerUnitFieldsSchema = z.strictObject({
   evidenceUrl: organizerEvidenceUrlSchema,
 });
 
-export const createOrganizerUnitSchema = organizerUnitFieldsSchema;
-export const updateOrganizerUnitSchema = organizerUnitFieldsSchema
+/** Tệp minh chứng khi đăng ký đơn vị: PDF hoặc ảnh PNG, JPEG, WebP. */
+export const UNIT_EVIDENCE_MAX_BYTES = 10 * 1024 * 1024;
+
+const EVIDENCE_REQUIRED = "Tải tệp minh chứng lên hoặc dán đường dẫn.";
+const EVIDENCE_SINGLE = "Chỉ gửi tệp hoặc đường dẫn minh chứng, không gửi cả hai.";
+
+/** Minh chứng gửi bằng đường dẫn hoặc bằng tệp; tệp mới thay cho đường dẫn cũ và ngược lại. */
+const organizerUnitInputSchema = organizerUnitFieldsSchema.extend({
+  evidenceUrl: organizerEvidenceUrlSchema.optional(),
+  evidenceFile: z
+    .file()
+    .max(UNIT_EVIDENCE_MAX_BYTES, "Tệp minh chứng tối đa 10 MB.")
+    .meta({ format: "binary" })
+    .optional(),
+});
+
+interface EvidenceInput {
+  readonly evidenceUrl?: string | undefined;
+  readonly evidenceFile?: File | undefined;
+}
+const hasSingleEvidence = ({ evidenceUrl, evidenceFile }: EvidenceInput) =>
+  evidenceUrl === undefined || evidenceFile === undefined;
+
+export const createOrganizerUnitSchema = organizerUnitInputSchema
+  .refine(
+    ({ evidenceUrl, evidenceFile }) => evidenceUrl !== undefined || evidenceFile !== undefined,
+    { path: ["evidenceUrl"], message: EVIDENCE_REQUIRED },
+  )
+  .refine(hasSingleEvidence, { path: ["evidenceFile"], message: EVIDENCE_SINGLE });
+export const updateOrganizerUnitSchema = organizerUnitInputSchema
   .partial()
-  .refine((value) => Object.keys(value).length > 0, "Cần cung cấp ít nhất một trường hồ sơ.");
+  .refine((value) => Object.keys(value).length > 0, "Cần cung cấp ít nhất một trường hồ sơ.")
+  .refine(hasSingleEvidence, { path: ["evidenceFile"], message: EVIDENCE_SINGLE });
 
 /** Lý do tạm dừng được gửi nguyên văn trong thông báo cho thành viên đơn vị. */
 export const UNIT_SUSPENSION_REASON_MAX_LENGTH = 500;
@@ -46,18 +75,22 @@ export function assertUnitNotSuspended(suspendedAt: Date | null): void {
     });
 }
 
-export function assertOrganizerResubmission(status: string, evidenceUrl: string | null): void {
+export function assertOrganizerResubmission(
+  status: string,
+  evidenceUrl: string | null,
+  hasEvidenceFile = false,
+): void {
   if (status !== "NEEDS_INFO") {
     throw new ApiError("CONFLICT", {
       message: "Chỉ bổ sung hồ sơ được khi đơn vị đang được yêu cầu bổ sung thông tin.",
       hint: "Tải lại trạng thái và xem yêu cầu bổ sung của quản trị viên.",
     });
   }
-  if (!organizerEvidenceUrlSchema.safeParse(evidenceUrl).success) {
+  if (!hasEvidenceFile && !organizerEvidenceUrlSchema.safeParse(evidenceUrl).success) {
     throw new ApiError("VALIDATION_ERROR", {
-      hint: "Bổ sung URL minh chứng HTTP hoặc HTTPS hợp lệ trước khi gửi lại.",
+      hint: "Tải tệp minh chứng hoặc dán đường dẫn HTTP, HTTPS hợp lệ trước khi gửi lại.",
       details: {
-        fields: [{ location: "body", field: "evidenceUrl", message: "Cần URL minh chứng hợp lệ." }],
+        fields: [{ location: "body", field: "evidenceUrl", message: EVIDENCE_REQUIRED }],
       },
     });
   }

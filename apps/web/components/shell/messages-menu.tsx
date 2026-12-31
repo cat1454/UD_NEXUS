@@ -13,7 +13,7 @@ import type { LauncherItem } from "@/components/chat-dock/launcher-data";
 import { refreshChannelUnread, useChannelUnread } from "@/components/chat-dock/use-channel-unread";
 import { conversationHref } from "@/components/chat-dock/dock-model";
 import { isDockActive, openInDock } from "@/components/chat-dock/dock-store";
-import { timeLeftLabel } from "@/components/drop/chat/chat-model";
+import { aliasAvatarTone, timeLeftLabel } from "@/components/drop/chat/chat-model";
 import { ErrorAlert, Icon, LoadingSkeleton } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
 
@@ -179,7 +179,10 @@ export function MessagesMenu({
                       >
                         <span
                           aria-hidden="true"
-                          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-sm font-semibold text-primary"
+                          className={cx(
+                            "inline-flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+                            aliasAvatarTone(item.alias),
+                          )}
                         >
                           {initials(item.alias)}
                         </span>
@@ -225,7 +228,7 @@ export function MessagesMenu({
             <Link
               href="/connections"
               onClick={() => setOpen(false)}
-              className="flex min-h-12 items-center justify-center border-t border-border text-sm font-semibold text-primary hover:bg-surface-sunken"
+              className="flex min-h-12 items-center justify-center border-t border-border bg-surface-sunken text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
             >
               Xem tất cả
             </Link>

@@ -115,7 +115,7 @@ test("Chủ trì mời Cộng tác viên; người nhận chỉ vào được cu
     await member.goto(`/invitations/${token}`);
     await member.getByRole("button", { name: /Chấp nhận|Nhận lời/ }).click();
     await member.getByRole("link", { name: "Vào không gian Ban tổ chức" }).click();
-    await expect(member.getByRole("heading", { name: "Hackathon được giao" })).toBeVisible();
+    await expect(member.getByRole("link", { name: "Quản trị Hackathon được giao" })).toBeVisible();
     await expect(member.getByText("Cuộc thi khác của đơn vị")).toHaveCount(0);
     await member.getByRole("link", { name: "Quản trị Hackathon được giao" }).click();
     await expect(

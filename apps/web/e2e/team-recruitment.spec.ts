@@ -1,7 +1,7 @@
 import { createPrismaClient } from "@ud-nexus/db";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 
-import { expectNoWcagViolations } from "./axe";
+import { expectNoWcagViolations, expectNoWcagViolationsFullPage } from "./axe";
 import { expect, randomUUID, test } from "./m3-student";
 
 // T-425: chạy với API và PostgreSQL thử nghiệm thật.
@@ -133,7 +133,8 @@ test("sinh viên lọc danh sách đội đang tuyển ở trang riêng và ở 
   await main.getByRole("combobox", { name: "Cuộc thi" }).selectOption(competition.id);
   await expect(main.getByRole("listitem")).toHaveCount(1);
   await expect(card).toContainText("Mô hình kinh doanh");
-  await expect(card).toContainText("Cần 2 người, đội hiện có 1/4");
+  await expect(card).toContainText("Cần 2 người");
+  await expect(card).toContainText("1/4 thành viên");
   await expect(page.getByText(rivalName)).toHaveCount(0);
   await expectNoWcagViolations(page, testInfo);
   const overflow = await page.evaluate(
@@ -154,5 +155,5 @@ test("sinh viên lọc danh sách đội đang tuyển ở trang riêng và ở 
   const block = page.getByRole("region", { name: "Đội đang tuyển" });
   await expect(block.getByRole("listitem").filter({ hasText: other.name })).toBeVisible();
   await expect(block.getByRole("combobox", { name: "Cuộc thi" })).toHaveCount(0);
-  await expectNoWcagViolations(page, testInfo);
+  await expectNoWcagViolationsFullPage(page, testInfo);
 });

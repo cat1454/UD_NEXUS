@@ -17,10 +17,12 @@ import {
   Dialog,
   EmptyState,
   ErrorAlert,
+  Icon,
   LoadingSkeleton,
   StatusBadge,
   TextField,
 } from "@/components/ui";
+import { cx } from "@/components/ui/cx";
 import { acceptedStudentsText, type AdvisorSlots } from "@/lib/research/advisor-slots";
 import {
   createResearchTopic,
@@ -66,7 +68,7 @@ export function LecturerTopicsView({ slots }: { readonly slots: AdvisorSlots }) 
 
   return (
     <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-2xl text-text">Đề tài gợi ý</h1>
           <p className="max-w-prose text-muted">
@@ -77,7 +79,12 @@ export function LecturerTopicsView({ slots }: { readonly slots: AdvisorSlots }) 
         <Button onClick={() => setEditing({ topic: null })}>Đăng đề tài</Button>
       </header>
       {notice !== null && <Notice>{notice}</Notice>}
-      {slots.accepted > 0 && <p className="max-w-prose text-text">{acceptedStudentsText(slots)}</p>}
+      {slots.accepted > 0 && (
+        <div className="flex items-start gap-2.5 rounded-md border border-info/30 bg-info-subtle px-3.5 py-2.5 text-sm text-text">
+          <Icon name="info" className="mt-0.5 size-4 shrink-0 text-info" />
+          <p className="max-w-prose">{acceptedStudentsText(slots)}</p>
+        </div>
+      )}
       <ProblemAlert problem={closeAction.problem} />
       <h2 className="sr-only">Đề tài bạn đã đăng</h2>
       <TopicList
@@ -91,7 +98,9 @@ export function LecturerTopicsView({ slots }: { readonly slots: AdvisorSlots }) 
         }
       >
         {(topic) => (
-          <article className={PANEL_CLASS}>
+          <article
+            className={cx(PANEL_CLASS, topic.status === "OPEN" && "border-l-4 border-l-primary")}
+          >
             <div className="flex min-w-0 flex-col items-start gap-1">
               <StatusBadge
                 status={topic.status}

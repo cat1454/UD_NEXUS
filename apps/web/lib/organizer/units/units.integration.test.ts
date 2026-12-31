@@ -8,6 +8,7 @@ import {
 import { beforeAll, beforeEach, afterAll, describe, it, expect } from "vitest";
 import { apiRoute } from "@/lib/api/route";
 import { createSession, deriveCsrfToken, SESSION_COOKIE, CSRF_HEADER } from "@/lib/auth/session";
+import { organizerUnitDeps } from "./deps";
 import {
   createOrganizerUnitEndpoint,
   listOrganizerUnitsEndpoint,
@@ -73,7 +74,7 @@ async function fixture() {
   return { factories, user, university, headers, body };
 }
 function routes() {
-  const deps = { prisma: () => db.prisma, now: () => now };
+  const deps = { ...organizerUnitDeps, prisma: () => db.prisma, now: () => now };
   return {
     post: apiRoute(createOrganizerUnitEndpoint, createCreateOrganizerUnitHandler(deps)),
     get: apiRoute(listOrganizerUnitsEndpoint, createListOrganizerUnitsHandler(deps)),

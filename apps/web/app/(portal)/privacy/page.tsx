@@ -69,7 +69,7 @@ export default async function PrivacyPolicyPage() {
   return (
     <div className="lg:grid lg:grid-cols-[14rem_minmax(0,48rem)] lg:gap-10">
       <nav aria-label="Trên trang này" className="max-lg:hidden">
-        <div className="sticky top-6">
+        <div className="sticky top-24">
           <p className="text-sm font-semibold text-text">Trên trang này</p>
           <Contents className="mt-1" />
         </div>

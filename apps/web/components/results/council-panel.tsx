@@ -23,7 +23,12 @@ import {
   type CouncilLoadResult,
   type CouncilProblem,
 } from "./council-model";
-import { CouncilHistory, CouncilReview, CouncilStepper } from "./council-review";
+import {
+  CouncilHistory,
+  CouncilReview,
+  CouncilStepper,
+  type CouncilRoundContext,
+} from "./council-review";
 
 export { CouncilHistory } from "./council-review";
 
@@ -49,14 +54,17 @@ export function CouncilPanel({
   dirty = false,
   version,
   locked = false,
+  context,
 }: {
   roundId: string;
   review?: boolean;
+  /** Tên cuộc thi và vòng, chỉ dùng cho màn xét duyệt. */
+  context?: CouncilRoundContext;
   dirty?: boolean;
   version?: number;
   locked?: boolean;
 }) {
-  if (review) return <CouncilReview roundId={roundId} />;
+  if (review) return <CouncilReview roundId={roundId} context={context} />;
   return <OrganizerCouncil roundId={roundId} dirty={dirty} version={version} locked={locked} />;
 }
 

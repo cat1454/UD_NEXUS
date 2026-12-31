@@ -2,7 +2,7 @@
 // khách xem cuộc thi đã tổ chức và kết quả công khai.
 import { randomUUID } from "node:crypto";
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { createPrismaClient } from "@ud-nexus/db";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 
@@ -85,17 +85,25 @@ async function seedPortal() {
   }
 }
 
+/** Dưới 1024 px bộ lọc nằm sau nút "Bộ lọc". */
+async function openFilters(page: Page) {
+  const toggle = page.getByRole("button", { name: /^Bộ lọc/ });
+  if (await toggle.isVisible()) await toggle.click();
+}
+
 test("T-422 khách xem cuộc thi đã tổ chức theo năm, đơn vị và mở kết quả công khai", async ({
   page,
 }, info) => {
   const { tag } = await seedPortal();
   const list = page.getByRole("region", { name: "Danh sách cuộc thi" });
+  const filters = page.getByLabel("Thanh lọc cuộc thi");
   const phases = page.getByRole("group", { name: "Giai đoạn cuộc thi" });
 
   await page.goto(`/competitions?keyword=${tag}`);
   await expect(list.getByRole("link", { name: `Hackathon đang mở ${tag}` })).toBeVisible();
   await expect(list.getByRole("link", { name: `Ý tưởng xanh ${tag}` })).toHaveCount(0);
 
+  await openFilters(page);
   await phases.getByRole("button", { name: "Đã tổ chức" }).click();
   await expect(page).toHaveURL(/phase=PAST/);
   await expect(list.getByRole("heading", { level: 2 })).toHaveText("2 cuộc thi");
@@ -103,7 +111,7 @@ test("T-422 khách xem cuộc thi đã tổ chức theo năm, đơn vị và m�
   await expect(list.getByText("Đội Lá Xanh")).toBeVisible();
   await expect(list.getByRole("timer")).toHaveCount(0);
 
-  await list.getByLabel("Nhóm theo").selectOption({ label: "Năm" });
+  await filters.getByLabel("Nhóm theo").selectOption({ label: "Năm" });
   await expect(page).toHaveURL(/groupBy=YEAR/);
   const year = list.getByRole("button", { name: "Năm 2026 1 cuộc thi" });
   await expect(year).toHaveAttribute("aria-expanded", "true");
@@ -114,12 +122,13 @@ test("T-422 khách xem cuộc thi đã tổ chức theo năm, đơn vị và m�
   await expect(list.getByRole("link", { name: `Ý tưởng xanh ${tag}` })).toHaveCount(0);
 
   await page.reload();
+  await openFilters(page);
   await expect(phases.getByRole("button", { name: "Đã tổ chức" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(list.getByLabel("Nhóm theo")).toHaveValue("YEAR");
-  await list.getByLabel("Nhóm theo").selectOption({ label: "Đơn vị tổ chức" });
+  await expect(filters.getByLabel("Nhóm theo")).toHaveValue("YEAR");
+  await filters.getByLabel("Nhóm theo").selectOption({ label: "Đơn vị tổ chức" });
   await expect(list.getByRole("button", { name: `Đoàn trường ${tag} 1 cuộc thi` })).toBeVisible();
   await expect(list.getByRole("link", { name: `Ý tưởng xanh ${tag}` })).toBeVisible();
   await expect(list.getByRole("link", { name: `Khởi nghiệp trẻ ${tag}` })).toBeVisible();

@@ -8,7 +8,7 @@ import { createPrismaClient } from "@ud-nexus/db";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 import { createSession, deriveCsrfToken, SESSION_COOKIE } from "../lib/auth/session";
 
-import { expectNoWcagViolations } from "./axe";
+import { expectNoWcagViolations, expectNoWcagViolationsFullPage } from "./axe";
 
 const EVIDENCE_DIR = "/tmp/udnexus-pr80-evidence";
 const UNIVERSITY_ID = "0194b4d2-8a4f-7b20-9a10-000000000201";
@@ -480,11 +480,11 @@ organizerTest.describe("SC-80", () => {
       'section[aria-labelledby="organizer-competitions-heading"]',
     );
     await expect(page.getByText("Trang 1 / 2 (21 cuộc thi)")).toBeVisible();
-    await expect(competitionList.locator("li")).toHaveCount(20);
+    await expect(competitionList.getByRole("link", { name: /^Quản trị / })).toHaveCount(20);
     await page.getByRole("link", { name: "Trang sau" }).click();
     await expect(page.getByText("Trang 2 / 2 (21 cuộc thi)")).toBeVisible();
-    await expect(competitionList.locator("li")).toHaveCount(1);
-    await expectNoWcagViolations(page, info);
+    await expect(competitionList.getByRole("link", { name: /^Quản trị / })).toHaveCount(1);
+    await expectNoWcagViolationsFullPage(page, info);
   });
 });
 

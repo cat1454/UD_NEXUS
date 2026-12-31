@@ -11,6 +11,7 @@ import {
   StatusBadge,
   type DataTableColumn,
 } from "@/components/ui";
+import { cx } from "@/components/ui/cx";
 import type { TeamMemberItem, TeamSpaceData } from "@/lib/teams/api-client";
 import { applicationProblem, type ApplicationProblem } from "@/lib/teams/application-model";
 import { removeTeamMember, transferTeamLeader } from "@/lib/teams/membership-client";
@@ -334,7 +335,12 @@ function memberColumns(currentUserId: string): readonly DataTableColumn<TeamMemb
       key: "role",
       header: "Vai trò",
       cell: (member) => (
-        <span className={member.role === "LEADER" ? "font-semibold text-text" : "text-muted"}>
+        <span
+          className={cx(
+            "whitespace-nowrap",
+            member.role === "LEADER" ? "font-semibold text-text" : "text-muted",
+          )}
+        >
           {formatTeamMemberRole(member.role)}
         </span>
       ),

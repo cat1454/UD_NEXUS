@@ -15,6 +15,9 @@ export const privateResultsResponse = z.array(
     roundId: z.uuid(),
     outcome: z.enum(["AWARDED", "ADVANCED", "ELIMINATED"]),
     awardTitle: z.string().nullable(),
+    /** Tên các giải phụ đội nhận thêm ở vòng này. */
+    extraAwards: z.array(z.string()),
+    medal: z.enum(["GOLD", "SILVER", "BRONZE"]).nullable(),
     councilComment: z.string().nullable(),
     certificateAvailable: z.boolean(),
     postChoice: postChoice.nullable(),

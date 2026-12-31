@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { OrganizerUnitItem } from "@/lib/organizer/portal-client";
 
+import { UnitEvidenceLink } from "./unit-evidence-link";
 import { UnitMembersView } from "./unit-members-view";
 import { UnitRegistrationView } from "./unit-registration-view";
 
@@ -34,7 +35,8 @@ describe("UnitRegistrationView", () => {
     );
     expect(html).toContain(">Đăng ký đơn vị tổ chức</h1>");
     expect(html).toContain("Gửi đăng ký đơn vị");
-    expect(html).toContain("Link Google Drive hoặc OneDrive đã mở quyền xem.");
+    expect(html).toContain("Dán đường dẫn");
+    expect(html).toContain('accept="application/pdf,image/png,image/jpeg,image/webp"');
     expect(html).toContain("ĐH Bách khoa (DUT)");
     expect(html).not.toContain("Tạo cuộc thi");
     expect(html).not.toContain("Đơn vị của tôi");
@@ -94,6 +96,39 @@ describe("UnitRegistrationView", () => {
     );
     expect(render(parent)).toContain("Hội Sinh viên trường Bách khoa đang bị tạm dừng");
     expect(render(null)).toContain("Hồ sơ chưa có đơn vị quản lý.");
+  });
+
+  it("chỉ Chủ trì của đơn vị đang hoạt động đổi được logo", () => {
+    const render = (overrides: Partial<OrganizerUnitItem>) =>
+      renderToStaticMarkup(
+        <UnitRegistrationView
+          initialUniversities={UNIVERSITIES}
+          initialUnits={[unit(overrides)]}
+        />,
+      );
+    const logoUrl = "/api/v1/organizer-units/unit-1/logo?v=1";
+    expect(render({})).toContain("Thêm logo");
+    expect(render({})).toContain('data-organizer-logo="school"');
+    expect(render({ logoUrl })).toMatch(/Thay logo.*Gỡ logo/s);
+    expect(render({ logoUrl })).toContain('data-organizer-logo="unit"');
+    for (const overrides of [
+      { role: "COLLABORATOR" as const },
+      { status: "PENDING" as const },
+      { suspendedAt: "2026-12-22T03:00:00.000Z", suspendedReason: "Kiểm tra" },
+    ]) {
+      expect(render({ logoUrl, ...overrides })).not.toContain("Thay logo");
+    }
+  });
+
+  it("người thẩm định mở được minh chứng dạng tệp hoặc đường dẫn", () => {
+    const evidenceFile = { name: "quyet-dinh.pdf", url: "/api/v1/organizer/units/u/evidence" };
+    const link = (item: { evidenceUrl: string | null; evidenceFile: typeof evidenceFile | null }) =>
+      renderToStaticMarkup(<UnitEvidenceLink unit={{ name: "CLB", ...item }} />);
+    expect(link({ evidenceUrl: null, evidenceFile })).toContain(`href="${evidenceFile.url}"`);
+    expect(link({ evidenceUrl: "https://a.test/x", evidenceFile: null })).toContain(
+      'href="https://a.test/x"',
+    );
+    expect(link({ evidenceUrl: null, evidenceFile: null })).toBe("");
   });
 
   it("đơn vị bị tạm dừng hiện lý do và không còn nút tạo cuộc thi", () => {

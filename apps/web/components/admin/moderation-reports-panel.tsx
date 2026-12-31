@@ -29,7 +29,7 @@ import {
   reportStatusBadge,
   reportsEmptyCopy,
   resolveDoneText,
-  targetTypeText,
+  targetSource,
   type ModerationReport,
   type ReportStatusFilter,
   type TargetTypeFilter,
@@ -95,12 +95,24 @@ export function ModerationReportsPanel({ counts, onChanged }: ModerationReportsP
       key: "content",
       header: "Nội dung",
       cell: (report) => (
-        <span className="line-clamp-2 break-words">
+        <span className="line-clamp-3 break-words xl:min-w-64">
           {readEvidence(report.evidenceSnapshot).body ?? "Không có nội dung chữ"}
         </span>
       ),
     },
-    { key: "place", header: "Nơi", cell: (report) => targetTypeText(report.targetType) },
+    {
+      key: "source",
+      header: "Nguồn",
+      cell: (report) => {
+        const source = targetSource(report.targetType);
+        return (
+          <span className="flex flex-col xl:min-w-36">
+            <span>{source.place}</span>
+            <span className="text-sm text-muted">{source.kind}</span>
+          </span>
+        );
+      },
+    },
     { key: "count", header: "Số báo cáo", numeric: true, cell: (report) => report.reportCount },
     {
       key: "createdAt",
@@ -138,22 +150,27 @@ export function ModerationReportsPanel({ counts, onChanged }: ModerationReportsP
 
   return (
     <>
-      <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm lg:flex-row lg:items-end lg:justify-between">
-        <FilterChips
-          legend="Trạng thái báo cáo"
-          options={REPORT_STATUS_FILTERS.map((option) => ({
-            ...option,
-            count: counts[option.value],
-          }))}
-          value={status}
-          onChange={(next) => {
-            replaceUrlParams({ reportStatus: next });
-            resetView();
-          }}
-        />
+      <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm 2xl:flex-row 2xl:items-start 2xl:justify-between">
+        <div className="flex min-w-0 flex-col gap-2">
+          <FilterChips
+            legend="Trạng thái báo cáo"
+            options={REPORT_STATUS_FILTERS.map((option) => ({
+              ...option,
+              count: counts[option.value],
+            }))}
+            value={status}
+            onChange={(next) => {
+              replaceUrlParams({ reportStatus: next });
+              resetView();
+            }}
+          />
+          <p className="text-sm text-muted">
+            Tất cả cần xử lý gồm nội dung tạm ẩn tự động và báo cáo đang mở.
+          </p>
+        </div>
         <div className="flex min-w-0 flex-col gap-1 lg:w-64">
           <label htmlFor={targetTypeId} className="font-medium text-text">
-            Nơi đăng
+            Nguồn
           </label>
           <select
             id={targetTypeId}

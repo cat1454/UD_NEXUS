@@ -8,7 +8,6 @@ import {
   formatCouncilTime,
   formatRank,
   formatScore,
-  outcomeLabel,
   roundLabel,
   summarizeCouncil,
   type CouncilData,
@@ -71,9 +70,7 @@ describe("council-model", () => {
     expect(formatRank(1, [{ rank: 3 }, { rank: 1 }])).toBe("1");
   });
 
-  it("ưu tiên tên giải, rồi tới nhãn kết quả", () => {
-    expect(outcomeLabel({ awardTitle: "Giải Ba", outcome: "AWARDED" })).toBe("Giải Ba");
-    expect(outcomeLabel({ awardTitle: null, outcome: "ADVANCED" })).toBe("Đi tiếp");
+  it("gọi tên loại vòng", () => {
     expect(roundLabel(true)).toContain("Vòng chung kết");
     expect(roundLabel(false)).toContain("Vòng trung gian");
   });
@@ -165,13 +162,22 @@ describe("CouncilReviewView", () => {
         onSend={() => Promise.resolve(null)}
       />,
     );
-    for (const header of ["Hạng", "Đội", "Điểm TB", "Kết quả", "Ghi chú"]) {
+    for (const header of [
+      "Hạng",
+      "Đội",
+      "Điểm trung bình",
+      "Kết quả vòng",
+      "Danh hiệu",
+      "Ghi chú",
+    ]) {
       expect(html).toContain(`>${header}</th>`);
     }
     expect(html).not.toContain("null");
     expect(html).not.toContain("Phiên bản");
     expect(html).toContain("8,74");
     expect(html).toContain("Giải Nhất");
+    expect(html).toContain("Đạt giải");
+    expect(html).toContain("/10");
     expect(html).toContain("Vòng chung kết");
     expect(html).toContain('aria-current="step"');
     expect(html).toContain("Giải trình nội bộ của Ban tổ chức");
@@ -180,6 +186,19 @@ describe("CouncilReviewView", () => {
     expect(html).toContain("Xác nhận kết quả");
     expect(html).toContain("sticky");
     expect(html).not.toContain("Xóa lý do trả lại");
+  });
+
+  it("nêu tên cuộc thi và vòng ở đầu trang và trong hộp xác nhận", () => {
+    const context = { competitionTitle: "Hackathon Xanh", roundLabel: "Vòng 2: Chung kết" };
+    const page = renderToStaticMarkup(
+      <CouncilReviewView result={{ kind: "ok", data: council() }} context={context} />,
+    );
+    const summary = renderToStaticMarkup(
+      <ApprovalSummary counts={summarizeCouncil(council().rows)} context={context} />,
+    );
+    for (const html of [page, summary]) {
+      expect(html).toContain("Hackathon Xanh · Vòng 2: Chung kết");
+    }
   });
 
   it("theo quy ước: một nút đen quyết định, trả lại viền đỏ, huy hiệu có biểu tượng, không chữ 12 px", () => {

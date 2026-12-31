@@ -33,8 +33,7 @@ test.describe("trang chủ", () => {
       ["Khám phá cuộc thi", "/competitions"],
       ["Bắt đầu hành trình của bạn", "/login"],
     ] as const) {
-      // Nút đăng nhập xuất hiện ở hero và cuối trang, cùng dẫn tới /login: kiểm nút ở hero.
-      const link = main.getByRole("link", { name }).first();
+      const link = main.getByRole("link", { name });
       await expect(link).toHaveAttribute("href", path);
       await expect(link).toBeInViewport();
       expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -212,4 +211,14 @@ test("cuộn tự do: lăn tới đâu dừng tại đó, trang không tự trư
     await page.waitForTimeout(900);
     expect(await scrollY()).toBe(expected);
   }
+});
+
+test("chính sách dữ liệu: cuộn xuống vẫn thấy trọn mục lục dưới thanh trên", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, "mục lục chỉ đứng yên trên máy tính");
+  await page.goto("/privacy");
+  await page.evaluate(() => window.scrollTo(0, 500));
+  const title = page.getByText("Trên trang này", { exact: true }).locator("visible=true");
+  const banner = (await page.getByRole("banner").boundingBox())!;
+  await expect(title).toBeInViewport();
+  expect((await title.boundingBox())!.y).toBeGreaterThanOrEqual(banner.y + banner.height);
 });

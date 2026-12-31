@@ -65,6 +65,12 @@ const SAMPLE_ITEMS = [
   },
 ];
 
+/** Dưới 1024 px bộ lọc nằm sau nút "Bộ lọc". */
+async function openFilters(page: Page) {
+  const toggle = page.getByRole("button", { name: /^Bộ lọc/ });
+  if (await toggle.isVisible()) await toggle.click();
+}
+
 test("SC-01 hiển thị đủ 4 chỉ số, cảnh báo < 72h và đạt chuẩn WCAG 2.2 AA trên mobile & desktop", async ({
   page,
 }, info) => {
@@ -103,7 +109,7 @@ test("SC-01 hiển thị đủ 4 chỉ số, cảnh báo < 72h và đạt chuẩ
   await expect(cardLink).toHaveAttribute("href", "/competitions/ud-hackathon-xanh-2026");
 
   // Cảnh báo < 72 giờ có cả biểu tượng và chữ
-  await expect(page.getByText("Dưới 72 giờ")).toBeVisible();
+  await expect(page.locator('article [data-tone="warning"]').getByText(/^Hạn: /)).toBeVisible();
   await expect(page.getByText("Bắt buộc ≥ 2 trường · Quy mô 3–5 thành viên").first()).toBeVisible();
   await expect(page.getByText(/Phiên ghép đội kế tiếp:.*GMT\+7/).first()).toBeVisible();
 
@@ -192,6 +198,7 @@ test("SC-01 lọc, giữ bộ lọc khi F5, chuyển trang, trạng thái trốn
 
   // Kiểm tra trạng thái lỗi + nút Thử lại
   shouldFail = true;
+  await openFilters(page);
   await page.getByRole("button", { name: "Đã công bố", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Danh sách cuộc thi" }).getByRole("alert"),
@@ -340,7 +347,7 @@ test("SC-01 cập nhật cảnh báo đúng lúc khi đi qua ngưỡng 72 giờ 
 
   await page.clock.runFor(1_000);
   await expect(cardTimer).toHaveAttribute("data-tone", "warning");
-  await expect(cardTimer).toContainText("Dưới 72 giờ");
+  await expect(cardTimer).toContainText("Hạn: ");
   await expect(cardTimer.getByRole("progressbar")).toHaveAttribute("data-warning", "true");
   expect(apiCalls).toBe(1);
 
@@ -447,7 +454,7 @@ test("SC-01 hiển thị đủ 4 mốc thanh tiến trình 72h trên Thẻ, đ�
   await expect(card36h.locator("[data-milestone]")).toHaveAttribute("data-tone", "warning");
   await expect(card36h.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
   await expect(card36h.getByRole("progressbar")).toHaveAttribute("data-warning", "true");
-  await expect(card36h).toContainText("Dưới 72 giờ");
+  await expect(card36h).toContainText("Hạn: ");
 
   const cardExpired = page.locator("article", { hasText: "Cuộc thi Mốc hết hạn" });
   await expect(cardExpired.locator("[data-milestone]")).toHaveAttribute("data-tone", "expired");
@@ -565,6 +572,7 @@ test("SC-01 hiển thị nhãn Đã công bố + Đã hết hạn cho cuộc thi
   await expect(page.locator("article").getByText("Đã hết hạn", { exact: true })).toBeVisible();
 
   // Lọc theo PUBLISHED giữ nguyên total & phân trang từ API-16
+  await openFilters(page);
   await page
     .getByRole("group", { name: "Lọc theo trạng thái cuộc thi" })
     .getByRole("button", { name: "Đã công bố", exact: true })
@@ -607,4 +615,44 @@ test("SC-01 chưa có cuộc thi nào: không báo nhầm là lọc rỗng, bộ
       return ids.length - new Set(ids).size;
     }),
   ).toBe(0);
+});
+
+test("SC-01 cuộn xuống: ô tìm kiếm dính trên máy tính, tìm từ giữa danh sách thì về đầu kết quả", async ({
+  page,
+}, info) => {
+  const items = Array.from({ length: 20 }, (_, index) => ({
+    ...SAMPLE_ITEMS[0],
+    id: `01940000-0000-7000-8000-0000000001${String(index).padStart(2, "0")}`,
+    slug: `cuoc-thi-${index}`,
+    title: `Cuộc thi số ${index}`,
+  }));
+  await page.route("**/api/v1/competitions*", (route) =>
+    route.fulfill({
+      headers: { Date: new Date(NOW_ISO).toUTCString() },
+      json: { data: items, meta: { page: 1, size: 20, total: 20, totalPages: 1 } },
+    }),
+  );
+  await page.goto("/competitions?keyword=thi");
+  const count = page.getByRole("heading", { level: 2, name: "20 cuộc thi" });
+  await expect(count).toBeVisible();
+  const search = page.getByLabel("Tìm kiếm cuộc thi");
+  await page.evaluate(() => window.scrollTo(0, 1200));
+  await expect(page.getByRole("heading", { level: 1 })).not.toBeInViewport();
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    await expect(search).not.toBeInViewport();
+    return;
+  }
+
+  await expect(search).toBeInViewport({ ratio: 1 });
+  const bar = (await page.locator("[data-search-bar]").boundingBox())!;
+  const filters = (await page.getByLabel("Thanh lọc cuộc thi").boundingBox())!;
+  expect(filters.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  await expectNoWcagViolations(page, info);
+
+  await search.fill("số");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/keyword=s/);
+  await expect(count).toBeInViewport({ ratio: 1 });
+  await expect(search).toBeFocused();
+  expect((await count.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
 });

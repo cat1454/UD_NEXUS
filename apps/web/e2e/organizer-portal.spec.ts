@@ -3,7 +3,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import { createPrismaClient } from "@ud-nexus/db";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 
-import { expectNoWcagViolations } from "./axe";
+import { expectNoWcagViolations, expectNoWcagViolationsFullPage } from "./axe";
 
 const APPROVED_UNIT_ID = "01950000-0000-7000-8000-000000000777";
 const CREATED_COMPETITION_ID = "01950000-0000-7000-8000-000000000888";
@@ -121,7 +121,7 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     release();
     await expect(page.getByTestId("workspace-pending")).toHaveCount(0);
     await expect(page).toHaveTitle("Đơn vị tổ chức · UD_NEXUS");
-    await expectNoWcagViolations(page, info);
+    await expectNoWcagViolationsFullPage(page, info);
   });
 
   test("SC-23 chỉ có 1 thẻ main của AppShell, tự sinh slug khi gõ từng phím (kể cả chữ Đ), chuyển 3 biểu mẫu và lưu POST → PATCH giữ nguyên 3 vòng", async ({
@@ -212,11 +212,10 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     await titleInput.pressSequentially("Đổi mới Đà Nẵng 2027");
     await expect(slugInput).toHaveValue("doi-moi-da-nang-2027");
 
-    // Kiểm tra báo lỗi tiếng Việt tại ô slug, tự quay về bước 0 và focus đúng ô khi lưu ở bước sau.
+    // Bước đầu còn lỗi thì không mở bước sau: báo lỗi tiếng Việt tại ô slug và focus đúng ô.
     await slugInput.fill("a b");
     await fieldInput.fill("Công nghệ");
     await page.getByRole("button", { name: /Tiếp: Thông tin/ }).click();
-    await page.getByRole("button", { name: "Lưu nháp" }).click();
     await expect(page.locator("#field-error-slug")).toContainText("Đường dẫn ngắn chỉ gồm");
     await expect(slugInput).toBeFocused();
 

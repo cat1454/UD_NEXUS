@@ -103,4 +103,20 @@ describe("portal-client CSRF & session handling", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith("/api/v1/organizer/units", expect.any(Object));
   });
+
+  it("gửi multipart khi có tệp minh chứng và để trình duyệt tự đặt Content-Type", async () => {
+    const calls: RequestInit[] = [];
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit = {}) => {
+      calls.push(init);
+      return Promise.resolve(Response.json({ csrfToken: "csrf", id: "unit-1" }));
+    });
+    const evidenceFile = new File(["%PDF-"], "quyet-dinh.pdf", { type: "application/pdf" });
+    await updateOrganizerUnit("unit-1", { name: "CLB", evidenceFile });
+
+    const { body, headers } = calls.at(-1)!;
+    const form = body as FormData;
+    expect(JSON.parse(form.get("profile") as string)).toEqual({ name: "CLB" });
+    expect((form.get("evidence") as File).name).toBe("quyet-dinh.pdf");
+    expect(new Headers(headers).has("content-type")).toBe(false);
+  });
 });

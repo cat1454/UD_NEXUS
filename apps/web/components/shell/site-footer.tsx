@@ -62,7 +62,7 @@ export function SiteFooter({ isGuest, href }: Props) {
   return (
     <footer
       data-site-footer
-      className="border-t-4 border-accent bg-cta text-slate-300 [--color-focus:#ffffff] md:mt-10"
+      className="border-t-4 border-accent bg-cta bg-linear-135 from-cta to-footer-end text-slate-300 [--color-focus:#ffffff] md:mt-10"
     >
       <div className="mx-auto grid max-w-[1232px] 2xl:max-w-[1392px] grid-cols-2 gap-x-6 gap-y-8 px-4 pt-8 pb-6 md:grid-cols-[minmax(0,1fr)_auto_auto] md:gap-x-16 lg:gap-x-24">
         <div className="max-md:col-span-2">

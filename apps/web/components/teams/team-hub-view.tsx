@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Button, Icon, StatusBadge } from "@/components/ui";
+import { CompetitionLogo } from "@/components/competitions/competition-logo";
 import { actionStyles } from "@/components/ui/action-styles";
 import { schoolVisual } from "@/lib/schools";
 import { applyIdentityOutcome, REJECTED_IDENTITY_COPY } from "@/lib/teams/identity-state";
@@ -16,9 +17,9 @@ import type { MyTeamSummaryItem, StudentIdentityState } from "@/lib/teams/server
 import {
   describeTeamStatusLabel,
   describeVerificationBadge,
+  formatVietnamDateTime,
   formatTeamMemberRole,
   formatTeamSource,
-  formatVietnamDate,
 } from "@/lib/teams/view-models";
 
 import { InviteCodeJoinForm } from "./invite-code-join-form";
@@ -279,31 +280,36 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
           <section aria-labelledby="my-teams-list-heading" className="flex flex-col gap-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2
-                id="my-teams-list-heading"
-                className="text-xs font-semibold tracking-wider text-muted uppercase"
-              >
+              <h2 id="my-teams-list-heading" className="text-base font-semibold text-text">
                 Danh sách đội đang tham gia ({initialTeams.length})
               </h2>
               <p className="text-sm text-muted">Mỗi cuộc thi bạn tham gia tối đa một đội.</p>
             </div>
 
-            <ul className="flex flex-col gap-4">
+            <ul className="border-b border-border">
               {initialTeams.map((team) => {
                 const sourceLabel = formatTeamSource(team.source);
-                const leadSchool = schoolVisual(team.universityCodes[0] ?? "");
                 return (
-                  <li
-                    key={team.teamId}
-                    className="group relative overflow-hidden rounded-xl border border-border bg-surface transition-colors duration-(--duration-fast) hover:border-primary/45"
-                  >
-                    <div
-                      aria-hidden="true"
-                      className="h-[3px] w-full"
-                      style={{ backgroundColor: leadSchool.color }}
-                    />
-                    <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <li key={team.teamId} className="group border-t border-border">
+                    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-4 py-5 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-6">
+                      <CompetitionLogo
+                        id={team.competition.id}
+                        title={team.competition.title}
+                        slug={team.competition.slug}
+                        bannerUrl={team.competition.bannerUrl}
+                        appearance={team.competition.appearance}
+                        size="md"
+                      />
+                      <div className="flex min-w-0 flex-col gap-2">
+                        <h3 className="text-xl font-semibold text-text">
+                          <Link
+                            href={{ pathname: `/teams/${team.teamId}` }}
+                            className="inline-flex min-h-touch max-w-full min-w-0 items-center underline-offset-4 transition-colors duration-(--duration-fast) [overflow-wrap:anywhere] group-hover:text-primary hover:underline md:min-h-target"
+                          >
+                            {team.name}
+                          </Link>
+                        </h3>
+
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
                           <StatusBadge
                             status={team.status}
@@ -315,28 +321,19 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
                           <span className="font-medium text-text">
                             {formatTeamMemberRole(team.myRole)}
                           </span>
-                          {sourceLabel !== null && (
-                            <>
-                              <span aria-hidden="true" className="text-border">
-                                ·
-                              </span>
-                              <span>{sourceLabel}</span>
-                            </>
-                          )}
                         </div>
 
-                        <h3 className="text-lg font-semibold text-text">
-                          <Link
-                            href={{ pathname: `/teams/${team.teamId}` }}
-                            className="inline-flex min-h-touch items-center underline-offset-4 transition-colors duration-(--duration-fast) group-hover:text-primary hover:underline md:min-h-target"
-                          >
-                            {team.name}
-                          </Link>
-                        </h3>
+                        <p className="text-sm text-muted [overflow-wrap:anywhere]">
+                          {[team.competition.title, sourceLabel].filter(Boolean).join(" · ")}
+                        </p>
 
-                        <p className="text-sm text-muted">{team.competition.title}</p>
-
-                        <dl className="mt-1 flex flex-wrap gap-x-6 gap-y-2 border-t border-border/70 pt-3 text-sm text-muted">
+                        <dl className="mt-1 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
+                          <div className="flex items-center gap-1.5">
+                            <dt>Hạn đăng ký:</dt>
+                            <dd className="font-semibold text-text">
+                              {formatVietnamDateTime(team.competition.registrationDeadline)}
+                            </dd>
+                          </div>
                           <div className="flex items-center gap-1.5">
                             <dt>Thành viên:</dt>
                             <dd className="font-semibold text-text tabular-nums">
@@ -370,16 +367,10 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
                               </dd>
                             </div>
                           )}
-                          <div className="flex items-center gap-1.5">
-                            <dt>Hạn đăng ký:</dt>
-                            <dd className="font-medium text-text tabular-nums">
-                              {formatVietnamDate(team.competition.registrationDeadline)}
-                            </dd>
-                          </div>
                         </dl>
                       </div>
 
-                      <div className="shrink-0">
+                      <div className="col-start-2 md:col-start-3">
                         <Link
                           href={{ pathname: `/teams/${team.teamId}` }}
                           className={actionStyles("secondary", "sm")}
@@ -400,10 +391,7 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
 
           <aside className="flex flex-col gap-4 border-t border-border pt-6 lg:sticky lg:top-24 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-7">
             <section aria-labelledby="join-another-team-heading">
-              <h2
-                id="join-another-team-heading"
-                className="text-xs font-semibold tracking-wider text-muted uppercase"
-              >
+              <h2 id="join-another-team-heading" className="text-base font-semibold text-text">
                 Vào đội ở cuộc thi khác
               </h2>
               <p className="mt-2 mb-4 text-sm text-muted">

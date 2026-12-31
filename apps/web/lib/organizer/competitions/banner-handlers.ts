@@ -6,6 +6,7 @@ import { appendAuditLog, toAuditCorrelationId, type PrismaClient } from "@ud-nex
 import type { ApiHandler } from "@/lib/api/route";
 import { requirePrincipal } from "@/lib/auth/guard";
 import { lockCompetitionForOrganizer } from "@/lib/access/competition-organizer";
+import { bestEffortDelete } from "@/lib/uploads/cleanup";
 import { readBannerImageMultipart } from "./banner-upload";
 import type {
   deleteOrganizerCompetitionBannerEndpoint,
@@ -38,26 +39,6 @@ async function assertBannerScope(
         message: "Chỉ thay đổi ảnh bìa khi cuộc thi ở trạng thái bản nháp hoặc đã công bố.",
       });
     }
-  });
-}
-
-async function bestEffortDelete(
-  deleteObject: (key: string) => Promise<void>,
-  key: string,
-  competitionId: string,
-): Promise<void> {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      await deleteObject(key);
-      return;
-    } catch {
-      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
-    }
-  }
-  const keyDigest = createHash("sha256").update(key).digest("hex").slice(0, 12);
-  console.error("[API-179] banner cleanup failed after retries", {
-    competitionId,
-    objectKeySha256Prefix: keyDigest,
   });
 }
 
@@ -112,12 +93,12 @@ export function createUploadOrganizerCompetitionBannerHandler(
         });
       });
     } catch (error) {
-      await bestEffortDelete(deps.deleteObject, objectKey, params.competitionId);
+      await bestEffortDelete(deps.deleteObject, objectKey, params.competitionId, "API-179");
       throw error;
     }
 
     if (oldKey !== null && oldKey !== objectKey) {
-      await bestEffortDelete(deps.deleteObject, oldKey, params.competitionId);
+      await bestEffortDelete(deps.deleteObject, oldKey, params.competitionId, "API-179");
     }
 
     return Response.json({
@@ -171,7 +152,7 @@ export function createDeleteOrganizerCompetitionBannerHandler(
     });
 
     if (oldKey !== null) {
-      await bestEffortDelete(deps.deleteObject, oldKey, params.competitionId);
+      await bestEffortDelete(deps.deleteObject, oldKey, params.competitionId, "API-179");
     }
     return new Response(null, { status: 204 });
   };

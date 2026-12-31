@@ -29,6 +29,7 @@ import {
   feedBadgeStatus,
   formatFeedDateTimeGmt7,
 } from "./connection-model";
+import { HistoryErrorAlert, historyPlaceholder } from "./history-state";
 import { useFeedChannel } from "./use-feed-channel";
 
 export function FeedConnectionChannel({ connectionId }: { readonly connectionId: string }) {
@@ -56,8 +57,11 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
     realtimeState,
     chatMessages,
     hasHistory,
+    historyLoaded,
+    historyError,
     syncDetail,
   } = channel;
+  const historyNote = historyPlaceholder({ loaded: historyLoaded, error: historyError });
   const [revealConfirmOpen, setRevealConfirmOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [blockOpen, setBlockOpen] = useState(false);
@@ -137,6 +141,7 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
               source="Bảng tin"
               snapshot={timeLine.snapshot}
               fallback={timeLine.fallback}
+              purpose={detail.status === "OPEN" ? "trò chuyện" : undefined}
             />
           </p>
         }
@@ -232,7 +237,7 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
                   <strong
                     className={clock?.showReminder12h ? "text-warning" : "font-semibold text-text"}
                   >
-                    {timeLeftLabel(revealDeadline)} để chọn.
+                    {timeLeftLabel(revealDeadline)} để quyết định chia sẻ.
                   </strong>
                 )}
               </p>
@@ -252,7 +257,11 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
                   : setRevealConfirmOpen(true)
               }
             >
-              {revealBusy ? "Đang lưu…" : detail.myRevealChoice ? "Tắt" : "Bật"}
+              {revealBusy
+                ? "Đang lưu…"
+                : detail.myRevealChoice
+                  ? "Tắt chia sẻ danh tính"
+                  : "Bật chia sẻ danh tính"}
             </Button>
           </div>
           <details className="text-sm text-muted">
@@ -296,6 +305,8 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
           </p>
         )}
 
+        <HistoryErrorAlert error={historyError} onRetry={() => void channel.syncLatestMessages()} />
+
         <ChatLog
           messages={chatMessages}
           label={`Tin nhắn với ${detail.peerAlias}`}
@@ -306,7 +317,9 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
             onLoad: () => void channel.loadOlder(),
           }}
           emptyState={
-            hasHistory ? (
+            hasHistory && historyNote ? (
+              historyNote
+            ) : hasHistory ? (
               <>
                 <span className="block font-medium text-text">Chưa có tin nhắn nào</span>
                 {canSend
@@ -357,7 +370,7 @@ export function FeedConnectionChannel({ connectionId }: { readonly connectionId:
             label={`Tin nhắn gửi ${detail.peerAlias}`}
             maxLength={FEED_MESSAGE_MAX_LENGTH}
             pending={sending}
-            hint="Enter để gửi, Shift+Enter xuống dòng."
+            showShortcuts
           />
         ) : (
           !blocked &&

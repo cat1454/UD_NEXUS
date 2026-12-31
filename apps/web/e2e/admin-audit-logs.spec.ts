@@ -73,10 +73,10 @@ test("SC-39: lọc, phân trang, xem chi tiết, kiểm tra toàn vẹn và hi�
   await expect.poll(() => requests.at(-1)?.searchParams.get("action")).toBe("IDENTITY_VIEWED");
   await expect
     .poll(() => requests.at(-1)?.searchParams.get("from"))
-    .toBe(new Date("2026-12-19T00:00").toISOString());
+    .toBe(new Date("2026-12-19T00:00+07:00").toISOString());
   await expect
     .poll(() => requests.at(-1)?.searchParams.get("to"))
-    .toBe(new Date("2026-12-21T00:00").toISOString());
+    .toBe(new Date("2026-12-21T00:00+07:00").toISOString());
   const expectedParams = new URLSearchParams(requests.at(-1)?.search);
   await page.getByRole("button", { name: "Trang sau" }).click();
   await expect.poll(() => requests.at(-1)?.searchParams.get("page")).toBe("2");
@@ -194,7 +194,7 @@ for (const staleOutcome of ["success", "error"] as const) {
 
     try {
       await page.goto("/admin/audit-logs");
-      await expect(page.getByText("Chưa có nhật ký phù hợp")).toBeVisible();
+      await expect(page.getByText("Chưa có nhật ký nào")).toBeVisible();
       await applyRange("2026-12-19T00:00");
       await check.click();
       await heldA.promise;
@@ -368,12 +368,12 @@ test("SC-39: lần tải đầu hiển thị skeleton thay vì trạng thái r�
     const response = await page.goto("/admin/audit-logs");
     const html = await response?.text();
     expect(html).toContain("Đang tải nội dung");
-    expect(html).not.toContain("Chưa có nhật ký phù hợp");
+    expect(html).not.toContain("Chưa có nhật ký nào");
     await held.promise;
     await expect(page.getByRole("status").filter({ hasText: "Đang tải nội dung" })).toBeVisible();
-    await expect(page.getByText("Chưa có nhật ký phù hợp")).toBeHidden();
+    await expect(page.getByText("Chưa có nhật ký nào")).toBeHidden();
     release.resolve();
-    await expect(page.getByText("Chưa có nhật ký phù hợp")).toBeVisible();
+    await expect(page.getByText("Chưa có nhật ký nào")).toBeVisible();
   } finally {
     release.resolve();
   }

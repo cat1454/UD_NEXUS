@@ -1,78 +1,25 @@
 "use client";
 // SC-03 (T-078): bảng kết quả công khai Lớp 1. Dữ liệu lấy từ API-19 ở trình duyệt, không có trong HTML
 // của trang. Chỉ đội đạt giải hoặc đi tiếp; không có điểm và thứ hạng (QT10).
+import type { Route } from "next";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { CompetitionLogo } from "@/components/competitions/competition-logo";
+import { StageBackdrop } from "@/components/competitions/stage-backdrop";
 import { EmptyState, ErrorAlert, LoadingSkeleton, NotFoundState } from "@/components/ui";
+import { actionStyles } from "@/components/ui/action-styles";
+import { competitionStage } from "@/lib/competition-color";
 
 import {
   NETWORK_PROBLEM,
   classifyPublic,
   formatPublishTime,
   publicResultsPath,
-  type PublicItem,
+  type PublicResults,
   type PublicState,
 } from "./outcome-logic";
-
-function ResultCard({ item }: { readonly item: PublicItem }) {
-  return (
-    <li className="rounded-lg border border-border bg-surface p-4 shadow-sm">
-      <h3 className="text-lg">
-        {item.outcome === "AWARDED" ? (item.awardTitle ?? "Đạt giải") : "Đi tiếp"}
-        <span className="text-muted"> · </span>
-        {item.teamName}
-      </h3>
-      {item.schools.length > 0 && (
-        <ul aria-label={`Trường của ${item.teamName}`} className="mt-2 flex flex-wrap gap-2">
-          {item.schools.map((school) => (
-            <li key={school.code} className="rounded-sm bg-surface-sunken px-2 py-0.5 text-sm">
-              <span className="font-semibold">{school.code}</span>
-              <span className="text-muted"> · {school.name}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {item.summary && <p className="mt-2">{item.summary}</p>}
-      {item.productLinks.length > 0 && (
-        <ul aria-label={`Sản phẩm của ${item.teamName}`} className="mt-2 flex flex-col">
-          {item.productLinks.map((link) => (
-            <li key={link.url}>
-              <a
-                href={link.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-touch items-center font-medium text-primary underline"
-              >
-                Xem sản phẩm ({link.host})
-                <span className="sr-only"> của {item.teamName} (mở trong tab mới)</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </li>
-  );
-}
-
-function Group({
-  title,
-  items,
-}: {
-  readonly title: string;
-  readonly items: readonly PublicItem[];
-}) {
-  if (items.length === 0) return null;
-  return (
-    <section className="mt-6" aria-label={title}>
-      <h2 className="text-xl">{title}</h2>
-      <ul className="mt-3 flex flex-col gap-3">
-        {items.map((item) => (
-          <ResultCard key={`${item.teamName}-${item.outcome}`} item={item} />
-        ))}
-      </ul>
-    </section>
-  );
-}
+import { HonourRoll, LeadWinners, RunnersUp, splitAwardTiers } from "./winners";
 
 export function PublicResultsScreen({
   slug,
@@ -138,27 +85,98 @@ export function PublicResultsScreen({
       </div>
     );
   }
-  const { data } = state;
+  return <PublishedResults data={state.data} />;
+}
+
+/** Sân khấu tràn hết bề ngang, mang sắc tối của cuộc thi; phần sau trở lại nền trang. */
+export function PublishedResults({ data }: { readonly data: PublicResults }) {
+  const competition = { id: data.competitionKey, name: data.competitionName };
+  const { lead, runnersUp, others } = splitAwardTiers(data.awarded);
   const isEmpty = data.awarded.length === 0 && data.advanced.length === 0;
-  return (
-    <div>
-      <h1 className="text-2xl md:text-3xl">
-        Kết quả {data.competitionName} · {data.roundName}
-      </h1>
-      {isEmpty ? (
-        <div className="mt-4">
-          <EmptyState
-            title="Chưa có đội nào được công bố"
-            description="Kết quả đã công bố nhưng chưa có đội đạt giải hoặc đi tiếp."
-          />
-        </div>
-      ) : (
-        <>
-          <Group title="Đội đạt giải" items={data.awarded} />
-          <Group title="Đội đi tiếp" items={data.advanced} />
-        </>
+  const themeColor = data.appearance?.themeColor;
+  const header = (
+    <header className="flex min-w-0 items-center gap-4">
+      {/* Nền đã mang màu cuộc thi nên chỉ hiện ô nhận diện khi có ảnh thật. */}
+      {(data.appearance?.logoUrl || data.bannerUrl) && (
+        <CompetitionLogo
+          id={competition.id}
+          title={competition.name}
+          slug={data.competitionSlug}
+          bannerUrl={data.bannerUrl}
+          appearance={data.appearance}
+          size="sm"
+        />
       )}
-      <p className="mt-6 text-muted">Điểm số và thứ hạng chi tiết chỉ gửi riêng cho từng đội.</p>
+      <div className="flex min-w-0 flex-col">
+        <h1 className="text-lg leading-snug font-semibold [overflow-wrap:anywhere] sm:text-xl">
+          Kết quả {data.competitionName}
+        </h1>
+        <p className="text-sm sm:text-base">
+          {data.roundName}
+          {data.publishedAt !== null && <>, công bố lúc {formatPublishTime(data.publishedAt)}</>}
+        </p>
+      </div>
+    </header>
+  );
+  return (
+    <div className="flex min-w-0 flex-col gap-14 sm:gap-20">
+      <div
+        className="relative isolate -mt-6 min-w-0 pt-6 pb-12 sm:pb-16 md:-mt-8 md:pt-8"
+        style={competitionStage(competition.id, themeColor, { isFullBleed: true })}
+      >
+        <StageBackdrop
+          id={competition.id}
+          themeColor={themeColor}
+          url={data.appearance?.resultsBackgroundUrl}
+          isFullBleed
+        />
+        {lead === null ? (
+          header
+        ) : (
+          <LeadWinners lead={lead} appearance={data.appearance} header={header} />
+        )}
+      </div>
+
+      {isEmpty && (
+        <EmptyState
+          title="Chưa có đội nào được công bố"
+          description="Kết quả đã công bố nhưng chưa có đội đạt giải hoặc đi tiếp."
+        />
+      )}
+      {runnersUp.length > 0 && (
+        <section aria-label="Đội đạt giải">
+          <RunnersUp
+            items={runnersUp}
+            appearance={data.appearance}
+            frameStyle={competitionStage(competition.id, themeColor)}
+          />
+        </section>
+      )}
+      {others.length > 0 && (
+        <section aria-labelledby="other-awards" className="flex min-w-0 flex-col gap-5">
+          <h2 id="other-awards" className="text-2xl font-bold sm:text-3xl">
+            {lead === null ? "Đội đạt giải" : "Các giải khác"}
+          </h2>
+          <HonourRoll items={others} />
+        </section>
+      )}
+      {data.advanced.length > 0 && (
+        <section aria-labelledby="advanced-teams" className="flex min-w-0 flex-col gap-5">
+          <h2 id="advanced-teams" className="text-2xl font-bold sm:text-3xl">
+            Đội đi tiếp
+          </h2>
+          <HonourRoll items={data.advanced} />
+        </section>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="text-muted">Điểm số và thứ hạng chi tiết chỉ gửi riêng cho từng đội.</p>
+        <Link
+          href={`/competitions/${data.competitionSlug}` as Route}
+          className={actionStyles("secondary")}
+        >
+          Xem trang cuộc thi
+        </Link>
+      </div>
     </div>
   );
 }

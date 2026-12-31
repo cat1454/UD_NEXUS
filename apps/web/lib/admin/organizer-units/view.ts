@@ -2,6 +2,8 @@
 import { pendingUnitAutoApproveAt, unitUniversity } from "@ud-nexus/core";
 import type { Prisma } from "@ud-nexus/db";
 
+import { UNIT_FILES_SELECT, withUnitFiles } from "@/lib/organizer-units/files";
+
 export const ADMIN_UNIT_SELECT = {
   id: true,
   universityId: true,
@@ -10,6 +12,7 @@ export const ADMIN_UNIT_SELECT = {
   contactName: true,
   contactEmail: true,
   evidenceUrl: true,
+  ...UNIT_FILES_SELECT,
   status: true,
   reviewNote: true,
   reviewedAt: true,
@@ -44,7 +47,7 @@ function leadInvitationOf({ members, invitations }: AdminUnitRow, now: Date) {
 export function serializeAdminUnit(row: AdminUnitRow, now: Date) {
   const { parent, university, members, invitations: _invitations, ...unit } = row;
   return {
-    ...unit,
+    ...withUnitFiles(unit),
     university: unitUniversity(university),
     parentUnit: parent === null ? null : { id: parent.id, name: parent.name },
     autoApproveAt: pendingUnitAutoApproveAt(row)?.toISOString() ?? null,

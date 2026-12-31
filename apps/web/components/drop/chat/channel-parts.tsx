@@ -10,7 +10,13 @@ import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 
 import { ActionMenu, type ActionMenuItem } from "./action-menu";
-import { initialsOf, timeLeftLabel, type TimeLeftSnapshot, type TimeLeftTone } from "./chat-model";
+import {
+  aliasAvatarTone,
+  initialsOf,
+  timeLeftLabel,
+  type TimeLeftSnapshot,
+  type TimeLeftTone,
+} from "./chat-model";
 
 const BAR_TONE: Record<TimeLeftTone, string> = {
   normal: "bg-primary",
@@ -36,7 +42,8 @@ export function AliasAvatar({
     <span
       aria-hidden="true"
       className={cx(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-primary-subtle font-semibold text-primary",
+        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold",
+        aliasAvatarTone(name),
         size === "lg" ? "size-11 text-sm" : "size-10 text-sm",
       )}
     >
@@ -78,16 +85,24 @@ export function SourceLine({
   source,
   snapshot,
   fallback,
+  purpose,
+  detail,
   className,
 }: {
   readonly source: string;
   readonly snapshot: TimeLeftSnapshot | null;
   /** Chữ thay cho thời gian còn lại khi kênh đã đóng hoặc chưa có hạn. */
   readonly fallback?: string;
+  /** Nói rõ thời gian còn lại dùng cho việc gì, ví dụ "trò chuyện". */
+  readonly purpose?: string;
+  /** Mốc hết hạn đầy đủ, đứng sau thời gian còn lại (ẩn trên màn hình hẹp). */
+  readonly detail?: string;
   readonly className?: string;
 }) {
   const counting = snapshot && snapshot.tone !== "expired";
-  const tail = snapshot ? timeLeftLabel(snapshot) : fallback;
+  const tail = snapshot
+    ? `${timeLeftLabel(snapshot)}${counting && purpose ? ` ${purpose}` : ""}`
+    : fallback;
   // Khi dòng hẹp, phần "Còn …" xuống hàng gọn gàng: dấu chấm ngăn cách nằm trong khoảng lề âm nên
   // bị cắt khi phần sau đứng đầu dòng, không còn dấu "·" treo ở cuối dòng trên.
   return (
@@ -103,6 +118,11 @@ export function SourceLine({
           >
             {counting && <Icon name="clock" />}
             {tail}
+          </span>
+        )}
+        {detail && (
+          <span className="relative ml-4 text-muted before:absolute before:-left-3 before:content-['·'_/_''] max-sm:hidden">
+            {detail}
           </span>
         )}
       </span>

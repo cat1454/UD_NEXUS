@@ -103,3 +103,31 @@ export function chartBars(
     share: (row[metric] ?? 0) / max,
   }));
 }
+
+interface NamedOption {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** Phạm vi của tệp Excel theo bộ lọc đang chọn, ghi cạnh nút xuất. */
+export function describeExportScope(
+  filters: Pick<StatisticsFilters, "groupBy" | "year" | "organizerUnitId" | "universityId">,
+  options: {
+    readonly units: readonly NamedOption[];
+    readonly universities: readonly NamedOption[];
+  },
+): string {
+  const nameOf = (list: readonly NamedOption[], id: string) =>
+    list.find((option) => option.id === id)?.name ?? "đang chọn";
+  const group = GROUP_OPTIONS.find(({ value }) => value === filters.groupBy)!.label.toLowerCase();
+  return [
+    `Tệp nhóm ${group}`,
+    filters.year === "" ? "tất cả năm" : `năm ${filters.year}`,
+    filters.organizerUnitId === ""
+      ? "tất cả đơn vị"
+      : `đơn vị ${nameOf(options.units, filters.organizerUnitId)}`,
+    filters.universityId === ""
+      ? "tất cả trường"
+      : `trường ${nameOf(options.universities, filters.universityId)}`,
+  ].join(" · ");
+}

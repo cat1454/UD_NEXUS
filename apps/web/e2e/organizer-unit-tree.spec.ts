@@ -72,6 +72,7 @@ async function register(page: Page, unit: Registration) {
   await page.getByLabel(/^Tên đơn vị/).fill(unit.name);
   await page.getByLabel(/^Người phụ trách/).fill("Nguyễn Văn An");
   await page.getByLabel(/^Email liên hệ/).fill("don-vi@example.edu.vn");
+  await page.getByRole("radio", { name: "Dán đường dẫn" }).check();
   await page.getByLabel(/^Đường dẫn minh chứng/).fill("https://example.edu.vn/minh-chung");
   await page.getByRole("button", { name: "Gửi đăng ký đơn vị" }).click();
   await expect(page.getByRole("heading", { name: unit.name })).toBeVisible();
@@ -318,6 +319,7 @@ test("CLB chọn Hội Sinh viên trường khi đăng ký rồi Chủ trì Hộ
     await club.page.getByLabel(/^Tên đơn vị/).fill(clubName);
     await club.page.getByLabel(/^Người phụ trách/).fill("Nguyễn Văn An");
     await club.page.getByLabel(/^Email liên hệ/).fill("clb@example.edu.vn");
+    await club.page.getByRole("radio", { name: "Dán đường dẫn" }).check();
     await club.page.getByLabel(/^Đường dẫn minh chứng/).fill("https://example.edu.vn/minh-chung");
     await expectAccessible(club.page, info);
     await club.page.getByRole("button", { name: "Gửi đăng ký đơn vị" }).click();

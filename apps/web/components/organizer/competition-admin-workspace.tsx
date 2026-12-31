@@ -17,6 +17,7 @@ import { TextField } from "@/components/ui/text-field";
 import { BackupLeadNotice } from "@/components/organizer/backup-lead-notice";
 import { CompetitionSectionLinks } from "@/components/organizer/competition-section-links";
 import { DropScheduleCard } from "@/components/organizer/drop-schedule-card";
+import { OrganizerBreadcrumb } from "@/components/organizer/organizer-breadcrumb";
 import { RoundExtension } from "@/components/organizer/round-extension";
 import {
   archiveOrganizerCompetition,
@@ -36,6 +37,7 @@ import {
   type OrganizerApiErrorBody,
   type OrganizerCompetitionDetail,
 } from "@/lib/organizer/workspace-api";
+import { PhotoInputError } from "@/lib/uploads/shrink-photo";
 import { CONTACT_EMAIL_MAX_LENGTH } from "@/lib/organizer/competitions/input-fields";
 import {
   CONTACT_EMAIL_HINT,
@@ -49,6 +51,8 @@ import {
   roundActionBlockedReason,
   rulesFileText,
 } from "@/lib/organizer/workspace-model";
+import { formatRoundLabel } from "@/lib/rounds/round-label";
+import { AppearanceCard } from "./appearance-card";
 
 type Action = "publish" | "archive" | "delete" | "round" | "delete-round" | null;
 
@@ -56,6 +60,9 @@ const CLOCK_REFRESH_MS = 30_000;
 
 function errorBody(error: unknown): OrganizerApiErrorBody {
   if (error instanceof OrganizerApiError) return error.body;
+  if (error instanceof PhotoInputError) {
+    return { statusCode: 0, errorCode: "INVALID_PHOTO", message: error.message, hint: "" };
+  }
   return {
     statusCode: 0,
     errorCode: "UNKNOWN_ERROR",
@@ -337,7 +344,7 @@ export function CompetitionAdminWorkspace({
           ? "Xóa bản nháp không hoàn tác được. Không xóa được nếu đã có dữ liệu liên quan, như đội hoặc bài nộp."
           : action === "delete-round"
             ? "Chỉ xóa được vòng chưa có dữ liệu liên quan, như bài nộp hoặc phân công chấm."
-            : `Áp dụng cho vòng ${activeRound?.seq ?? ""}: ${activeRound?.name ?? ""}. Vòng không quay lại trạng thái trước được.`;
+            : `Áp dụng cho ${activeRound ? formatRoundLabel(activeRound.seq, activeRound.name) : "vòng này"}. Vòng không quay lại trạng thái trước được.`;
 
   async function confirmAction() {
     if (action === "publish")
@@ -366,7 +373,7 @@ export function CompetitionAdminWorkspace({
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <header className="flex flex-col gap-3">
         <div>
-          <p className="text-sm text-muted">Ban tổ chức · Quản trị cuộc thi</p>
+          <OrganizerBreadcrumb current="Quản trị cuộc thi" />
           <h1 className="mt-1 text-2xl font-semibold text-text">{competition.title}</h1>
           <p className="mt-1 break-all text-sm text-muted">{competition.slug}</p>
         </div>
@@ -404,7 +411,11 @@ export function CompetitionAdminWorkspace({
       <Card
         title="Thông tin cuộc thi"
         headingLevel={2}
-        description="Chỉ sửa được khi cuộc thi còn là bản nháp."
+        description={
+          competition.status === "DRAFT"
+            ? "Phát hành xong thì không sửa được phần này nữa."
+            : "Cuộc thi đã phát hành nên phần này chỉ để xem."
+        }
       >
         {competition.status === "DRAFT" ? (
           <form
@@ -529,11 +540,7 @@ export function CompetitionAdminWorkspace({
               </Button>
             </div>
           </form>
-        ) : (
-          <p className="text-muted">
-            Thông tin đã khóa chỉnh sửa theo trạng thái hiện tại của cuộc thi.
-          </p>
-        )}
+        ) : null}
       </Card>
 
       {(competition.status === "DRAFT" || competition.status === "PUBLISHED") && (
@@ -546,6 +553,15 @@ export function CompetitionAdminWorkspace({
           }
         />
       )}
+
+      <AppearanceCard
+        competition={competition}
+        saving={saving}
+        run={(operation, message) => runAction(operation, message, () => undefined)}
+        onChange={(appearance) =>
+          setCompetition((current) => (current === null ? current : { ...current, appearance }))
+        }
+      />
 
       <Card
         title="Ảnh bìa cuộc thi (Banner)"
@@ -654,7 +670,7 @@ export function CompetitionAdminWorkspace({
             return (
               <Card
                 key={round.id}
-                title={`Vòng ${round.seq}: ${round.name}`}
+                title={formatRoundLabel(round.seq, round.name)}
                 headingLevel={3}
                 description={`Mở: ${formatOrganizerDate(round.opensAt)} · Hạn nộp: ${formatOrganizerDate(round.deadlineAt)} · Hạn chấm: ${formatOrganizerDate(round.judgingDeadlineAt)}`}
               >

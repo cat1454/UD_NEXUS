@@ -18,6 +18,14 @@ import { requestPortalJson, type ApiProblem, type PaginationMeta } from "@/lib/p
 import { pageParam, parsePageParam, replaceUrlParams } from "@/lib/portal/url-params";
 import { useUrlParams } from "@/lib/portal/use-url-params";
 
+import {
+  AUDIT_ACTION_OPTIONS,
+  auditActionName,
+  describeAuditFilters,
+  vnDateTimeToIso,
+} from "./audit-actions";
+import { AuditIntegrityPanel } from "./audit-integrity-panel";
+
 interface AuditLogItem {
   readonly id: string;
   readonly actorId: string | null;
@@ -38,22 +46,12 @@ interface AuditLogResponse {
   readonly meta: PaginationMeta;
 }
 
-interface IntegrityResult {
-  readonly valid: boolean;
-  readonly checkedCount: number;
-  readonly firstBrokenId: string | null;
-}
-
-function toIso(value: string): string | undefined {
-  if (!value) return undefined;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-}
-
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(value),
-  );
+  return new Intl.DateTimeFormat("vi-VN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(new Date(value));
 }
 
 function formatJson(value: unknown): string {
@@ -96,13 +94,10 @@ export function AdminAuditLogsView() {
   const [loading, setLoading] = useState(true);
   const loadRequestSeq = useRef(0);
   const [loadError, setLoadError] = useState<ApiProblem | null>(null);
-  const [integrity, setIntegrity] = useState<IntegrityResult | null>(null);
-  const [integrityError, setIntegrityError] = useState<ApiProblem | null>(null);
-  const [checkingIntegrity, setCheckingIntegrity] = useState(false);
-  const integrityRequestSeq = useRef(0);
   const [selected, setSelected] = useState<AuditLogItem | null>(null);
   const actorIdField = useId();
   const actionField = useId();
+  const actionListId = useId();
   const fromField = useId();
   const toField = useId();
 
@@ -113,8 +108,8 @@ export function AdminAuditLogsView() {
     const params = new URLSearchParams({ page: String(nextPage), size: "20" });
     if (filters.actorId) params.set("actorId", filters.actorId);
     if (filters.action) params.set("action", filters.action);
-    const fromIso = toIso(filters.from);
-    const toIsoValue = toIso(filters.to);
+    const fromIso = vnDateTimeToIso(filters.from);
+    const toIsoValue = vnDateTimeToIso(filters.to);
     if (fromIso) params.set("from", fromIso);
     if (toIsoValue) params.set("to", toIsoValue);
 
@@ -147,21 +142,9 @@ export function AdminAuditLogsView() {
     };
   }, [load, page, appliedFilters]);
 
-  useEffect(
-    () => () => {
-      integrityRequestSeq.current += 1;
-    },
-    [],
-  );
-
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = { actorId: actorId.trim(), action: action.trim(), from, to };
-    // Vô hiệu hóa phản hồi đang chờ của khoảng lọc cũ.
-    integrityRequestSeq.current += 1;
-    setIntegrity(null);
-    setIntegrityError(null);
-    setCheckingIntegrity(false);
     const isSame =
       page === 1 &&
       next.actorId === appliedActor &&
@@ -180,33 +163,12 @@ export function AdminAuditLogsView() {
     }
   }
 
-  async function checkIntegrity() {
-    const requestSeq = ++integrityRequestSeq.current;
-    setCheckingIntegrity(true);
-    setIntegrity(null);
-    setIntegrityError(null);
-    const params = new URLSearchParams();
-    const fromIso = toIso(appliedFilters.from);
-    const toIsoValue = toIso(appliedFilters.to);
-    if (fromIso) params.set("from", fromIso);
-    if (toIsoValue) params.set("to", toIsoValue);
-    const query = params.size > 0 ? `?${params.toString()}` : "";
-    try {
-      const result = await requestPortalJson<IntegrityResult>(
-        `/api/v1/admin/audit-logs/integrity${query}`,
-      );
-      if (requestSeq !== integrityRequestSeq.current) return;
-      if (result.ok) setIntegrity(result.data);
-      else setIntegrityError(result.problem);
-    } finally {
-      if (requestSeq === integrityRequestSeq.current) setCheckingIntegrity(false);
-    }
-  }
+  const appliedLabels = describeAuditFilters(appliedFilters);
 
   const columns: readonly DataTableColumn<AuditLogItem>[] = [
     {
       key: "createdAt",
-      header: "Thời gian",
+      header: "Thời gian (GMT+7)",
       cell: (row) => <time dateTime={row.createdAt}>{formatDate(row.createdAt)}</time>,
     },
     {
@@ -219,7 +181,15 @@ export function AdminAuditLogsView() {
     {
       key: "action",
       header: "Hành động",
-      cell: (row) => <code className="break-all">{row.action}</code>,
+      cell: (row) => {
+        const name = auditActionName(row.action);
+        return (
+          <span className="flex flex-col gap-1">
+            {name !== null && <span>{name}</span>}
+            <code className="text-sm break-all text-muted">{row.action}</code>
+          </span>
+        );
+      },
     },
     {
       key: "target",
@@ -258,7 +228,7 @@ export function AdminAuditLogsView() {
 
       <Card title="Bộ lọc nhật ký" headingLevel={2}>
         <form onSubmit={applyFilters} className="flex flex-col gap-3 sm:gap-4">
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+          <div className="grid grid-cols-1 items-end gap-2.5 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
             <TextField
               id={actorIdField}
               label="ID người thực hiện"
@@ -272,13 +242,22 @@ export function AdminAuditLogsView() {
               label="Mã hành động"
               value={action}
               onChange={(event) => setAction(event.target.value.toUpperCase())}
-              placeholder="IDENTITY_VIEWED"
+              hint="Chọn trong danh sách gợi ý hoặc nhập mã."
+              list={actionListId}
               spellCheck={false}
             />
+            <datalist id={actionListId}>
+              {AUDIT_ACTION_OPTIONS.map((option) => (
+                <option key={option.code} value={option.code}>
+                  {option.name}
+                </option>
+              ))}
+            </datalist>
             <TextField
               id={fromField}
               label="Từ thời điểm"
               type="datetime-local"
+              hint="Giờ Việt Nam (GMT+7)."
               value={from}
               onChange={(event) => setFrom(event.target.value)}
             />
@@ -286,6 +265,7 @@ export function AdminAuditLogsView() {
               id={toField}
               label="Đến thời điểm"
               type="datetime-local"
+              hint="Giờ Việt Nam (GMT+7)."
               value={to}
               onChange={(event) => setTo(event.target.value)}
             />
@@ -294,40 +274,32 @@ export function AdminAuditLogsView() {
             <Button type="submit" variant="primary" loading={loading}>
               Lọc nhật ký
             </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              loading={checkingIntegrity}
-              onClick={() => void checkIntegrity()}
-            >
-              Kiểm tra nhật ký có bị sửa
-            </Button>
+            {appliedLabels.length > 0 && (
+              <Button
+                type="button"
+                variant="text"
+                onClick={() =>
+                  replaceUrlParams({ actor: "", action: "", from: "", to: "", page: "" })
+                }
+              >
+                Xóa bộ lọc
+              </Button>
+            )}
           </div>
-          <p className="text-sm text-muted">Chỉ kiểm tra khoảng thời gian bạn đã lọc.</p>
         </form>
       </Card>
 
-      {integrityError && (
-        <ErrorAlert
-          title="Không kiểm tra được nhật ký"
-          message={integrityError.message}
-          hint={integrityError.hint}
-          correlationId={integrityError.correlationId}
-        />
-      )}
-      {integrity && (
-        <div
-          role={integrity.valid ? "status" : "alert"}
-          className={
-            integrity.valid
-              ? "rounded-md border border-success/40 bg-success-subtle px-4 py-3 text-text"
-              : "rounded-md border border-danger/50 bg-danger-subtle px-4 py-3 text-text"
-          }
-        >
-          {integrity.valid
-            ? `Nhật ký không bị sửa: đã kiểm tra ${integrity.checkedCount} bản ghi.`
-            : `Phát hiện bản ghi bị sửa, bắt đầu từ #${integrity.firstBrokenId ?? "không xác định"}; đã kiểm tra ${integrity.checkedCount} bản ghi.`}
-        </div>
+      {/* Đổi khoảng thời gian thì bỏ kết quả và lượt kiểm tra của khoảng cũ. */}
+      <AuditIntegrityPanel
+        key={`${appliedFilters.from}|${appliedFilters.to}`}
+        from={appliedFilters.from}
+        to={appliedFilters.to}
+      />
+
+      {appliedLabels.length > 0 && (
+        <p className="text-sm break-words text-muted">
+          Đang lọc: <span className="text-text">{appliedLabels.join("; ")}</span>.
+        </p>
       )}
 
       {loadError ? (
@@ -343,8 +315,16 @@ export function AdminAuditLogsView() {
       ) : rows.length === 0 ? (
         <EmptyState
           headingLevel={2}
-          title="Chưa có nhật ký phù hợp"
-          description="Nhập bộ lọc rồi chọn Lọc nhật ký để tra cứu."
+          title={
+            appliedLabels.length > 0
+              ? "Không tìm thấy nhật ký trong bộ lọc này"
+              : "Chưa có nhật ký nào"
+          }
+          description={
+            appliedLabels.length > 0
+              ? "Mở rộng khoảng thời gian hoặc bỏ bớt điều kiện lọc."
+              : "Hoạt động quản trị sẽ được ghi lại và hiện tại đây."
+          }
         />
       ) : (
         <DataTable
@@ -368,7 +348,9 @@ export function AdminAuditLogsView() {
         onClose={() => setSelected(null)}
         title="Chi tiết bản ghi nhật ký"
         description={
-          selected ? `${selected.action} · ${formatDate(selected.createdAt)}` : undefined
+          selected
+            ? `${auditActionName(selected.action) ?? selected.action} · ${formatDate(selected.createdAt)}`
+            : undefined
         }
       >
         {selected && (

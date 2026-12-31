@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
-import { GuestFaq, GuestFinalCta, GuestJourney } from "@/components/shell/guest-landing";
+import { GuestFaq, GuestJourney } from "@/components/shell/guest-landing";
 import { GuestFeatures, GuestMoreFeatures } from "@/components/shell/guest-features";
 import { GuestFrame } from "@/components/shell/guest-frame";
 import { GuestHero } from "@/components/shell/guest-hero";
@@ -58,7 +58,6 @@ export default async function HomePage() {
       </GuestFrame>
       <GuestFrame tone="surface">
         <GuestFaq />
-        <GuestFinalCta />
       </GuestFrame>
     </>
   );
@@ -66,18 +65,20 @@ export default async function HomePage() {
 
 function SchoolStrip() {
   return (
-    <section aria-labelledby="chin-truong" className="mt-12">
-      <p className="text-sm font-semibold text-primary">
-        Hệ sinh thái Đổi mới Sáng tạo &amp; Nghiên cứu Đại học Đà Nẵng
-      </p>
-      <h2 id="chin-truong" className="mt-1 text-2xl md:text-3xl">
-        9 trường, một sân chơi chung
-      </h2>
-      <p className="mt-2 max-w-2xl text-muted">
-        Nền tảng hỗ trợ lập đội cùng trường hoặc kết nối thêm đồng đội từ trường khác — không bắt
-        buộc liên trường, tùy thể lệ từng cuộc thi.
-      </p>
-      <ul className="mt-5 grid grid-cols-3 gap-x-2 gap-y-4 rounded-2xl border border-border bg-surface px-3 py-5 shadow-sm lg:grid-cols-9">
+    <section
+      aria-labelledby="chin-truong"
+      className="mt-12 grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-center lg:gap-12"
+    >
+      <div>
+        <h2 id="chin-truong" className="text-2xl text-balance md:text-3xl">
+          9 trường, một sân chơi chung
+        </h2>
+        <p className="mt-2 text-sm text-muted">
+          Hệ sinh thái Đổi mới Sáng tạo &amp; Nghiên cứu Đại học Đà Nẵng. Lập đội cùng trường hoặc
+          tìm thêm đồng đội từ trường khác, tùy thể lệ từng cuộc thi.
+        </p>
+      </div>
+      <ul className="grid grid-cols-3 gap-x-2 gap-y-5 lg:grid-cols-9">
         {UD_SCHOOLS.map(([code, name, color]) => (
           <li key={code} className="flex min-w-0 flex-col items-center text-center">
             <span
@@ -91,7 +92,7 @@ function SchoolStrip() {
                 height={SCHOOL_LOGO_SIZE}
               />
             </span>
-            <span className="mt-2 font-mono text-sm font-semibold text-text">{code}</span>
+            <span className="mt-2 text-sm font-semibold text-text">{code}</span>
             <span className="text-xs text-balance text-muted max-sm:sr-only">{name}</span>
           </li>
         ))}

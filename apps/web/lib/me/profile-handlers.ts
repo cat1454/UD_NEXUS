@@ -167,6 +167,8 @@ export function isMemberAtPublication(
   );
 }
 
+const ACHIEVEMENT_OUTCOMES = ["AWARDED", "ADVANCED"] as const;
+
 async function loadMyProfile(prisma: PrismaClient, userId: string) {
   const [user, achievements, pblProjects, takeawayCards, registrations, connections] =
     await Promise.all([
@@ -190,7 +192,7 @@ async function loadMyProfile(prisma: PrismaClient, userId: string) {
       prisma.competitionResult.findMany({
         where: {
           status: "PUBLISHED",
-          outcome: { in: ["AWARDED", "ADVANCED"] },
+          OR: [{ outcome: { in: [...ACHIEVEMENT_OUTCOMES] } }, { extraAwards: { some: {} } }],
           publishedAt: { not: null },
           team: { members: { some: { userId } } },
         },
@@ -205,6 +207,10 @@ async function loadMyProfile(prisma: PrismaClient, userId: string) {
           publicSummary: true,
           certificateKey: true,
           publishedAt: true,
+          extraAwards: {
+            select: { id: true, title: true, createdAt: true },
+            orderBy: { createdAt: "asc" },
+          },
           competition: { select: { slug: true, title: true } },
           round: { select: { name: true } },
           team: {
@@ -281,21 +287,38 @@ async function loadMyProfile(prisma: PrismaClient, userId: string) {
     axisChartPublic: user.thinkingAxesPublic,
     achievements: achievements
       .filter((item) => item.team.members.some((m) => isMemberAtPublication(m, item.publishedAt)))
-      .map((row) => ({
-        resultId: row.id,
-        competitionId: row.competitionId,
-        competitionSlug: row.competition.slug,
-        competitionTitle: row.competition.title,
-        roundId: row.roundId,
-        roundName: row.round.name,
-        teamId: row.teamId,
-        teamName: row.team.name,
-        outcome: row.outcome,
-        awardTitle: row.awardTitle,
-        publicSummary: row.publicSummary,
-        certificateKey: row.certificateKey,
-        publishedAt: row.publishedAt?.toISOString() ?? null,
-      })),
+      .flatMap((row) => {
+        const shared = {
+          competitionId: row.competitionId,
+          competitionSlug: row.competition.slug,
+          competitionTitle: row.competition.title,
+          roundId: row.roundId,
+          roundName: row.round.name,
+          teamId: row.teamId,
+          teamName: row.team.name,
+        };
+        const main = {
+          ...shared,
+          resultId: row.id,
+          outcome: row.outcome,
+          awardTitle: row.awardTitle,
+          publicSummary: row.publicSummary,
+          certificateKey: row.certificateKey,
+          publishedAt: row.publishedAt?.toISOString() ?? null,
+        };
+        const extras = row.extraAwards.map((award) => ({
+          ...shared,
+          resultId: award.id,
+          outcome: "AWARDED",
+          awardTitle: award.title,
+          publicSummary: null,
+          certificateKey: null,
+          publishedAt: award.createdAt.toISOString(),
+        }));
+        // Đội dừng bước nhưng có giải phụ thì hồ sơ chỉ ghi giải phụ.
+        const hasMain = ACHIEVEMENT_OUTCOMES.some((outcome) => outcome === row.outcome);
+        return hasMain ? [main, ...extras] : extras;
+      }),
     pblProjects: pblProjects.map(serializePblProject),
     takeawayCards: takeawayCards.map(serializeTakeawayCard),
     thinkingAxes: computeThinkingAxes(registrations),
