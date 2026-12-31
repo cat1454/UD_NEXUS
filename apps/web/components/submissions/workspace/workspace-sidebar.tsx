@@ -1,7 +1,8 @@
 // Cột phải của SC-10: hạn nộp, kiểm tra trước khi nộp, nộp bài và lịch sử phiên bản.
-import type { Dispatch, SetStateAction } from "react";
+import type { KeyboardEvent } from "react";
 
 import { CountdownTimer } from "@/components/ui";
+import { nextTabIndex } from "@/components/ui/tab-keys";
 import type {
   SubmissionDetailResponse,
   TeamSpaceContextResponse,
@@ -19,7 +20,10 @@ interface WorkspaceSidebarProps {
   readonly submission: SubmissionDetailResponse;
   readonly serverNowIso: string;
   readonly activeTab: UtilityTab;
-  readonly onTabChange: Dispatch<SetStateAction<UtilityTab>>;
+  readonly onTabChange: (tab: UtilityTab) => void;
+  readonly onDeadlineReached: () => void;
+  readonly closedReason: string | null;
+  readonly pendingFileReason: string | null;
   readonly editable: boolean;
   readonly hasUnsavedChanges: boolean;
   readonly hasValidationErrors: boolean;
@@ -34,6 +38,8 @@ interface WorkspaceSidebarProps {
   readonly restoreFeedback: RestoreFeedback | null;
   readonly onRestoreVersion: (version: number) => Promise<boolean>;
 }
+
+const TAB_ORDER: readonly UtilityTab[] = ["preflight", "versions"];
 
 function jumpToSection(sectionId: string): void {
   const element = document.getElementById(sectionId);
@@ -52,6 +58,9 @@ export function WorkspaceSidebar({
   serverNowIso,
   activeTab,
   onTabChange,
+  onDeadlineReached,
+  closedReason,
+  pendingFileReason,
   editable,
   hasUnsavedChanges,
   hasValidationErrors,
@@ -66,35 +75,43 @@ export function WorkspaceSidebar({
   restoreFeedback,
   onRestoreVersion,
 }: WorkspaceSidebarProps) {
+  function handleTabKey(event: KeyboardEvent<HTMLDivElement>) {
+    const next = nextTabIndex(event.key, TAB_ORDER.indexOf(activeTab), TAB_ORDER.length);
+    const tab = next === null ? undefined : TAB_ORDER[next];
+    if (tab === undefined) return;
+    event.preventDefault();
+    onTabChange(tab);
+    document.getElementById(`tab-${tab}`)?.focus();
+  }
+
   return (
     <aside
       aria-label="Hạn nộp, kiểm tra trước khi nộp và lịch sử phiên bản"
-      className="space-y-4 lg:sticky lg:top-6"
+      className="flex flex-col gap-4 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)]"
     >
       <CountdownTimer
         deadline={submission.deadlineAt}
         serverTime={serverNowIso}
         label="Hạn nộp vòng thi"
+        compact
+        className="shrink-0"
+        onExpire={onDeadlineReached}
         expiredDescription={`Đã qua mốc ${formatVietnamDateTime(submission.deadlineAt)} theo giờ máy chủ.`}
       />
 
-      <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
+      <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
         <div
           role="tablist"
           aria-label="Công cụ hồ sơ"
-          onKeyDown={(event) => {
-            if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-              event.preventDefault();
-              onTabChange((prev) => (prev === "preflight" ? "versions" : "preflight"));
-            }
-          }}
-          className="grid grid-cols-2 border-b border-border bg-surface-page"
+          onKeyDown={handleTabKey}
+          className="grid shrink-0 grid-cols-2 border-b border-border bg-surface-page"
         >
           <button
             type="button"
             role="tab"
             id="tab-preflight"
             aria-selected={activeTab === "preflight"}
+            tabIndex={activeTab === "preflight" ? 0 : -1}
             aria-controls="panel-preflight"
             onClick={() => onTabChange("preflight")}
             className={`min-h-touch border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors ${
@@ -110,6 +127,7 @@ export function WorkspaceSidebar({
             role="tab"
             id="tab-versions"
             aria-selected={activeTab === "versions"}
+            tabIndex={activeTab === "versions" ? 0 : -1}
             aria-controls="panel-versions"
             onClick={() => onTabChange("versions")}
             className={`min-h-touch border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors ${
@@ -123,7 +141,7 @@ export function WorkspaceSidebar({
           </button>
         </div>
 
-        <div className="p-4 sm:p-5">
+        <div className="min-h-0 p-4 sm:p-5 lg:overflow-y-auto">
           {activeTab === "preflight" ? (
             <div role="tabpanel" id="panel-preflight" aria-labelledby="tab-preflight">
               <PreflightSubmitPanel
@@ -132,6 +150,8 @@ export function WorkspaceSidebar({
                 currentVersion={submission.currentVersion}
                 submittedVersion={submission.submittedVersion}
                 files={submission.files}
+                closedReason={closedReason}
+                pendingFileReason={pendingFileReason}
                 filesChangedAfterPreflight={filesChangedAfterPreflight}
                 hasUnsavedChanges={hasUnsavedChanges}
                 isSavingDraft={isSavingDraft}

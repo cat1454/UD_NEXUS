@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { CONTACT } from "@/components/shell/contact";
+import { CopyButton } from "@/components/ui/copy-button";
 import { actionStyles } from "@/components/ui/action-styles";
 import { Icon } from "@/components/ui/icons";
 import { publicPageMetadata } from "@/lib/seo";
@@ -137,9 +138,12 @@ export default function PartnersPage() {
           <span className="font-medium break-words text-text">{CONTACT.email}</span>. Trang này
           không nhận đăng ký hay thanh toán.
         </p>
-        <a href={MAIL_URL} className={actionStyles("primary")}>
-          Gửi email liên hệ
-        </a>
+        <div className="flex flex-wrap items-center gap-3">
+          <a href={MAIL_URL} className={actionStyles("primary")}>
+            Gửi email liên hệ
+          </a>
+          <CopyButton text={CONTACT.email} label="Sao chép địa chỉ" />
+        </div>
       </section>
     </div>
   );

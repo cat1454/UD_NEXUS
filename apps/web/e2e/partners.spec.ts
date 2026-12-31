@@ -33,12 +33,13 @@ test("khách mở từ chân trang, thấy bảng so sánh, cam kết và cách 
     await expect(main.getByText(commitment)).toBeVisible();
   }
 
-  // Chỉ mở ứng dụng thư: trang không có biểu mẫu, ô nhập hay nút thanh toán.
+  // Chỉ mở ứng dụng thư hoặc sao chép địa chỉ: trang không có biểu mẫu, ô nhập hay nút thanh toán.
   await expect(main.getByRole("link", { name: "Gửi email liên hệ" })).toHaveAttribute(
     "href",
     /^mailto:vanphong\.dhdn@ac\.udn\.vn\?subject=/,
   );
-  await expect(main.locator("form, input, button")).toHaveCount(0);
+  await expect(main.locator("form, input")).toHaveCount(0);
+  await expect(main.getByRole("button")).toHaveText(["Sao chép địa chỉ"]);
 
   const viewport = page.viewportSize()!;
   const size = await page.evaluate(() => ({

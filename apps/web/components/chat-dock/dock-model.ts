@@ -34,6 +34,8 @@ export interface DockState {
 }
 
 export const DOCK_MAX_EXPANDED = 2;
+/** Hẹp hơn mức này thì hai khung cạnh nhau che gần hết trang, nên chỉ mở một khung. */
+export const DOCK_TWO_WINDOWS_QUERY = "(min-width: 1280px)";
 /** Mỗi cuộc trò chuyện giữ một kết nối nhận tin, nên giới hạn số cuộc trong khung nổi. */
 export const DOCK_MAX_ENTRIES = 6;
 export const DOCK_STORAGE_KEY = "ud:chat-dock:v1";

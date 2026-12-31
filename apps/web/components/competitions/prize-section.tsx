@@ -29,6 +29,11 @@ export function PrizeSection({ prizes, competitionId, appearance }: PrizeSection
     ...specials.map((item) => ({ medal: null, item })),
   ];
   const [lead, ...rest] = tiers;
+  const noteList = notes.map((note) => (
+    <p key={note} className="[overflow-wrap:anywhere]">
+      {note}
+    </p>
+  ));
   return (
     <section aria-labelledby="prizes-heading" className="flex min-w-0 flex-col gap-2">
       <div
@@ -68,6 +73,10 @@ export function PrizeSection({ prizes, competitionId, appearance }: PrizeSection
             />
           </div>
         )}
+        {/* Chỉ có ghi chú, chưa khai giải nào: đặt luôn trên nền màu để không còn dải màu trống. */}
+        {lead === undefined && noteList.length > 0 && (
+          <div className="mt-2 flex max-w-[70ch] flex-col gap-1 text-base">{noteList}</div>
+        )}
       </div>
 
       {rest.length > 0 && (
@@ -99,14 +108,8 @@ export function PrizeSection({ prizes, competitionId, appearance }: PrizeSection
         </ul>
       )}
 
-      {notes.length > 0 && (
-        <div className="flex flex-col gap-1 pt-2 text-sm text-muted">
-          {notes.map((note) => (
-            <p key={note} className="[overflow-wrap:anywhere]">
-              {note}
-            </p>
-          ))}
-        </div>
+      {lead !== undefined && noteList.length > 0 && (
+        <div className="flex flex-col gap-1 pt-2 text-sm text-muted">{noteList}</div>
       )}
     </section>
   );

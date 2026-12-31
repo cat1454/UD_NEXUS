@@ -298,9 +298,18 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
                         slug={team.competition.slug}
                         bannerUrl={team.competition.bannerUrl}
                         appearance={team.competition.appearance}
-                        size="lg"
+                        size="md"
                       />
                       <div className="flex min-w-0 flex-col gap-2">
+                        <h3 className="text-xl font-semibold text-text">
+                          <Link
+                            href={{ pathname: `/teams/${team.teamId}` }}
+                            className="inline-flex min-h-touch max-w-full min-w-0 items-center underline-offset-4 transition-colors duration-(--duration-fast) [overflow-wrap:anywhere] group-hover:text-primary hover:underline md:min-h-target"
+                          >
+                            {team.name}
+                          </Link>
+                        </h3>
+
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
                           <StatusBadge
                             status={team.status}
@@ -312,26 +321,11 @@ export function TeamHubView({ initialIdentity, initialTeams }: TeamHubViewProps)
                           <span className="font-medium text-text">
                             {formatTeamMemberRole(team.myRole)}
                           </span>
-                          {sourceLabel !== null && (
-                            <>
-                              <span aria-hidden="true" className="text-border">
-                                ·
-                              </span>
-                              <span>{sourceLabel}</span>
-                            </>
-                          )}
                         </div>
 
-                        <h3 className="text-xl font-semibold text-text">
-                          <Link
-                            href={{ pathname: `/teams/${team.teamId}` }}
-                            className="inline-flex min-h-touch items-center underline-offset-4 transition-colors duration-(--duration-fast) group-hover:text-primary hover:underline md:min-h-target"
-                          >
-                            {team.name}
-                          </Link>
-                        </h3>
-
-                        <p className="text-sm text-muted">{team.competition.title}</p>
+                        <p className="text-sm text-muted [overflow-wrap:anywhere]">
+                          {[team.competition.title, sourceLabel].filter(Boolean).join(" · ")}
+                        </p>
 
                         <dl className="mt-1 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
                           <div className="flex items-center gap-1.5">

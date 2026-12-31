@@ -160,32 +160,10 @@ export function CompetitionCard({ competition, serverTime, serverOffsetMs }: Com
                   </time>
                 </span>
 
-                {isUrgent ? (
-                  <span
-                    aria-hidden="true"
-                    className={cx(
-                      "inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-semibold",
-                      snapshot.tone === "critical"
-                        ? "bg-danger-subtle text-danger"
-                        : "bg-warning-subtle text-warning",
-                    )}
-                  >
-                    <Icon
-                      name="clock"
-                      className={
-                        snapshot.tone === "critical"
-                          ? "size-3.5 text-danger"
-                          : "size-3.5 text-warning-strong"
-                      }
-                    />
-                    <span>{snapshot.statusLabel}</span>
+                {deadlineText !== null && (
+                  <span aria-hidden="true" className="text-sm text-muted">
+                    Hạn: {deadlineText}
                   </span>
-                ) : (
-                  deadlineText !== null && (
-                    <span aria-hidden="true" className="text-xs text-muted sm:text-sm">
-                      Hạn: {deadlineText}
-                    </span>
-                  )
                 )}
               </div>
 

@@ -252,7 +252,7 @@ describe("CompetitionCard (SC-01)", () => {
     expect(markup).toContain('data-warning="true"');
     expect(markup).toContain("<svg");
     expect(markup).toContain("Còn");
-    expect(markup).toContain("Dưới 72 giờ");
+    expect(markup).toContain("Hạn: 19:00 18/12/2026 (GMT+7)");
     expect(markup).toContain('aria-live="polite"');
 
     // 3. Yêu cầu liên trường & quy mô đội
@@ -297,7 +297,6 @@ describe("CompetitionCard (SC-01)", () => {
     expect(markup).toContain('aria-valuenow="0"');
     expect(markup).toContain("width:0%");
     expect(markup).toContain('data-warning="false"');
-    expect(markup).not.toContain("Dưới 72 giờ");
     expect(markup).not.toContain("bg-warning");
 
     // Kiểm tra tương tự trên CompetitionDeadlineCell (chế độ Bảng) có aria-live="polite" và chưa cảnh báo

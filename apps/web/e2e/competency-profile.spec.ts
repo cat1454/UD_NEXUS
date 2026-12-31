@@ -54,7 +54,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
     await expect(axesSection.getByRole("columnheader", { name: "Trục tư duy" })).toBeAttached();
 
     const pblSection = main.locator("section", {
-      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
+      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
     });
     await expect(pblSection).toBeVisible();
 
@@ -187,7 +187,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
 
     const main = page.getByRole("main");
     const pblSection = main.locator("section", {
-      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
+      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
     });
     await expect(pblSection).toBeVisible();
 
@@ -221,7 +221,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
     await page.reload();
     await expect(page.getByText("Không tìm thấy nội dung")).toHaveCount(0);
     const reloadedPblSection = main.locator("section", {
-      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
+      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
     });
     const editedItem = reloadedPblSection.locator("li", { hasText: editedTitle });
     await expect(editedItem).toBeVisible();
@@ -239,7 +239,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
     await expect(
       main
         .locator("section", {
-          has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
+          has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
         })
         .locator("li", { hasText: editedTitle }),
     ).toHaveCount(0);
@@ -320,7 +320,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
 
     const main = page.getByRole("main");
     const pblSection = main.locator("section", {
-      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
+      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
     });
     const addButton = pblSection.getByRole("button", { name: "+ Thêm đồ án", exact: true });
     await addButton.focus();
@@ -405,7 +405,7 @@ test.describe("Hồ sơ năng lực SC-06 (/me)", () => {
     expect(longUrl.length).toBeGreaterThanOrEqual(120);
 
     const pblSection = main.locator("section", {
-      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần \(PBL\)/ }),
+      has: page.getByRole("heading", { level: 2, name: /Đồ án học phần PBL/ }),
     });
     await pblSection.getByRole("button", { name: "+ Thêm đồ án", exact: true }).click();
     const dialog = page.getByRole("dialog");

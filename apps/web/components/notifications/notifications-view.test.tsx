@@ -1,11 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  NotificationsView,
-  formatNotificationTime,
-  safeNotificationLink,
-} from "./notifications-view";
+import { formatNotificationTime, safeNotificationLink } from "./notification-api";
+import { NotificationsView } from "./notifications-view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 

@@ -1,17 +1,17 @@
 "use client";
 // Bộ lọc của Bảng tin ở cột trái từ xl (design-system.md §13); dưới xl dùng hàng lọc ngay trên danh sách.
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { CompetitionLogo } from "@/components/competitions/competition-logo";
 import { cx } from "@/components/ui/cx";
 import type { CompetitionAppearance } from "@/lib/competitions/appearance";
 
-import type { FeedSort } from "./feed-model";
+import { shortFilterList, type FeedSort } from "./feed-model";
 
 export interface FeedFilterCompetition {
   readonly id: string;
   readonly title: string;
-  readonly slug: string;
+  readonly slug?: string;
   readonly bannerUrl?: string | null;
   readonly appearance?: CompetitionAppearance;
 }
@@ -35,6 +35,10 @@ export function FeedFilterColumn({
   onSort,
 }: FeedFilterColumnProps) {
   const sortId = useId();
+  const [isExpanded, setIsExpanded] = useState(false);
+  const shortList = shortFilterList(competitions, selectedId);
+  const shown = isExpanded ? competitions : shortList;
+  const hiddenCount = competitions.length - shortList.length;
   const rowStyle = (isSelected: boolean) =>
     cx(
       ROW,
@@ -54,18 +58,19 @@ export function FeedFilterColumn({
         >
           Tất cả
         </button>
-        {competitions.map((competition) => (
+        {shown.map((competition) => (
           <button
             key={competition.id}
             type="button"
             aria-pressed={selectedId === competition.id}
+            title={competition.title}
             onClick={() => onSelect(competition.id)}
             className={rowStyle(selectedId === competition.id)}
           >
             <CompetitionLogo
               id={competition.id}
               title={competition.title}
-              slug={competition.slug}
+              slug={competition.slug ?? ""}
               bannerUrl={competition.bannerUrl}
               appearance={competition.appearance}
               size="sm"
@@ -73,6 +78,16 @@ export function FeedFilterColumn({
             <span className="line-clamp-2 min-w-0">{competition.title}</span>
           </button>
         ))}
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            aria-expanded={isExpanded}
+            onClick={() => setIsExpanded((value) => !value)}
+            className="min-h-touch self-start text-sm font-semibold text-primary hover:underline"
+          >
+            {isExpanded ? "Thu gọn" : `Xem thêm ${hiddenCount} cuộc thi`}
+          </button>
+        )}
       </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={sortId} className="text-sm font-semibold text-text">

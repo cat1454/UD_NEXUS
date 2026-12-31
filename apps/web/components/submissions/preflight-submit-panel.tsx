@@ -20,6 +20,8 @@ import {
 } from "@/lib/submissions/workspace-model";
 import type { SubmissionStatus } from "@ud-nexus/core";
 
+import { resolveSubmitDisabledReason } from "./workspace/submit-gate";
+
 export interface PreflightSubmitPanelProps {
   readonly team: TeamSpaceContextResponse;
   readonly submissionStatus: SubmissionStatus;
@@ -27,6 +29,10 @@ export interface PreflightSubmitPanelProps {
   readonly submittedVersion: number | null;
   readonly files?: readonly SubmissionFileItem[];
   readonly filesChangedAfterPreflight?: boolean;
+  /** Lý do hồ sơ chỉ đọc; có giá trị thì không mời nộp. */
+  readonly closedReason?: string | null;
+  /** Lý do chờ khi tệp đang tải lên hoặc đang xóa. */
+  readonly pendingFileReason?: string | null;
   readonly hasUnsavedChanges: boolean;
   readonly isSavingDraft: boolean;
   readonly restoringVersion: number | null;
@@ -101,7 +107,7 @@ function PreflightCheckRow({
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className={`text-xs font-semibold ${statusTextColor}`}>{statusText}</p>
           <p className="font-medium text-text">{item.message}</p>
-          {item.hint && <p className="text-xs text-muted">{item.hint}</p>}
+          {item.hint && <p className="text-sm text-muted">{item.hint}</p>}
           {showNonCleanFiles && (
             <ul
               data-testid="preflight-non-clean-files"
@@ -134,7 +140,7 @@ function PreflightCheckRow({
           {target.href ? (
             <Link
               href={{ pathname: target.href }}
-              className="inline-flex min-h-touch items-center gap-1 text-xs font-semibold text-primary underline underline-offset-2 hover:text-primary-hover md:min-h-target"
+              className="inline-flex min-h-touch items-center gap-1 text-sm font-semibold text-primary underline underline-offset-2 hover:text-primary-hover md:min-h-target"
             >
               <span>{target.label}</span>
               <Icon name="arrow-right" className="size-3.5" />
@@ -143,7 +149,7 @@ function PreflightCheckRow({
             <button
               type="button"
               onClick={() => onJumpToSection(target.sectionId!)}
-              className="inline-flex min-h-touch items-center gap-1 text-xs font-semibold text-primary underline underline-offset-2 hover:text-primary-hover md:min-h-target"
+              className="inline-flex min-h-touch items-center gap-1 text-sm font-semibold text-primary underline underline-offset-2 hover:text-primary-hover md:min-h-target"
             >
               <span>{target.label}</span>
               <Icon name="arrow-right" className="size-3.5" />
@@ -162,6 +168,8 @@ export function PreflightSubmitPanel({
   submittedVersion,
   files = [],
   filesChangedAfterPreflight = false,
+  closedReason = null,
+  pendingFileReason = null,
   hasUnsavedChanges,
   isSavingDraft,
   restoringVersion,
@@ -197,43 +205,26 @@ export function PreflightSubmitPanel({
       preflightResult.checkedVersion !== currentVersion ||
       filesChangedAfterPreflight);
 
-  function resolveSubmitDisabledReason(): string | undefined {
-    if (!isLeader) {
-      return "Chỉ Trưởng nhóm mới có quyền nộp bài chính thức.";
-    }
-    if (team.status === "WITHDRAWN") {
-      return "Đội đã rút khỏi cuộc thi nên không thể nộp bài.";
-    }
-    if (submissionStatus === "UNDER_REVIEW") {
-      return "Hồ sơ đang trong giai đoạn xét duyệt/chấm điểm.";
-    }
-    if (submissionStatus === "LINK_FIX_REQUIRED") {
-      return "Hồ sơ đang trong giai đoạn sửa đường dẫn lỗi.";
-    }
-    if (restoringVersion !== null) {
-      return "Đang khôi phục phiên bản, vui lòng chờ hoàn tất.";
-    }
-    if (isSavingDraft) {
-      return "Đang lưu bản nháp, vui lòng chờ hoàn tất trước khi nộp.";
-    }
-    if (hasValidationErrors) {
-      return "Hãy sửa đường dẫn chưa đúng định dạng https:// trước khi nộp.";
-    }
-    if (hasUnsavedChanges) {
-      return "Lưu thay đổi hiện tại trước khi xác nhận nộp bài chính thức.";
-    }
-    if (isPreflightStale) {
-      return filesChangedAfterPreflight
-        ? `Tệp đính kèm đã thay đổi sau lần kiểm tra bản #${preflightResult.checkedVersion}. Hãy kiểm tra lại trước khi nộp.`
-        : `Nội dung đã thay đổi sau lần kiểm tra bản #${preflightResult.checkedVersion}. Hãy kiểm tra lại trước khi nộp.`;
-    }
-    if (preflightResult !== null && !preflightResult.passed) {
-      return `Còn ${blockingCount} mục chưa đạt yêu cầu trước khi nộp.`;
-    }
-    return undefined;
-  }
+  const submitDisabledReason = resolveSubmitDisabledReason({
+    isLeader,
+    teamStatus: team.status,
+    submissionStatus,
+    closedReason,
+    pendingFileReason,
+    restoring: restoringVersion !== null,
+    savingDraft: isSavingDraft,
+    hasValidationErrors,
+    hasUnsavedChanges,
+    filesChangedAfterPreflight,
+    currentVersion,
+    preflight: preflightResult,
+    blockingCount,
+  });
 
-  const submitDisabledReason = resolveSubmitDisabledReason();
+  // Điều kiện nộp đổi trong lúc hộp xác nhận đang mở (tệp đổi, chạm hạn): đóng hộp, lý do hiện dưới nút.
+  if (confirmedVersion !== null && submitDisabledReason !== undefined && !submitLoading) {
+    setConfirmedVersion(null);
+  }
 
   async function handleConfirmSubmit() {
     if (confirmedVersion === null) return;
@@ -262,7 +253,7 @@ export function PreflightSubmitPanel({
                   : "Đội đã đủ quy mô dự thi"
                 : "Đội chưa đủ điều kiện dự thi"}
             </p>
-            <p className="text-xs text-muted">
+            <p className="text-sm text-muted">
               {team.eligibility.memberCount}/{team.competition.minTeamSize}–
               {team.competition.maxTeamSize} thành viên
               {requiresInterSchool
@@ -272,7 +263,7 @@ export function PreflightSubmitPanel({
             {!team.eligibility.eligible && (
               <Link
                 href={{ pathname: `/teams/${team.teamId}` }}
-                className="inline-flex min-h-touch items-center gap-1 text-xs font-semibold text-primary underline underline-offset-2 hover:text-primary-hover md:min-h-target"
+                className="inline-flex min-h-touch items-center gap-1 text-sm font-semibold text-primary underline underline-offset-2 hover:text-primary-hover md:min-h-target"
               >
                 <span>Bổ sung thành viên tại Không gian đội</span>
                 <Icon name="arrow-right" className="size-3.5" />
@@ -297,7 +288,7 @@ export function PreflightSubmitPanel({
                   ? "Đang lưu bản nháp"
                   : hasValidationErrors
                     ? "Sửa đường dẫn lỗi trước"
-                    : undefined
+                    : (pendingFileReason ?? undefined)
             }
             onClick={() => {
               void onRunPreflight();
@@ -323,7 +314,7 @@ export function PreflightSubmitPanel({
               <div
                 role="status"
                 data-testid="preflight-stale-notice"
-                className="flex items-start gap-2 rounded-md border border-warning-strong/50 bg-warning-subtle px-3 py-2 text-xs text-warning"
+                className="flex items-start gap-2 rounded-md border border-warning-strong/50 bg-warning-subtle px-3 py-2 text-sm text-warning"
               >
                 <Icon name="alert" className="mt-0.5 size-4 shrink-0 text-warning-strong" />
                 <span>
@@ -351,7 +342,9 @@ export function PreflightSubmitPanel({
                 {preflightResult.passed
                   ? warningCount > 0
                     ? `Đủ điều kiện nộp bản #${preflightResult.checkedVersion} (${warningCount} cảnh báo cần lưu ý)`
-                    : `Đã đạt mọi điều kiện nộp (bản #${preflightResult.checkedVersion})`
+                    : closedReason !== null
+                      ? `Bản #${preflightResult.checkedVersion} đạt các mục kiểm tra`
+                      : `Đã đạt mọi điều kiện nộp (bản #${preflightResult.checkedVersion})`
                   : `Chưa đủ điều kiện nộp (${blockingCount} mục chặn nộp)`}
               </span>
             </div>
@@ -369,7 +362,7 @@ export function PreflightSubmitPanel({
             </ul>
           </div>
         ) : (
-          <p className="text-xs leading-relaxed text-muted">
+          <p className="text-sm leading-relaxed text-muted">
             Bấm &ldquo;Kiểm tra trước khi nộp&rdquo; để biết quy mô đội,{" "}
             {requiresInterSchool ? "điều kiện liên trường, " : ""}tệp và đường dẫn đã đủ điều kiện
             chưa.
@@ -377,7 +370,7 @@ export function PreflightSubmitPanel({
         )}
       </div>
 
-      <div className="space-y-3 border-t border-border pt-4">
+      <div className="space-y-3 border-t border-border bg-surface pt-4 lg:sticky lg:-bottom-5 lg:-mb-5 lg:pb-5">
         {submitSuccessMessage && (
           <div
             role="status"
@@ -399,6 +392,29 @@ export function PreflightSubmitPanel({
           />
         ) : null}
 
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+          <dt className="text-muted">Bản hiện tại</dt>
+          <dd className="text-right font-medium text-text tabular-nums">#{currentVersion}</dd>
+          <dt className="text-muted">Lần kiểm tra</dt>
+          <dd className="text-right font-medium text-text tabular-nums">
+            {preflightResult === null
+              ? "Chưa kiểm tra"
+              : isPreflightStale
+                ? `Bản #${preflightResult.checkedVersion}, cần kiểm tra lại`
+                : `Bản #${preflightResult.checkedVersion}`}
+          </dd>
+          <dt className="text-muted">Tệp đính kèm</dt>
+          <dd className="text-right font-medium text-text tabular-nums">
+            {pendingFileReason !== null
+              ? "Đang xử lý"
+              : files.length === 0
+                ? "Chưa có"
+                : nonCleanFiles.length > 0
+                  ? `${files.length} tệp, ${nonCleanFiles.length} chưa đạt`
+                  : `${files.length} tệp`}
+          </dd>
+        </dl>
+
         <Button
           variant="cta"
           size="md"
@@ -411,7 +427,7 @@ export function PreflightSubmitPanel({
         </Button>
 
         {submittedVersion !== null && currentVersion > submittedVersion && (
-          <p className="text-xs leading-relaxed text-muted">
+          <p className="text-sm leading-relaxed text-muted">
             Bản đã nộp chính thức hiện là <strong className="text-text">#{submittedVersion}</strong>
             . Bản nháp mới hơn (<strong className="text-text">#{currentVersion}</strong>) chỉ thay
             thế bản chính thức khi Trưởng nhóm bấm nộp lại trước hạn.

@@ -228,7 +228,7 @@ export function MessagesMenu({
             <Link
               href="/connections"
               onClick={() => setOpen(false)}
-              className="flex min-h-12 items-center justify-center border-t border-border text-sm font-semibold text-primary hover:bg-surface-sunken"
+              className="flex min-h-12 items-center justify-center border-t border-border bg-surface-sunken text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
             >
               Xem tất cả
             </Link>

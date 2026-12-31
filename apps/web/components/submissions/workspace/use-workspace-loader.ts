@@ -17,6 +17,7 @@ import {
   areDraftContentsEqual,
   buildDraftContentFromServer,
 } from "@/lib/submissions/workspace-model";
+import { isDeadlinePassed } from "./submit-gate";
 import type { LoadVersions } from "./use-submission-versions";
 
 import type { WorkspaceSession } from "./use-workspace-session";
@@ -47,7 +48,9 @@ export function useWorkspaceLoader(
     setLocalRecoveryOffer,
     setLockNotice,
     setSessionExpired,
+    setServerReportedDeadlinePassed,
     setFilesChangedAfterPreflight,
+    syncServerClock,
   } = session;
 
   const reloadTriggerRef = useRef(0);
@@ -68,6 +71,7 @@ export function useWorkspaceLoader(
       setLockNotice(null);
       setSessionExpired(false);
       setLoadState({ status: "ready", team, submission });
+      setServerReportedDeadlinePassed(isDeadlinePassed(submission.deadlineAt, syncServerClock()));
       if (preflightFiles.hasChecked()) {
         setFilesChangedAfterPreflight(preflightFiles.isOutdated(submission.files));
       }
@@ -98,8 +102,10 @@ export function useWorkspaceLoader(
       setLockNotice,
       setSaveUiState,
       setServerContent,
+      setServerReportedDeadlinePassed,
       setSessionExpired,
       submissionRef,
+      syncServerClock,
     ],
   );
 

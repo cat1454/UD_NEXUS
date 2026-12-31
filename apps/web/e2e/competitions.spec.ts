@@ -109,7 +109,7 @@ test("SC-01 hiển thị đủ 4 chỉ số, cảnh báo < 72h và đạt chuẩ
   await expect(cardLink).toHaveAttribute("href", "/competitions/ud-hackathon-xanh-2026");
 
   // Cảnh báo < 72 giờ có cả biểu tượng và chữ
-  await expect(page.getByText("Dưới 72 giờ")).toBeVisible();
+  await expect(page.locator('article [data-tone="warning"]').getByText(/^Hạn: /)).toBeVisible();
   await expect(page.getByText("Bắt buộc ≥ 2 trường · Quy mô 3–5 thành viên").first()).toBeVisible();
   await expect(page.getByText(/Phiên ghép đội kế tiếp:.*GMT\+7/).first()).toBeVisible();
 
@@ -347,7 +347,7 @@ test("SC-01 cập nhật cảnh báo đúng lúc khi đi qua ngưỡng 72 giờ 
 
   await page.clock.runFor(1_000);
   await expect(cardTimer).toHaveAttribute("data-tone", "warning");
-  await expect(cardTimer).toContainText("Dưới 72 giờ");
+  await expect(cardTimer).toContainText("Hạn: ");
   await expect(cardTimer.getByRole("progressbar")).toHaveAttribute("data-warning", "true");
   expect(apiCalls).toBe(1);
 
@@ -454,7 +454,7 @@ test("SC-01 hiển thị đủ 4 mốc thanh tiến trình 72h trên Thẻ, đ�
   await expect(card36h.locator("[data-milestone]")).toHaveAttribute("data-tone", "warning");
   await expect(card36h.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
   await expect(card36h.getByRole("progressbar")).toHaveAttribute("data-warning", "true");
-  await expect(card36h).toContainText("Dưới 72 giờ");
+  await expect(card36h).toContainText("Hạn: ");
 
   const cardExpired = page.locator("article", { hasText: "Cuộc thi Mốc hết hạn" });
   await expect(cardExpired.locator("[data-milestone]")).toHaveAttribute("data-tone", "expired");

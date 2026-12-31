@@ -632,7 +632,8 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
                       ? undefined
                       : "Đang kết nối. Bạn cứ soạn trước, gửi được ngay khi có mạng."
                   }
-                  hint="Enter để gửi, Shift+Enter xuống dòng. Không gửi số điện thoại, email hay đường dẫn cá nhân."
+                  hint="Không gửi số điện thoại, email hay đường dẫn cá nhân."
+                  showShortcuts
                 />
               )}
             </section>
@@ -710,8 +711,7 @@ export function Discussion({ roomId, initialRoom, onNonDiscussing }: DiscussionP
                 <h2 className="text-base text-text">Ý đã ghim ({pinnedMessages.length})</h2>
                 {pinnedMessages.length === 0 ? (
                   <p className="text-sm text-muted">
-                    Mở nút &ldquo;⋯&rdquo; cạnh một tin rồi chọn Ghim ý. Ý đã ghim sẽ nằm trong Thẻ
-                    tổng kết của bạn.
+                    Chọn &ldquo;⋯&rdquo; cạnh một tin rồi Ghim ý để đưa vào Thẻ tổng kết.
                   </p>
                 ) : (
                   <PinnedList messages={pinnedMessages} />

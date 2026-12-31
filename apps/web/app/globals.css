@@ -269,6 +269,8 @@ h1 {
 
   /* Trang chừa thêm đáy cho nút Tin nhắn: cột đứng yên ngắn lại để không bị đẩy lên ở cuối trang. */
   html[data-chat-dock="on"] {
+    /* Phần tử nhận focus ở đáy trang dừng phía trên nút Tin nhắn thay vì nằm dưới nút. */
+    scroll-padding-bottom: 5.5rem;
     --pinned-pane-gap: 11rem;
   }
 }

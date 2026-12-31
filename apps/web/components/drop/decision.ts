@@ -30,8 +30,12 @@ export function choiceOptionDescription(choice: DropChoiceValue, side: string): 
  * Quy tắc chung của bước lựa chọn (packages/core `decideDropOutcome`): kết quả là lựa chọn thấp hơn
  * của hai người quyết định theo thứ tự Kết thúc < Lưu kết nối < Lộ diện; chưa chọn tính là Kết thúc.
  */
-export const DROP_CHOICE_RULE =
-  "Không ai thấy bạn chọn gì. Hai bạn chọn khác nhau thì lấy mức nhẹ hơn, theo thứ tự: Kết thúc, Lưu kết nối, Lập đội.";
+/** Quy tắc của bước chọn, mỗi dòng một hệ quả. */
+export const DROP_CHOICE_RULES = [
+  "Bên kia không thấy bạn chọn gì.",
+  "Hai bên chọn khác nhau thì lấy mức nhẹ hơn, theo thứ tự: Kết thúc, Lưu kết nối, Lập đội.",
+  "Hết giờ mà chưa chọn thì tính là Kết thúc.",
+] as const;
 
 export function choiceLabel(choice: DropChoiceValue, side: string): string {
   if (choice === "REVEAL") return revealLabel(side);
