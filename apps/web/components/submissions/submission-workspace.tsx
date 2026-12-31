@@ -10,9 +10,13 @@ import {
   validateLinkValues,
 } from "@/lib/submissions/workspace-model";
 
+import { formatRoundLabel } from "@/lib/rounds/round-label";
+
 import { SubmissionEditorFields } from "./submission-editor-fields";
 import { SubmissionWorkspaceHeader } from "./submission-workspace-header";
+import { describePendingFileChange, isDeadlinePassed } from "./workspace/submit-gate";
 import type { UtilityTab } from "./workspace/types";
+import { useDeadlineRecheck } from "./workspace/use-deadline-recheck";
 import { useDraftEditing } from "./workspace/use-draft-editing";
 import { useDraftSave } from "./workspace/use-draft-save";
 import { useFieldLocks } from "./workspace/use-field-locks";
@@ -43,7 +47,10 @@ export function SubmissionWorkspace({
   serverNowIso,
   autosaveDebounceMs = AUTOSAVE_DEBOUNCE_MS,
 }: SubmissionWorkspaceProps) {
-  const { session, loadState, content, saveUiState, ...view } = useWorkspaceSession(currentUserId);
+  const { session, loadState, clockIso, content, saveUiState, ...view } = useWorkspaceSession(
+    currentUserId,
+    serverNowIso,
+  );
   const [activeTab, setActiveTab] = useState<UtilityTab>("preflight");
   const target = { teamId, roundId, currentUserId };
 
@@ -51,6 +58,8 @@ export function SubmissionWorkspace({
   const history = useSubmissionVersions(session);
   const { loadVersions } = history;
   const { hydrateWorkspace, retryLoad } = useWorkspaceLoader(session, target, loadVersions);
+
+  const handleDeadlineReached = useDeadlineRecheck(session, { teamId, roundId });
 
   // Tính quyền chỉnh sửa theo dữ liệu máy chủ
   const editability =
@@ -62,7 +71,9 @@ export function SubmissionWorkspace({
             loadState.team.currentRound?.id === roundId
               ? loadState.team.currentRound.status
               : undefined,
-          serverReportedDeadlinePassed: view.serverReportedDeadlinePassed,
+          serverReportedDeadlinePassed:
+            view.serverReportedDeadlinePassed ||
+            isDeadlinePassed(loadState.submission.deadlineAt, clockIso),
         })
       : { editable: false, reason: null };
 
@@ -87,7 +98,13 @@ export function SubmissionWorkspace({
   const files = useSubmissionFiles(session, target);
   const { restoringVersion, restoreFeedback, resetRestoreFeedback, handleRestoreVersion } =
     useVersionRestore(session, { currentUserId, performSave, loadVersions });
-  const preflight = usePreflightSubmit(session, { teamId, roundId, performSave, loadVersions });
+  const preflight = usePreflightSubmit(session, {
+    teamId,
+    roundId,
+    performSave,
+    loadVersions,
+    isFileChangePending: files.isFileChangePending,
+  });
   const { reloadingLatest, handleReloadLatest } = useReloadLatest(
     session,
     target,
@@ -116,7 +133,7 @@ export function SubmissionWorkspace({
   const hasUnsavedChanges = !areDraftContentsEqual(content, view.serverContent);
   const roundLabel =
     team.currentRound?.id === roundId
-      ? `Vòng ${team.currentRound.seq}: ${team.currentRound.name}`
+      ? formatRoundLabel(team.currentRound.seq, team.currentRound.name)
       : "Hồ sơ vòng thi";
   const saveManually = () => {
     void performSave("MANUAL");
@@ -191,7 +208,15 @@ export function SubmissionWorkspace({
         <WorkspaceSidebar
           team={team}
           submission={submission}
-          serverNowIso={serverNowIso}
+          serverNowIso={clockIso}
+          onDeadlineReached={() => {
+            void handleDeadlineReached();
+          }}
+          closedReason={editability.reason}
+          pendingFileReason={describePendingFileChange({
+            uploading: files.fileState.uploading,
+            deleting: files.fileState.deletingFileId !== null,
+          })}
           activeTab={activeTab}
           onTabChange={setActiveTab}
           editable={editability.editable}

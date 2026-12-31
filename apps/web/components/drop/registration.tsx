@@ -29,6 +29,7 @@ import {
   DROP_FILTER_REASON_MESSAGES,
   DROP_SESSION_STATUS_LABELS,
   DROP_STATEMENT_MAX,
+  DROP_STATEMENT_MIN,
   dropCountdownTarget,
   dropSessionBadgeStatus,
   evaluateDraftFilter,
@@ -49,10 +50,11 @@ import {
   type RegistrationBannerTone,
   type RegistrationStep,
 } from "./registration-status";
+import { withDraft, type RegistrationDraft, type RegistrationDrafts } from "./registration-drafts";
 import { SessionCountdown } from "./session-countdown";
 
 const fieldClass =
-  "mt-2 block min-h-touch w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text enabled:hover:border-primary focus:border-primary disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-muted";
+  "mt-2 block min-h-touch w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text placeholder:text-muted placeholder:opacity-100 enabled:hover:border-primary focus:border-primary disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-muted";
 const base = "/api/v1/drop-sessions";
 
 export interface RegistrationProps {
@@ -86,6 +88,7 @@ export function Registration({
   );
   const [selectedId, setSelectedId] = useState(initialExtraSession?.sessionId ?? "");
   const [pickedByUser, setPickedByUser] = useState(false);
+  const [drafts, setDrafts] = useState<RegistrationDrafts>({});
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [latestServerNow, setLatestServerNow] = useState(serverNowIso);
@@ -239,7 +242,7 @@ export function Registration({
                         </strong>
                         {s.isTrial && <TrialChip />}
                       </span>
-                      <span className="line-clamp-1 text-sm text-muted md:line-clamp-2">
+                      <span className={cx("text-sm text-muted", !isSelected && "line-clamp-2")}>
                         {title}
                       </span>
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -250,6 +253,11 @@ export function Registration({
                         {s.myRegistration && (
                           <span className="text-sm font-medium text-text">
                             {s.myRegistration.confirmedAt ? "Bạn đã xác nhận" : "Bạn đã lưu nháp"}
+                          </span>
+                        )}
+                        {!isSelected && drafts[s.sessionId] !== undefined && (
+                          <span className="text-sm font-medium text-warning">
+                            Có nội dung chưa lưu
                           </span>
                         )}
                       </span>
@@ -269,6 +277,10 @@ export function Registration({
               teams={teams.filter((t) => t.competitionId === current.competitionId)}
               initialTeamId={initialTeamId}
               focusOnMount={pickedByUser}
+              initialDraft={drafts[current.sessionId]}
+              onDraftChange={(draft) =>
+                setDrafts((old) => withDraft(old, current.sessionId, draft))
+              }
               refreshSessions={() => setRetry((v) => v + 1)}
             />
           )}
@@ -286,6 +298,9 @@ interface EditorProps {
   readonly initialTeamId?: string;
   /** Người dùng vừa chọn phiên: trên điện thoại cuộn tới biểu mẫu và đặt focus vào tiêu đề. */
   readonly focusOnMount: boolean;
+  /** Nội dung viết dở của chính phiên này từ lần mở trước trong trang. */
+  readonly initialDraft?: RegistrationDraft;
+  readonly onDraftChange: (draft: RegistrationDraft | null) => void;
   readonly refreshSessions: () => void;
 }
 
@@ -400,17 +415,21 @@ function Editor({
   teams,
   initialTeamId,
   focusOnMount,
+  initialDraft,
+  onDraftChange,
   refreshSessions,
 }: EditorProps) {
   const [mine, setMine] = useState<DropMyRegistration | null | undefined>(
     s.myRegistration ? undefined : null,
   );
-  const [team, setTeam] = useState(() =>
-    initialTeamId && teams.some((t) => t.id === initialTeamId) ? initialTeamId : "",
+  const [team, setTeam] = useState(
+    () =>
+      initialDraft?.team ??
+      (initialTeamId && teams.some((t) => t.id === initialTeamId) ? initialTeamId : ""),
   );
-  const [axis, setAxis] = useState("TECH_DATA");
-  const [second, setSecond] = useState("");
-  const [statement, setStatement] = useState("");
+  const [axis, setAxis] = useState(initialDraft?.axis ?? "TECH_DATA");
+  const [second, setSecond] = useState(initialDraft?.second ?? "");
+  const [statement, setStatement] = useState(initialDraft?.statement ?? "");
   const [busy, setBusy] = useState<"" | "save" | "confirm" | "cancel">("");
   const [consentBusy, setConsentBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -431,7 +450,7 @@ function Editor({
   const errorsId = `${ids}-errors`;
   const teamHintId = `${ids}-team-hint`;
   const hydratedRef = useRef(false);
-  const dirtyRef = useRef(false);
+  const dirtyRef = useRef(initialDraft !== undefined);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const statementRef = useRef<HTMLTextAreaElement>(null);
   const saveButton = useRef<HTMLButtonElement | null>(null);
@@ -451,6 +470,16 @@ function Editor({
     heading.focus({ preventScroll: true });
     heading.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
   }, [focusOnMount]);
+
+  function edit(changes: Partial<RegistrationDraft>) {
+    const next = { team, axis, second, statement, ...changes };
+    dirtyRef.current = true;
+    setTeam(next.team);
+    setAxis(next.axis);
+    setSecond(next.second);
+    setStatement(next.statement);
+    onDraftChange(next);
+  }
 
   const hydrateFromMine = useCallback((m: DropMyRegistration, force = false) => {
     setMine(m);
@@ -630,6 +659,7 @@ function Editor({
     }
 
     dirtyRef.current = false;
+    onDraftChange(null);
     setShowErrors(false);
     setMessage(confirm ? "Đã xác nhận tham gia." : "Đã lưu nhận định.");
     // Đọc xong bản đăng ký mới mở lại nút, nếu không lần bấm kế tiếp sẽ tạo trùng (409).
@@ -658,6 +688,7 @@ function Editor({
     }
     hydratedRef.current = false;
     dirtyRef.current = false;
+    onDraftChange(null);
     setMine(null);
     setStatement("");
     setSecond("");
@@ -718,9 +749,8 @@ function Editor({
           {s.prompt ?? "Đề bài tình huống"}
         </h2>
         <p className="text-sm text-muted">
-          Mở phiên <strong className="text-text">{formatSessionWhen(s.startsAt, nowMs)}</strong>
-          <span aria-hidden="true"> · </span>
-          Sửa và xác nhận tới <strong className="text-text">{confirmByText} (GMT+7)</strong>
+          Mở phiên <strong className="text-text">{formatSessionWhen(s.startsAt, nowMs)}</strong>{" "}
+          (GMT+7)
         </p>
 
         {countdown && (
@@ -778,10 +808,7 @@ function Editor({
               value={team}
               disabled={mine !== null || fieldsLocked}
               aria-describedby={teamHintId}
-              onChange={(e) => {
-                dirtyRef.current = true;
-                setTeam(e.target.value);
-              }}
+              onChange={(e) => edit({ team: e.target.value })}
             >
               <option value="">Cá nhân · phòng 1 với 1</option>
               {teams.map((t) => (
@@ -801,7 +828,8 @@ function Editor({
             </p>
           </div>
 
-          <div className="grid items-end gap-4 sm:grid-cols-2">
+          {/* Số cột theo bề rộng thật của biểu mẫu: thiếu chỗ thì xếp dọc thay vì để hai ô cao thấp lệch nhau. */}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] items-end gap-4">
             <label className="flex flex-col font-medium text-text">
               <span>{team ? "Mảng đội đang cần" : "Thế mạnh của bạn"}</span>
               <select
@@ -810,9 +838,7 @@ function Editor({
                 disabled={fieldsLocked}
                 onChange={(e) => {
                   const next = e.target.value;
-                  dirtyRef.current = true;
-                  setAxis(next);
-                  if (second === next) setSecond("");
+                  edit({ axis: next, second: second === next ? "" : second });
                 }}
               >
                 {axisOptions.map(([k, v]) => (
@@ -831,10 +857,7 @@ function Editor({
                 className={fieldClass}
                 value={second}
                 disabled={fieldsLocked}
-                onChange={(e) => {
-                  dirtyRef.current = true;
-                  setSecond(e.target.value);
-                }}
+                onChange={(e) => edit({ second: e.target.value })}
               >
                 <option value="">Không chọn</option>
                 {axisOptions
@@ -850,7 +873,10 @@ function Editor({
 
           <div>
             <label htmlFor={statementId} className="block font-medium text-text">
-              {team ? "Giới thiệu đội" : "Nhận định của bạn"}
+              {team ? "Giới thiệu đội" : "Nhận định của bạn"}{" "}
+              <span className="font-normal text-muted">
+                ({DROP_STATEMENT_MIN}–{DROP_STATEMENT_MAX} ký tự)
+              </span>
             </label>
             <textarea
               ref={statementRef}
@@ -868,10 +894,7 @@ function Editor({
               placeholder={
                 team ? "Đội đang làm gì và cần mảnh ghép nào?" : "Góc nhìn riêng của bạn về đề bài"
               }
-              onChange={(e) => {
-                dirtyRef.current = true;
-                setStatement(e.target.value);
-              }}
+              onChange={(e) => edit({ statement: e.target.value })}
             />
             <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-1 text-sm">
               <p className="text-muted">
@@ -964,8 +987,17 @@ function Editor({
             </div>
             {effectiveStatus === "SCHEDULED" && (
               <p className="text-sm text-muted">
-                Nút Xác nhận tham gia mở lúc {formatDropClockTimeGmt7(s.startsAt)}, trong 2 phút đầu
-                của phiên.
+                Xác nhận tham gia từ{" "}
+                <strong className="font-medium text-text">
+                  {formatDropClockTimeGmt7(s.startsAt)} đến {confirmByText}
+                </strong>{" "}
+                (GMT+7). Nút xác nhận sẽ hiện ở đây.
+              </p>
+            )}
+            {effectiveStatus === "COLLECTING" && (
+              <p className="text-sm text-muted">
+                Xác nhận trước <strong className="font-medium text-text">{confirmByText}</strong>{" "}
+                (GMT+7).
               </p>
             )}
           </div>

@@ -11,6 +11,8 @@ import {
   submissionHref,
   relativeTime,
   remainingLabel,
+  shortFilterList,
+  withSelectedCompetition,
 } from "./feed-model";
 
 const NOW = Date.parse("2026-12-21T02:00:00Z");
@@ -108,5 +110,29 @@ describe("hạn nộp bài của đội (#368)", () => {
       "Đã nộp",
       "Cần sửa đường dẫn",
     ]);
+  });
+});
+
+describe("bộ lọc cuộc thi", () => {
+  const options = Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, title: `Cuộc thi ${i}` }));
+
+  it("rút gọn còn 5 mục nhưng luôn giữ mục đang chọn", () => {
+    expect(shortFilterList(options, null).map((o) => o.id)).toEqual(["c0", "c1", "c2", "c3", "c4"]);
+    expect(shortFilterList(options, "c7").map((o) => o.id)).toEqual([
+      "c0",
+      "c1",
+      "c2",
+      "c3",
+      "c4",
+      "c7",
+    ]);
+  });
+
+  it("đang lọc theo cuộc thi đã đóng thì vẫn có một mục thể hiện lựa chọn", () => {
+    expect(withSelectedCompetition(options, "c2")).toBe(options);
+    expect(withSelectedCompetition(options, "x")[0]).toEqual({
+      id: "x",
+      title: "Cuộc thi đang lọc",
+    });
   });
 });

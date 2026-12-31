@@ -87,6 +87,8 @@ export interface CountdownTimerProps {
    * (dùng cho đồng hồ phiên đang làm bài / thảo luận).
    */
   readonly focusable?: boolean;
+  /** Còn xa hạn thì thu về một hàng; từ mức cảnh báo trở đi vẫn hiện thẻ đầy đủ. */
+  readonly compact?: boolean;
   readonly className?: string;
 }
 
@@ -107,6 +109,7 @@ export function CountdownTimer({
   onExpire,
   tickIntervalMs = 1000,
   focusable = false,
+  compact = false,
   className,
 }: CountdownTimerProps) {
   const deadlineMs = parseTimeMs(deadline);
@@ -187,7 +190,37 @@ export function CountdownTimer({
       : 0;
   const ringDashOffset = Number((RING_CIRCUMFERENCE * (1 - ringFraction)).toFixed(2));
 
+  const isOneLine = compact && snapshot.tone === "normal" && !showAction;
   const isCriticalSideBySide = snapshot.tone === "critical" && showAction;
+
+  if (isOneLine) {
+    return (
+      <div
+        data-tone={snapshot.tone}
+        data-milestone={snapshot.milestoneKey}
+        className={cx(
+          "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border px-4 py-3 text-sm",
+          CARD_TONE_CLASSES[snapshot.tone],
+          className,
+        )}
+      >
+        <span aria-hidden="true" className="inline-flex items-center gap-2 font-medium text-muted">
+          <Icon name={resolvedHeaderIcon} />
+          {trimmedLabel}
+        </span>
+        <div role="timer" tabIndex={focusable ? 0 : undefined} className="rounded-md">
+          <span className="sr-only">{snapshot.spokenText}</span>
+          <time
+            dateTime={deadlineIso}
+            aria-hidden="true"
+            className="font-semibold text-text tabular-nums"
+          >
+            {snapshot.visualText}
+          </time>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

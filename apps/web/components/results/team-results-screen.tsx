@@ -391,11 +391,18 @@ function ResultHeader({
         )}
       >
         <div className="flex min-w-0 flex-col gap-1.5">
-          <h2 className="text-base font-semibold text-(--stage-accent) sm:text-lg">
+          <h2
+            className={cx(
+              "font-semibold",
+              isAwarded && result.awardTitle
+                ? "text-base text-white sm:text-lg"
+                : "text-2xl text-(--stage-accent) sm:text-3xl",
+            )}
+          >
             {OUTCOME_HEADINGS[result.outcome]}
           </h2>
           {isAwarded && result.awardTitle && (
-            <p className="text-3xl leading-[1.12] font-bold tracking-[-0.025em] text-white [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">
+            <p className="text-3xl leading-[1.12] font-bold tracking-[-0.025em] text-(--stage-accent) [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">
               {result.awardTitle}
             </p>
           )}
@@ -410,9 +417,9 @@ function ResultHeader({
       </div>
 
       {(context.teamName !== null || context.schools.length > 0) && (
-        <div className="mt-5 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2.5 border-t border-white/20 pt-4 text-sm text-white">
+        <div className="mt-5 flex min-w-0 flex-col gap-y-2.5 border-t border-white/20 pt-4 text-sm text-white">
           {context.teamName && (
-            <p className="text-base font-semibold text-white [overflow-wrap:anywhere]">
+            <p className="text-lg font-semibold text-white [overflow-wrap:anywhere]">
               {context.teamName}
             </p>
           )}

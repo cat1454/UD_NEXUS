@@ -29,7 +29,6 @@ export function AutosaveStatusPill({
           data-testid="autosave-status"
           className="inline-flex items-center gap-1.5 text-sm text-muted"
         >
-          <Icon name="check" className="size-4 text-success" />
           <span>{currentVersion > 0 ? `Phiên bản #${currentVersion}` : "Bản nháp sẵn sàng"}</span>
         </span>
       );
@@ -194,6 +193,7 @@ export function SubmissionWorkspaceHeader({
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold tracking-tight text-text">Soạn hồ sơ dự thi</h1>
             <StatusBadge status={submission.status} />
+            <AutosaveStatusPill state={saveUiState} currentVersion={submission.currentVersion} />
           </div>
           <p className="text-sm text-muted">
             <strong className="font-medium text-text">
@@ -217,7 +217,6 @@ export function SubmissionWorkspaceHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <AutosaveStatusPill state={saveUiState} currentVersion={submission.currentVersion} />
           <div className="flex flex-wrap items-center gap-2">
             {editable && (
               <Button

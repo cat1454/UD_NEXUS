@@ -27,13 +27,13 @@ export interface CountdownOptions {
 export interface CountdownSnapshot {
   readonly remainingSeconds: number;
   readonly tone: CountdownTone;
-  /** Nhãn huy hiệu trạng thái ở góc phải thẻ (ví dụ "Còn xa", "Dưới 72 giờ", "60 giây cuối", "Đã hết hạn"). */
+  /** Nhãn huy hiệu trạng thái ở góc phải thẻ (ví dụ "Còn hạn", "Dưới 72 giờ", "60 giây cuối", "Đã hết hạn"). */
   readonly statusLabel: string;
   /** Các ô số lớn kèm đơn vị bên dưới (ngày / giờ / phút / giây). */
   readonly segments: readonly CountdownSegment[];
   /** Trần giây của giai đoạn khẩn cấp để tính tỷ lệ co dần của vòng tiến độ tròn (mặc định 60 giây). */
   readonly criticalMaxSeconds: number;
-  /** Văn bản hiển thị dạng gọn (ví dụ "Còn 2 ngày 05:12" hoặc "Còn 00:45"). */
+  /** Văn bản hiển thị dạng gọn (ví dụ "Còn 11 ngày", "Còn 2 ngày 5 giờ" hoặc "Còn 05:12"). */
   readonly visualText: string;
   /** Câu tiếng Việt đầy đủ đơn vị cho trình đọc màn hình khi điều hướng tới phần tử `role="timer"`. */
   readonly spokenText: string;
@@ -162,7 +162,7 @@ function resolveStatusLabel(
     const hours = Math.round(warningThreshold / 3600);
     return `Dưới ${hours} giờ`;
   }
-  return mode === "session" ? "Đang diễn ra" : "Còn xa";
+  return mode === "session" ? "Đang diễn ra" : "Còn hạn";
 }
 
 function buildSegments(
@@ -219,8 +219,9 @@ function formatVisualCountdown(totalSeconds: number, mode: CountdownMode): strin
   if (totalSeconds >= 86_400) {
     const days = Math.floor(totalSeconds / 86_400);
     const hours = Math.floor((totalSeconds % 86_400) / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    return `Còn ${days} ngày ${pad2(hours)}:${pad2(minutes)}`;
+    // Từ 72 giờ trở lên chỉ cần số ngày; gần hơn thì thêm giờ. Giờ hạn đầy đủ luôn đứng cạnh đồng hồ.
+    if (days >= 3 || hours === 0) return `Còn ${days} ngày`;
+    return `Còn ${days} ngày ${hours} giờ`;
   }
 
   if (totalSeconds >= 3600) {

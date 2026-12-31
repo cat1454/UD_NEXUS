@@ -214,7 +214,7 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
         </Link>
       </nav>
 
-      <header className="flex flex-col gap-2 rounded-xl bg-hero px-5 py-6 sm:px-8">
+      <header className="flex flex-col gap-1.5 rounded-xl bg-hero px-5 py-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={verificationBadge.statusKey} label={verificationBadge.label} />
           {identity.university !== null && (
@@ -231,7 +231,7 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
         <p className="text-muted">
           {hasToken && !showManualCodeInstead
             ? "Bấm nút bên dưới để vào đội. Hệ thống sẽ tự cập nhật sĩ số và điều kiện dự thi của đội ngay lập tức."
-            : "Nhập mã mời 6 ký tự dạng XXX-XXX do Trưởng nhóm cung cấp."}
+            : "Trưởng nhóm có mã này trong không gian đội."}
         </p>
       </header>
 
@@ -336,7 +336,7 @@ export function JoinTeamView({ viewerRole, initialIdentity, inviteToken }: JoinT
             }}
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-sm text-muted">
+          <div className="flex flex-wrap items-center gap-x-2 border-t border-border pt-4 text-sm text-muted">
             <span>Chưa có mã mời?</span>
             <Link
               href={{ pathname: "/teams/new" }}

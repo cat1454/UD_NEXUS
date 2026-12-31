@@ -6,6 +6,7 @@ import Link from "next/link";
 import { APPEAL_PATH } from "@/lib/appeal";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
+import { cx } from "@/components/ui/cx";
 import { Button, ErrorAlert, TextField } from "@/components/ui";
 import { isVerificationRejectedError } from "@/lib/teams/identity-state";
 import {
@@ -127,9 +128,18 @@ export function InviteCodeJoinForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className={className}>
-      <div className="flex flex-col gap-3">
+      {/* Đủ chỗ thì ô và nút nằm một hàng; có lỗi dưới ô thì nút xuống hàng để vẫn thẳng đáy. */}
+      <div
+        className={cx(
+          "flex flex-wrap gap-3",
+          (fieldError ?? preview.formatWarning) === null && !isRateLimited
+            ? "items-end"
+            : "flex-col",
+        )}
+      >
         <TextField
           id={inputId}
+          className="min-w-0 flex-[1_1_14rem]"
           label="Mã mời 6 ký tự"
           required
           inputMode="text"
@@ -144,7 +154,7 @@ export function InviteCodeJoinForm({
                 <strong className="font-mono font-semibold text-text">{preview.formatted}</strong>.
               </span>
             ) : (
-              "Chấp nhận chữ thường, dấu cách hoặc dấu gạch ngang (ví dụ: k7x p3m)."
+              "Gõ chữ thường, dấu cách hay gạch ngang đều được."
             )
           }
           error={fieldError ?? preview.formatWarning}
@@ -159,7 +169,7 @@ export function InviteCodeJoinForm({
             }
           }}
         />
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 pb-1">
           <Button
             type="submit"
             variant={submitVariant}

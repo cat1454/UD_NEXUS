@@ -72,6 +72,9 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
   const [messages, setMessages] = useState<FeedMessageItem[]>(() => [...(cached?.messages ?? [])]);
   const [nextCursor, setNextCursor] = useState<string | null>(cached?.nextCursor ?? null);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  /** Lịch sử đã đọc được hay chưa: chỉ nói "chưa có tin nhắn" khi máy chủ đã trả lời. */
+  const [historyLoaded, setHistoryLoaded] = useState(cached !== undefined);
+  const [historyError, setHistoryError] = useState("");
   const [connected, setConnected] = useState(false);
   const [realtimeFailed, setRealtimeFailed] = useState(false);
   // Có bản sao (chỉ trên trình duyệt) thì lấy giờ ngay để ô soạn tin không nháy sang "chỉ đọc".
@@ -90,8 +93,9 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
   // Ghi bản sao mới nhất để lần gắn sau (chuyển trang, mở trang đầy đủ) hiện ngay.
   useEffect(() => {
     if (!detail) return;
+    if (!historyLoaded) return;
     snapshots.set(connectionId, { detail, messages, nextCursor, serverOffsetMs });
-  }, [connectionId, detail, messages, nextCursor, serverOffsetMs]);
+  }, [connectionId, detail, historyLoaded, messages, nextCursor, serverOffsetMs]);
 
   const detailSequence = useRef(0);
   const syncDetail = useCallback(async () => {
@@ -124,7 +128,13 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
   const syncLatestMessages = useCallback(async () => {
     if (blockedRef.current) return;
     const r = await api<MessagesResponse>(`${base}/messages?size=30`);
-    if (!r.ok) return;
+    if (blockedRef.current) return;
+    if (!r.ok) {
+      setHistoryError(r.problem.message);
+      return;
+    }
+    setHistoryError("");
+    setHistoryLoaded(true);
     setMessages((prev) => mergeFeedMessages(prev, r.data.data));
     setNextCursor((old) => old ?? r.data.nextCursor);
   }, [base]);
@@ -496,7 +506,10 @@ export function useFeedChannel(connectionId: string, { isActive = true }: Channe
     realtimeState,
     chatMessages,
     hasHistory,
+    historyLoaded,
+    historyError,
     syncDetail,
+    syncLatestMessages,
     loadOlder,
     sendMessage,
     toggleReveal,

@@ -126,6 +126,7 @@ export function useSubmissionFiles(
       if (submission === null || uploadInFlightRef.current || !editableRef.current) return;
 
       uploadInFlightRef.current = true;
+      clearSubmitFeedback();
       setFileUploading(true);
       setUploadingFileName(file.name);
       setFileUploadError(null);
@@ -158,6 +159,10 @@ export function useSubmissionFiles(
         if (isSubmissionApiClientError(error)) {
           if (error.errorCode === "UNAUTHENTICATED") setSessionExpired(true);
           if (error.errorCode === "DEADLINE_PASSED") setServerReportedDeadlinePassed(true);
+          // Mất kết nối hoặc 5xx: tệp có thể đã được ghi, nên kết quả kiểm tra trước đó không còn chắc.
+          if ((error.isNetworkError || error.statusCode >= 500) && preflightFiles.hasChecked()) {
+            markPreflightOutdated();
+          }
           setFileUploadError({
             message: error.message,
             hint: error.hint,
@@ -178,6 +183,7 @@ export function useSubmissionFiles(
       }
     },
     [
+      clearSubmitFeedback,
       editableRef,
       markPreflightOutdated,
       mountedRef,
@@ -333,7 +339,14 @@ export function useSubmissionFiles(
     ],
   );
 
+  /** Đọc thẳng từ ref để lần xác nhận nộp cuối cùng thấy đúng trạng thái, không chờ render. */
+  const isFileChangePending = useCallback(
+    () => uploadInFlightRef.current || deleteInFlightRef.current,
+    [],
+  );
+
   return {
+    isFileChangePending,
     fileState: {
       uploading: fileUploading,
       uploadingFileName,

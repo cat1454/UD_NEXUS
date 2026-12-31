@@ -274,7 +274,7 @@ export default function DesignSystemPage() {
             title="Hackathon Đà Nẵng Xanh 2027"
             href="/"
             description="Cả thẻ là một đường dẫn, trình đọc màn hình chỉ đọc tên cuộc thi."
-            footer="Còn 5 ngày 04:12 để đăng ký"
+            footer="Còn 5 ngày để đăng ký"
           >
             <StatusBadge status="OPEN" />
           </Card>

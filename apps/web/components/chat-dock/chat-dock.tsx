@@ -5,9 +5,16 @@
 import { useEffect, useState } from "react";
 
 import { FeedDockConversation, SavedDockConversation } from "./dock-conversation";
+import { dockKeysCovering } from "./dock-cover";
 import { DockLauncher } from "./dock-launcher";
 import { dockLayout, fullPageKey, isDockHidden, totalUnread, type DockState } from "./dock-model";
-import { markDockActive, useDockState, useIsDesktop } from "./dock-store";
+import {
+  markDockActive,
+  minimizeDock,
+  useDockState,
+  useHasRoomForTwoWindows,
+  useIsDesktop,
+} from "./dock-store";
 
 export interface ChatDockProps {
   /** Đường dẫn hiện tại (usePathname của khung ứng dụng). */
@@ -45,10 +52,38 @@ export function ChatDock({ path }: ChatDockProps) {
     };
   }, [hidden]);
 
-  if (hidden) return null;
+  // Bàn phím đi tới một nút hoặc ô đang nằm dưới khung chat: thu khung đó lại để thấy chỗ đang focus.
+  useEffect(() => {
+    if (hidden) return undefined;
+    let frame = 0;
+    function handleFocus(event: FocusEvent) {
+      const target = event.target;
+      if (!(target instanceof Element) || target.closest("[data-dock-key], dialog")) return;
+      cancelAnimationFrame(frame);
+      // Chờ trình duyệt cuộn phần tử vào khung nhìn rồi mới xét có bị che không.
+      frame = requestAnimationFrame(() => {
+        for (const key of dockKeysCovering(target)) minimizeDock(key);
+      });
+    }
+    document.addEventListener("focusin", handleFocus);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("focusin", handleFocus);
+    };
+  }, [hidden]);
 
   const hiddenKey = fullPageKey(path);
   const layout = dockLayout(state, hiddenKey);
+  const hasRoomForTwo = useHasRoomForTwoWindows();
+  // Khung mới nhất nằm cuối hàng; màn hình hẹp thì thu khung cũ hơn thành bong bóng.
+  const crowdedKey =
+    !hidden && !hasRoomForTwo && layout.windows.length > 1 && layout.windows[0]!.key;
+  useEffect(() => {
+    if (crowdedKey) minimizeDock(crowdedKey);
+  }, [crowdedKey]);
+
+  if (hidden) return null;
+
   const slots = { windows: windowsSlot, bubbles: bubblesSlot };
   const openKeys = new Set(state.entries.map((entry) => entry.key));
 

@@ -321,7 +321,7 @@ export function CreateTeamView({
               {selectedCompetition.organizerUnit.university.code})
             </dd>
           </div>
-          <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+          <div className="flex flex-col gap-0.5 border-b border-border pb-3">
             <dt className="text-muted">Quy mô đội</dt>
             <dd className="font-semibold text-text tabular-nums">
               {selectedCompetition.interSchoolRequirement.minTeamSize}–
@@ -329,7 +329,7 @@ export function CreateTeamView({
             </dd>
           </div>
           {selectedCompetition.interSchoolRequirement.minUniversities > 1 && (
-            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+            <div className="flex flex-col gap-0.5 border-b border-border pb-3">
               <dt className="text-muted">Yêu cầu liên trường</dt>
               <dd className="font-semibold text-text tabular-nums">
                 Tối thiểu {selectedCompetition.interSchoolRequirement.minUniversities} trường
@@ -367,7 +367,7 @@ export function CreateTeamView({
         </Link>
       </nav>
 
-      <header className="flex flex-col gap-2 rounded-xl bg-hero px-5 py-6 sm:px-8">
+      <header className="flex flex-col gap-1.5 rounded-xl bg-hero px-5 py-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={verificationBadge.statusKey} label={verificationBadge.label} />
           {identity.university !== null && (
@@ -383,11 +383,7 @@ export function CreateTeamView({
             và nhận được thông báo.
           </p>
         )}
-        <p className="max-w-2xl text-muted">
-          Bạn sẽ trở thành Trưởng nhóm và nhận ngay mã mời{" "}
-          <span className="font-mono font-medium text-text">XXX-XXX</span> cùng đường dẫn mời để mời
-          thêm thành viên vào đội.
-        </p>
+        <p className="max-w-2xl text-muted">Bạn là Trưởng nhóm và nhận mã mời ngay khi tạo xong.</p>
       </header>
 
       {identityNotice !== null && (

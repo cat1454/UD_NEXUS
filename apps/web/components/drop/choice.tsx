@@ -10,7 +10,7 @@ import { cx } from "@/components/ui/cx";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
 
 import {
-  DROP_CHOICE_RULE,
+  DROP_CHOICE_RULES,
   DROP_CHOICE_VALUES,
   OUTCOME_TITLES,
   choiceLabel,
@@ -237,11 +237,16 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
             {result ? OUTCOME_TITLES[result.outcome] : "Lựa chọn cuối phiên"}
           </h1>
           {showTimer && (
-            <PhaseTimerChip
-              remainingSeconds={left}
-              totalSeconds={totalSeconds}
-              spokenText={spokenTimer}
-            />
+            <div className="flex shrink-0 items-center gap-2">
+              <span aria-hidden="true" className="text-sm text-muted max-sm:hidden">
+                {isDiscussingPhase ? "Còn lại để thảo luận" : "Còn lại để chọn"}
+              </span>
+              <PhaseTimerChip
+                remainingSeconds={left}
+                totalSeconds={totalSeconds}
+                spokenText={spokenTimer}
+              />
+            </div>
           )}
         </div>
         {showTimer && (
@@ -318,9 +323,11 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
                       ? "Đội có muốn nhận ứng viên này không?"
                       : "Bạn có muốn vào đội này không?"}
                 </legend>
-                <p className="text-sm text-muted">
-                  {DROP_CHOICE_RULE} Hết giờ mà chưa chọn thì tính là Kết thúc.
-                </p>
+                <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
+                  {DROP_CHOICE_RULES.map((rule) => (
+                    <li key={rule}>{rule}</li>
+                  ))}
+                </ul>
 
                 <div className="flex flex-col gap-2">
                   {DROP_CHOICE_VALUES.map((value) => {
@@ -349,7 +356,12 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
                             {isSaved && (
                               <span className="ui-pop inline-flex items-center gap-1 rounded-sm bg-success-subtle px-2 py-0.5 text-xs font-medium text-success">
                                 <Icon name="check" className="size-3.5" />
-                                Đã lưu, đổi được tới hết giờ
+                                Đã lưu
+                              </span>
+                            )}
+                            {checked && !isSaved && (
+                              <span className="text-sm font-medium text-muted">
+                                Đang chọn, chưa lưu
                               </span>
                             )}
                           </span>
@@ -375,7 +387,7 @@ export function Choice({ id, initialRoom, onDiscussing }: ChoiceProps) {
                 </Button>
                 <p role="status" className="text-sm text-muted">
                   {savedChoice
-                    ? `Đã lưu: ${choiceLabel(savedChoice, room.me.side)}. Bên kia không thấy lựa chọn này.`
+                    ? `Đã lưu: ${choiceLabel(savedChoice, room.me.side)}. Đổi được tới hết giờ.`
                     : selected === null
                       ? "Chọn một hướng rồi bấm Xác nhận."
                       : ""}
