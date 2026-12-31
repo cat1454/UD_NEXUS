@@ -12,10 +12,13 @@ import {
   defaultVietnamEveningDateTimeLocal,
   formatLocalDateTime,
   slugifyCompetitionTitle,
+  draftIssues,
+  draftIssuesBeforeStep,
   stepIndexForField,
   toCompetitionPatchBody,
   type CompetitionRoundFormValue,
   type CompetitionTemplate,
+  type DraftIssue,
 } from "@/lib/organizer/competitions/schema";
 
 interface FormValues {
@@ -125,10 +128,6 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
   const formRef = useRef<HTMLFormElement | null>(null);
   const [availableUnits, setAvailableUnits] = useState<readonly UnitOption[]>(units);
   const [unitLoadError, setUnitLoadError] = useState("");
-  const [existingCompetitions, setExistingCompetitions] = useState<
-    readonly { id: string; title: string; status: string }[]
-  >([]);
-  const [competitionListError, setCompetitionListError] = useState("");
   const [values, setValues] = useState<FormValues>(() =>
     createInitialValues(units.find(canCreateIn)?.id ?? ""),
   );
@@ -210,33 +209,6 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
   }, []);
 
   useEffect(() => {
-    if (!values.unitId) return;
-    let active = true;
-    void fetch(
-      `/api/v1/organizer/competitions?unitId=${encodeURIComponent(values.unitId)}&page=1&size=20`,
-      { credentials: "same-origin" },
-    )
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Không tải được danh sách cuộc thi của đơn vị.");
-        return response.json() as Promise<{
-          data?: { id: string; title: string; status: string }[];
-        }>;
-      })
-      .then((result) => {
-        if (active) setExistingCompetitions(Array.isArray(result.data) ? result.data : []);
-      })
-      .catch((cause: unknown) => {
-        if (active)
-          setCompetitionListError(
-            cause instanceof Error ? cause.message : "Không tải được danh sách cuộc thi.",
-          );
-      });
-    return () => {
-      active = false;
-    };
-  }, [values.unitId]);
-
-  useEffect(() => {
     if (!focusField) return;
     const container = formRef.current;
     if (!container) return;
@@ -288,8 +260,6 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
       return;
     }
     if (name === "unitId") {
-      setExistingCompetitions([]);
-      setCompetitionListError("");
       clearFieldError(["unitId"]);
       setValues((current) => ({ ...current, unitId: value }));
       return;
@@ -385,27 +355,39 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
     return result;
   }
 
+  /** Báo lỗi cạnh từng ô, mở bước đầu tiên có lỗi và đưa con trỏ tới ô đó. */
+  function showIssues(issues: readonly DraftIssue[]) {
+    setMessage("");
+    setFieldErrors(
+      Object.fromEntries([...issues].reverse().map(({ key, message: text }) => [key, text])),
+    );
+    const first = issues[0];
+    setError(first?.message ?? "Kiểm tra lại thông tin biểu mẫu.");
+    if (first === undefined) return;
+    setStep(stepIndexForField(first.key));
+    setFocusField(first.key);
+  }
+
+  /** Lùi thì đi thẳng; tiến thì các bước đứng trước bước cần mở phải hợp lệ. */
+  function goToStep(target: number) {
+    if (target > step) {
+      const issues = draftIssuesBeforeStep(values, target);
+      if (issues.length > 0) {
+        showIssues(issues);
+        return;
+      }
+    }
+    setError("");
+    setMessage("");
+    setStep(target);
+  }
+
   async function saveDraft(): Promise<string | null> {
     setError("");
     setMessage("");
     const parsed = competitionDraftFormSchema.safeParse(values);
     if (!parsed.success) {
-      const nextErrors: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        const rootKey = String(issue.path[0] ?? "form");
-        if (!nextErrors[rootKey]) {
-          nextErrors[rootKey] = issue.message;
-        }
-      }
-      setFieldErrors(nextErrors);
-      const firstIssue = parsed.error.issues[0];
-      const firstKey = String(firstIssue?.path[0] ?? "");
-      setError(firstIssue?.message ?? "Kiểm tra lại thông tin biểu mẫu.");
-      if (firstKey) {
-        const targetStep = stepIndexForField(firstKey);
-        setStep(targetStep);
-        setFocusField(firstKey);
-      }
+      showIssues(draftIssues(values));
       return null;
     }
     setFieldErrors({});
@@ -533,6 +515,15 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
           void saveDraft();
         }}
       >
+        <nav aria-label="Đường dẫn quay lại" className="mb-2">
+          <Link
+            href="/organizer"
+            className="inline-flex min-h-touch items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:text-primary-hover hover:underline"
+          >
+            <span aria-hidden="true">←</span>
+            Về tổng quan BTC
+          </Link>
+        </nav>
         <header className="mb-6 rounded-xl bg-hero px-6 py-5">
           <p className="text-sm font-semibold text-primary">Không gian Ban tổ chức</p>
           <h1 className="mt-1 text-2xl font-semibold">Tạo cuộc thi mới</h1>
@@ -556,13 +547,16 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
         >
           <ol className="flex flex-wrap items-center gap-2 text-sm">
             {steps.map((name, index) => (
-              <li
-                key={name}
-                aria-current={step === index ? "step" : undefined}
-                className={`rounded-md px-3 py-2 ${index === step ? "bg-primary-subtle font-semibold text-primary-hover" : index < step ? "text-success" : "text-muted"}`}
-              >
-                {index < step ? "✓ " : `${index + 1}. `}
-                {name}
+              <li key={name} aria-current={step === index ? "step" : undefined}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => goToStep(index)}
+                  className={`min-h-touch rounded-md px-3 text-left underline-offset-4 hover:underline ${index === step ? "bg-primary-subtle font-semibold text-primary-hover" : index < step ? "text-success" : "text-muted"}`}
+                >
+                  {index < step ? "✓ " : `${index + 1}. `}
+                  {name}
+                </button>
               </li>
             ))}
           </ol>
@@ -593,21 +587,6 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
         <section className="rounded-xl border border-border bg-surface p-6 shadow-sm">
           {step === 0 && (
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              {competitionListError && (
-                <p role="status" className="md:col-span-2 text-sm text-warning">
-                  {competitionListError}
-                </p>
-              )}
-              {existingCompetitions.length > 0 && (
-                <p className="md:col-span-2 rounded-lg bg-surface-sunken p-3 text-sm text-muted">
-                  Đơn vị hiện có {existingCompetitions.length} cuộc thi gần đây:{" "}
-                  {existingCompetitions
-                    .slice(0, 3)
-                    .map((item) => item.title)
-                    .join(" · ")}
-                  {existingCompetitions.length > 3 ? " · …" : ""}
-                </p>
-              )}
               <label className={labelClass}>
                 Đơn vị tổ chức<span className="ml-1 text-danger">*</span>
                 <select
@@ -659,7 +638,13 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                   <option value="DIGITAL_TRANSFORMATION">Chuyển đổi số</option>
                 </select>
               </label>
-              {field("Tên cuộc thi", "title")} {field("Đường dẫn ngắn", "slug")}{" "}
+              {field("Tên cuộc thi", "title")}
+              <div>
+                {field("Đường dẫn ngắn", "slug", "text", true, "slug-hint")}
+                <p id="slug-hint" className="mt-1 text-sm text-muted">
+                  Tự tạo từ tên cuộc thi, bạn có thể chỉnh sửa.
+                </p>
+              </div>
               {field("Lĩnh vực", "field", "text", false)}{" "}
               {field("Hạn đăng ký", "registrationDeadline", "datetime-local")}
               <div>
@@ -1131,34 +1116,34 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
             </div>
           )}
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-            <button
-              type="button"
-              className="min-h-touch rounded-lg border border-border-control px-4 font-semibold"
-              disabled={step === 0 || busy}
-              onClick={() => setStep((current) => current - 1)}
-            >
-              ← Quay lại
-            </button>
-            <span role="status" aria-live="polite" className="text-sm text-muted">
-              {competitionId && !hasUnsaved ? "Bản nháp đã được lưu" : "Các thay đổi chưa lưu"}
-            </span>
-            <div className="flex min-w-0 gap-2 max-sm:w-full max-sm:flex-col">
-              {step > 0 && (
-                <button
-                  type="button"
-                  className="min-h-touch rounded-lg border border-border-control px-4 font-semibold"
-                  disabled={busy}
-                  onClick={() => void saveDraft()}
-                >
-                  {busy ? "Đang lưu…" : "Lưu nháp"}
-                </button>
-              )}
+            {step > 0 && (
+              <button
+                type="button"
+                className="min-h-touch rounded-lg border border-border-control px-4 font-semibold"
+                disabled={busy}
+                onClick={() => goToStep(step - 1)}
+              >
+                ← Quay lại
+              </button>
+            )}
+            {competitionId !== null && !hasUnsaved && (
+              <span className="text-sm text-muted">Bản nháp đã được lưu</span>
+            )}
+            <div className="ml-auto flex min-w-0 gap-2 max-sm:w-full max-sm:flex-col">
+              <button
+                type="button"
+                className="min-h-touch rounded-lg border border-border-control px-4 font-semibold"
+                disabled={busy}
+                onClick={() => void saveDraft()}
+              >
+                {busy ? "Đang lưu…" : "Lưu nháp"}
+              </button>
               {step < 5 ? (
                 <button
                   key="next-step"
                   type="button"
                   className="min-h-touch rounded-lg bg-primary px-5 font-semibold text-white hover:bg-primary-hover"
-                  onClick={() => setStep((current) => current + 1)}
+                  onClick={() => goToStep(step + 1)}
                 >
                   Tiếp: {steps[step + 1]} →
                 </button>

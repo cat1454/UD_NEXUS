@@ -123,6 +123,8 @@ test.describe("phóng 400% (khung 320 px)", () => {
         await signIn(db, page, user, baseURL!);
       });
       await page.goto("/organizer/competitions/new");
+      // Bước sau chỉ mở khi bước đầu đã đủ, nên điền tên trước; đường dẫn ngắn tự sinh từ tên.
+      await page.locator('input[name="title"]').pressSequentially("Cuộc thi thử phóng to");
       const steps = page
         .getByRole("navigation", { name: "Các bước tạo cuộc thi" })
         .getByRole("listitem");

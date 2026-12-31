@@ -212,11 +212,10 @@ test.describe("Cổng Ban Tổ Chức (SC-21 & SC-23)", () => {
     await titleInput.pressSequentially("Đổi mới Đà Nẵng 2027");
     await expect(slugInput).toHaveValue("doi-moi-da-nang-2027");
 
-    // Kiểm tra báo lỗi tiếng Việt tại ô slug, tự quay về bước 0 và focus đúng ô khi lưu ở bước sau.
+    // Bước đầu còn lỗi thì không mở bước sau: báo lỗi tiếng Việt tại ô slug và focus đúng ô.
     await slugInput.fill("a b");
     await fieldInput.fill("Công nghệ");
     await page.getByRole("button", { name: /Tiếp: Thông tin/ }).click();
-    await page.getByRole("button", { name: "Lưu nháp" }).click();
     await expect(page.locator("#field-error-slug")).toContainText("Đường dẫn ngắn chỉ gồm");
     await expect(slugInput).toBeFocused();
 

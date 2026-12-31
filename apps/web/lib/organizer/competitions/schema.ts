@@ -224,6 +224,7 @@ export const competitionDraftSchema = z
         code: "custom",
         path: ["registrationDeadline"],
         message: "Hạn đăng ký cần trước ngày mở vòng đầu tiên.",
+        params: { involves: "rounds" },
       });
     }
     const scheduledStarts = value.dropSchedule.map(({ startsAt }) => Date.parse(startsAt));
@@ -318,3 +319,35 @@ export const competitionDraftFormSchema = z
     dropSchedule: z.array(z.strictObject({ startsAt: formDateTime })),
   })
   .pipe(competitionDraftSchema);
+
+export interface DraftIssue {
+  /** Tên trường ở gốc biểu mẫu, dùng để tìm bước và ô cần sửa. */
+  readonly key: string;
+  readonly message: string;
+  /** Trường ở bước sau cùng gây ra lỗi; chưa qua bước đó thì chưa chặn. */
+  readonly involves?: string;
+}
+
+/** Lỗi của biểu mẫu, xếp theo thứ tự bước; rỗng khi bản nháp lưu được. */
+export function draftIssues(values: unknown): readonly DraftIssue[] {
+  const parsed = competitionDraftFormSchema.safeParse(values);
+  if (parsed.success) return [];
+  return parsed.error.issues
+    .map((issue) => {
+      const involves: unknown = issue.code === "custom" ? issue.params?.involves : undefined;
+      return {
+        key: String(issue.path[0] ?? "form"),
+        message: issue.message,
+        ...(typeof involves === "string" ? { involves } : {}),
+      };
+    })
+    .sort((a, b) => stepIndexForField(a.key) - stepIndexForField(b.key));
+}
+
+/** Lỗi ở các bước đứng trước `target`, để chặn mở bước sau khi bước trước còn thiếu. */
+export function draftIssuesBeforeStep(values: unknown, target: number): readonly DraftIssue[] {
+  return draftIssues(values).filter(
+    ({ key, involves }) =>
+      Math.max(stepIndexForField(key), involves ? stepIndexForField(involves) : 0) < target,
+  );
+}

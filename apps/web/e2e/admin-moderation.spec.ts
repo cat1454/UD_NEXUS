@@ -323,7 +323,7 @@ test("SC-38: khung xương khi tải, lỗi API có thử lại, lọc gửi đ�
     await alert.getByRole("button", { name: "Thử lại" }).click();
     await expect(page.getByText("Không còn báo cáo cần xử lý")).toBeVisible();
     await page.getByRole("button", { name: "Tạm ẩn tự động" }).click();
-    await page.getByLabel("Nơi đăng").selectOption("FEED_POST");
+    await page.getByLabel("Nguồn").selectOption("FEED_POST");
     await expect(page.getByText("Không có báo cáo phù hợp bộ lọc")).toBeVisible();
     expect(queries.at(-1)).toBe("page=1&size=20&status=AUTO_HIDDEN&targetType=FEED_POST");
   } finally {

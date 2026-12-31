@@ -66,6 +66,8 @@ export interface MembersCopy {
   readonly intro: string;
   readonly caption: string;
   readonly inviteLocked: string;
+  /** Quyền của từng vai trò, hiện dưới ô chọn vai trò khi mời. */
+  readonly roleDescription: Readonly<Record<OrganizerMemberRole, string>>;
   readonly roleConsequence: Readonly<Record<OrganizerMemberRole, string>>;
   readonly revokeConsequence: string;
 }
@@ -435,7 +437,7 @@ export function OrganizerMembersView({
                     placeholder="thanhvien@udn.vn"
                     required
                   />
-                  <div className="flex flex-col gap-1 sm:w-48">
+                  <div className="flex flex-col gap-1 sm:w-64">
                     <label className="font-medium text-text" htmlFor={inviteRoleId}>
                       Vai trò
                     </label>
@@ -443,11 +445,19 @@ export function OrganizerMembersView({
                       id={inviteRoleId}
                       className={SELECT_CLASS}
                       value={role}
+                      aria-describedby={`${inviteRoleId}-hint`}
                       onChange={(e) => setRole(e.target.value as OrganizerMemberRole)}
                     >
                       <option value="COLLABORATOR">{MEMBER_ROLE_TEXT.COLLABORATOR}</option>
                       <option value="LEAD">{MEMBER_ROLE_TEXT.LEAD}</option>
                     </select>
+                    <p
+                      id={`${inviteRoleId}-hint`}
+                      aria-live="polite"
+                      className="text-sm text-muted"
+                    >
+                      {copy.roleDescription[role]}
+                    </p>
                   </div>
                   {/* Dòng trống cao bằng nhãn để nút thẳng hàng với ô nhập trên màn rộng. */}
                   <div className="flex flex-col gap-1 sm:w-40">
@@ -513,7 +523,9 @@ export function OrganizerMembersView({
             )}
             <ActionError error={invitationError} />
             {pendingInvitations.length === 0 ? (
-              <p className="text-muted">Không có lời mời nào đang chờ người nhận.</p>
+              <p className="rounded-md border border-border bg-surface p-4 text-center text-muted">
+                Không có lời mời nào đang chờ người nhận.
+              </p>
             ) : (
               <ul className="ui-stagger flex flex-col gap-2">
                 {pendingInvitations.map((inv) => {

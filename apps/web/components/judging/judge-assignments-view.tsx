@@ -259,8 +259,8 @@ export function JudgeAssignmentsView() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="text-2xl font-semibold text-text">Bài dự thi được phân công</h1>
-          <p className="hidden text-sm text-muted sm:block">
-            Bài có hạn gần nhất xếp lên đầu. Chọn một bài để mở phiếu chấm.
+          <p className="text-sm text-muted">
+            Mỗi trang xếp bài cần chấm lên trước, hạn gần nhất ở đầu, bài đã khóa điểm ở cuối.
           </p>
         </div>
         <div className="flex items-center gap-2">

@@ -53,6 +53,11 @@ export function CompetitionOrganizersView({
         caption: `Ban tổ chức của ${title}`,
         inviteLocked:
           "Chỉ Chủ trì cuộc thi hoặc Chủ trì đơn vị mời được người vào Ban tổ chức của cuộc thi.",
+        roleDescription: {
+          LEAD: "Có mọi quyền với cuộc thi, gồm phát hành, công bố kết quả và quản lý Ban tổ chức.",
+          COLLABORATOR:
+            "Chuẩn bị và theo dõi cuộc thi, không phát hành, lưu trữ hay công bố kết quả.",
+        },
         roleConsequence: {
           LEAD: "Chủ trì cuộc thi được phát hành, lưu trữ, công bố kết quả và quản lý Ban tổ chức của cuộc thi.",
           COLLABORATOR:

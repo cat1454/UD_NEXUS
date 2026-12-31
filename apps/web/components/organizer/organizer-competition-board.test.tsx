@@ -27,6 +27,7 @@ it("chọn sẵn cuộc thi đầu, mỗi cuộc thi vẫn có liên kết Quả
     expect(html).toContain(`aria-label="Quản trị ${title}"`);
     expect(html).toContain(`href="/organizer/competitions/${id}"`);
   }
+  expect(html).toContain("02/01/2027");
   expect(html).toContain('aria-label="Xác minh sinh viên: Cuộc thi A"');
   expect(html).not.toContain('aria-label="Xác minh sinh viên: Cuộc thi B"');
 });

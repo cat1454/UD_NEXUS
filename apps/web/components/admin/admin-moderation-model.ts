@@ -95,7 +95,7 @@ export type TargetTypeFilter = "" | ModerationReport["targetType"];
 export type AppealStatusFilter = "" | ModerationAppeal["status"];
 
 export const REPORT_STATUS_FILTERS: readonly { value: ReportStatusFilter; label: string }[] = [
-  { value: "", label: "Cần xử lý" },
+  { value: "", label: "Tất cả cần xử lý" },
   { value: "AUTO_HIDDEN", label: "Tạm ẩn tự động" },
   { value: "OPEN", label: "Đang mở" },
   { value: "RESOLVED_VIOLATION", label: "Đã kết luận vi phạm" },
@@ -116,6 +116,21 @@ const TARGET_TYPE_TEXT: Readonly<Record<ModerationReport["targetType"], string>>
   SAVED_CONNECTION_MESSAGE: "Kênh sau phiên ghép đội",
   FEED_CONNECTION_MESSAGE: "Kênh từ Bảng tin",
 };
+
+/** Nguồn hiện hai dòng trong bảng: nơi đăng ở trên, loại nội dung ở dưới. */
+const TARGET_SOURCE: Readonly<
+  Record<ModerationReport["targetType"], { readonly place: string; readonly kind: string }>
+> = {
+  FEED_POST: { place: "Bảng tin", kind: "Bài đăng" },
+  FEED_COMMENT: { place: "Bảng tin", kind: "Bình luận" },
+  DROP_MESSAGE: { place: "Phòng ghép đội", kind: "Tin nhắn" },
+  SAVED_CONNECTION_MESSAGE: { place: "Kênh sau phiên ghép đội", kind: "Tin nhắn" },
+  FEED_CONNECTION_MESSAGE: { place: "Kênh từ Bảng tin", kind: "Tin nhắn" },
+};
+
+export function targetSource(targetType: ModerationReport["targetType"]) {
+  return TARGET_SOURCE[targetType];
+}
 
 export const TARGET_TYPE_OPTIONS = Object.entries(TARGET_TYPE_TEXT).map(([value, label]) => ({
   value: value as ModerationReport["targetType"],

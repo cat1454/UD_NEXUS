@@ -7,7 +7,14 @@ import { Button, EmptyState, ErrorAlert, LoadingSkeleton, TextField } from "@/co
 import { actionStyles } from "@/components/ui/action-styles";
 import type { AdminN11Report } from "@/lib/admin/n11-statistics/endpoints";
 
-import { NO_DATA, dateRangeQuery, formatNumber, parseDateParam } from "./format";
+import {
+  NO_DATA,
+  dateRangeQuery,
+  describePeriod,
+  describeReportPeriod,
+  formatNumber,
+  parseDateParam,
+} from "./format";
 import { InterSchoolMatrix } from "./inter-school-matrix";
 import { InterSchoolRates } from "./inter-school-rates";
 import { MetricCards } from "./metric-cards";
@@ -23,7 +30,9 @@ export function InterSchoolStats() {
   const to = parseDateParam(searchParams.get("to"));
   const [draft, setDraft] = useState({ from, to });
   const isRangeInvalid = draft.from !== "" && draft.to !== "" && draft.to < draft.from;
-  const range = to !== "" && to < from ? "" : dateRangeQuery(from, to);
+  const isAppliedRangeInvalid = to !== "" && to < from;
+  const range = isAppliedRangeInvalid ? "" : dateRangeQuery(from, to);
+  const period = isAppliedRangeInvalid ? describePeriod("", "") : describePeriod(from, to);
   const { state, retry } = useStatistics<AdminN11Report>(`${API_PATH}${range}`);
   const report = state.kind === "ready" ? state.data : undefined;
   const shown = report ?? (state.kind === "loading" ? state.previous : undefined);
@@ -76,6 +85,10 @@ export function InterSchoolStats() {
           Xuất Excel liên trường
         </a>
       </form>
+      <p className="text-sm text-muted">
+        Số liệu và tệp Excel tính {period}, theo giờ Việt Nam. Tệp gồm chỉ số chung, ma trận và tỷ
+        lệ theo trường.
+      </p>
 
       {state.kind === "error" && (
         <ErrorAlert
@@ -109,8 +122,15 @@ export function InterSchoolStats() {
             />
           ) : (
             <>
-              <InterSchoolMatrix universities={shown.universities} pairs={shown.pairs} />
-              <InterSchoolRates rows={shown.metrics.interSchoolRateByUniversity} />
+              <InterSchoolMatrix
+                universities={shown.universities}
+                pairs={shown.pairs}
+                period={describeReportPeriod(shown.period)}
+              />
+              <InterSchoolRates
+                rows={shown.metrics.interSchoolRateByUniversity}
+                period={describeReportPeriod(shown.period)}
+              />
             </>
           )}
         </div>

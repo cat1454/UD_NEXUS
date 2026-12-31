@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { supportReference } from "@/lib/support-reference";
 
-import { CSRF_HEADER, OUTCOME_LABELS, SESSION_API_PATH, summarySchema } from "./publishing-logic";
+import { CSRF_HEADER, SESSION_API_PATH, summarySchema } from "./publishing-logic";
 
 export const councilSchema = summarySchema.extend({
   candidates: z.array(z.object({ id: z.string(), name: z.string() })),
@@ -93,10 +93,6 @@ export function formatRank(rank: number | null, rows: readonly Pick<CouncilRow, 
   if (rank === null) return "—";
   const shared = rows.filter((row) => row.rank === rank).length > 1;
   return shared ? `${rank}=` : String(rank);
-}
-
-export function outcomeLabel(row: Pick<CouncilRow, "awardTitle" | "outcome">): string {
-  return row.awardTitle?.trim() ? row.awardTitle : OUTCOME_LABELS[row.outcome];
 }
 
 export interface CouncilSummaryCounts {

@@ -153,8 +153,7 @@ export function JudgeCouncilTable({ judges, onRequestRevoke }: JudgeCouncilTable
           Danh sách Hội đồng chấm
         </h2>
         <p className="text-sm text-muted">
-          Hiển thị trạng thái lời mời, tình trạng khai báo xung đột lợi ích và số bài đang phụ trách
-          hiện hành của từng thành viên Hội đồng chấm.
+          Gồm cả lời mời đang chờ, đã hết hạn và đã thu hồi. Bài phụ trách tính trên mọi vòng.
         </p>
       </div>
 
@@ -194,8 +193,7 @@ export function JudgeCouncilTable({ judges, onRequestRevoke }: JudgeCouncilTable
           >
             <Icon name="alert" className="mt-0.5 shrink-0" />
             <p>
-              Để ghi kết quả rà soát, mở mục “Rà soát theo khoa” của từng đội trong bảng Ma trận
-              phân công bên dưới.
+              Để ghi kết quả rà soát, mở mục “Rà soát theo khoa” của từng đội ở tab Phân công chấm.
             </p>
           </div>
 

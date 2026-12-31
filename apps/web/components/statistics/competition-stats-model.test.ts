@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   chartBars,
+  describeExportScope,
   parseStatisticsFilters,
   statisticsQuery,
   type StatisticsFilters,
@@ -24,6 +25,19 @@ const filters = (groupBy: StatisticsFilters["groupBy"]) => ({
   year: null,
   organizerUnitId: null,
   universityId: null,
+});
+
+describe("phạm vi tệp xuất (T-558)", () => {
+  const options = { units: [{ id: UNIT_ID, name: "Đoàn trường" }], universities: [] };
+  it("nêu đủ điều kiện đang lọc", () => {
+    const scope = { groupBy: "YEAR", year: "", organizerUnitId: "", universityId: "" } as const;
+    expect(describeExportScope(scope, options)).toMatch(
+      /tất cả năm · tất cả đơn vị · tất cả trường$/,
+    );
+    expect(
+      describeExportScope({ ...scope, year: "2026", organizerUnitId: UNIT_ID }, options),
+    ).toContain("năm 2026 · đơn vị Đoàn trường");
+  });
 });
 
 describe("bộ lọc thống kê (T-428)", () => {

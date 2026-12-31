@@ -567,6 +567,33 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
   );
 }
 
+const FIRST_SERVER_ERROR = 500;
+const TOO_MANY_REQUESTS = 429;
+
+/** Tải lại chỉ có ích khi lỗi do mạng hoặc máy chủ; trạng thái nghiệp vụ thì thử lại vẫn vậy. */
+function isRetryable(error: JudgeScoreApiError | null): boolean {
+  if (error === null) return true;
+  const { statusCode } = error.body;
+  return statusCode === 0 || statusCode === TOO_MANY_REQUESTS || statusCode >= FIRST_SERVER_ERROR;
+}
+
+/** Lỗi CONFLICT không kèm lý do chỉ báo "trạng thái không cho phép", nên màn hình nói rõ hơn. */
+function describeLoadError(error: JudgeScoreApiError | null): {
+  readonly message: string;
+  readonly hint: string;
+} {
+  if (error?.body.errorCode === "CONFLICT" && error.body.details?.reason === undefined) {
+    return {
+      message: "Bài này hiện chưa mở để chấm.",
+      hint: "Vòng thi có thể chưa tới giai đoạn chấm, đã kết thúc, hoặc bài nộp chưa sẵn sàng. Liên hệ Ban tổ chức nếu bạn cần chấm ngay.",
+    };
+  }
+  return {
+    message: error?.body.message ?? "Không tải được bài dự thi.",
+    hint: error?.body.hint ?? "Tải lại trang để thử lại.",
+  };
+}
+
 export function JudgeScoreLoadError({
   error,
   onRetry,
@@ -579,25 +606,34 @@ export function JudgeScoreLoadError({
   const related =
     error?.body.errorCode === "COI_CONFLICT" ||
     error?.body.details?.reason === "FACULTY_REVIEW_PENDING";
+  const { message, hint } = describeLoadError(error);
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto flex max-w-2xl flex-col gap-4">
       <ErrorAlert
         title="Không mở được bài chấm"
-        message={error?.body.message ?? "Không tải được bài dự thi."}
-        hint={error?.body.hint ?? "Tải lại trang để thử lại."}
+        message={message}
+        hint={hint}
         correlationId={error?.body.correlationId}
-        onRetry={onRetry}
+        onRetry={isRetryable(error) ? onRetry : undefined}
       />
-      {undeclared && (
-        <p className="mt-4 rounded-lg border border-warning bg-warning-subtle p-4">
-          Bạn cần khai báo xung đột lợi ích trước khi xem bài được phân công.
-        </p>
-      )}
-      {(undeclared || related) && (
-        <Link href="/judge/conflicts" className={actionStyles(undeclared ? "cta" : "secondary")}>
-          {undeclared ? "Đi tới khai báo xung đột lợi ích" : "Xem khai báo xung đột lợi ích"}
+      <div className="flex flex-wrap gap-3">
+        {undeclared && (
+          <Link href="/judge/conflicts" className={actionStyles("cta")}>
+            Đi tới khai báo xung đột lợi ích
+          </Link>
+        )}
+        <Link
+          href="/judge/assignments"
+          className={actionStyles(undeclared ? "secondary" : "primary")}
+        >
+          Về bài được phân công
         </Link>
-      )}
+        {related && (
+          <Link href="/judge/conflicts" className={actionStyles("secondary")}>
+            Xem khai báo xung đột lợi ích
+          </Link>
+        )}
+      </div>
     </div>
   );
 }

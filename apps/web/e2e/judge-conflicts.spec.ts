@@ -168,7 +168,8 @@ test("QT9: khai báo đội và khoa sau khi bài chấm bị chặn", async ({ 
     await trigger.click();
     await page.getByRole("dialog").getByRole("button", { name: "Đồng ý lưu khai báo" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Đã lưu khai báo" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Đã lưu khai báo" })).toBeDisabled();
+    await expect(page.getByText(/^Đã lưu lúc/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Danh sách xung đột" })).toBeFocused();
     await page.reload();
     await expect(page.getByText("Quan hệ với đội")).toBeVisible();
     await expect(page.getByText("Khoa Công nghệ thông tin")).toBeVisible();

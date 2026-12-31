@@ -82,7 +82,7 @@ export function ModerationReportDetail({
           <dd className="break-words">{evidence.alias ?? "Không có"}</dd>
         </div>
         <div>
-          <dt className="text-sm text-muted">Nơi đăng</dt>
+          <dt className="text-sm text-muted">Nguồn</dt>
           <dd>{targetTypeText(report.targetType)}</dd>
         </div>
         <div>
