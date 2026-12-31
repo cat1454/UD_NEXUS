@@ -101,13 +101,13 @@ test("đội đặt lịch, hết hạn mức, hủy lịch và xem góp ý", as
   const slots = page.getByRole("region", { name: "Khung giờ còn trống" });
   const bookings = page.getByRole("region", { name: "Lịch hẹn của đội" });
   const bookButtons = slots.getByRole("button", { name: /^Đặt lịch .* với Trần Cố Vấn$/ });
-  await expect(slots.getByText("1/2")).toBeVisible();
+  await expect(slots.getByText("1/2", { exact: true })).toBeVisible();
   await expect(bookButtons).toHaveCount(2);
   await expect(page.getByText("Làm rõ đối tượng người dùng.")).toBeVisible();
 
   await bookButtons.first().click();
   await expect(page.getByText("Đã đặt lịch. Cả đội và Cố vấn sẽ nhận thông báo.")).toBeVisible();
-  await expect(slots.getByText("0/2")).toBeVisible();
+  await expect(slots.getByText("0/2", { exact: true })).toBeVisible();
   await expect(bookButtons).toHaveCount(0);
   await expect(slots.getByText("Đội đã hết lượt đặt của vòng")).toBeVisible();
 
