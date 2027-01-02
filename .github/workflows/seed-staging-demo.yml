@@ -90,7 +90,7 @@ jobs:
       OTP_HMAC_SECRET: ${{ secrets.OTP_HMAC_SECRET }}
       CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Kiểm tra an toàn môi trường staging
         run: |

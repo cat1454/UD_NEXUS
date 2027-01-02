@@ -14,10 +14,10 @@
   },
   "dependencies": {
     "@ud-nexus/core": "workspace:*",
-    "nodemailer": "10.6.5"
+    "nodemailer": "11.4.1"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "24.19.5",
     "@types/nodemailer": "8.0.2",
     "@ud-nexus/eslint-config": "workspace:*",
     "@ud-nexus/tsconfig": "workspace:*",

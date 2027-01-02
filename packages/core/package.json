@@ -37,7 +37,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "24.19.5",
     "@ud-nexus/eslint-config": "workspace:*",
     "@ud-nexus/tsconfig": "workspace:*",
     "eslint": "9.39.5",

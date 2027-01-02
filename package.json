@@ -2,9 +2,9 @@
   "name": "ud-nexus",
   "private": true,
   "description": "Hệ sinh thái Đổi mới Sáng tạo & Nghiên cứu Liên trường ĐHĐN",
-  "packageManager": "pnpm@11.8.0",
+  "packageManager": "pnpm@12.31.0",
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=24.11.0"
   },
   "scripts": {
     "dev": "turbo run dev",
@@ -21,7 +21,7 @@
     "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "prettier": "3.10.2",
-    "turbo": "2.11.14"
+    "prettier": "3.10.3",
+    "turbo": "2.11.19"
   }
 }

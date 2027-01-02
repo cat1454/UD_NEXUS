@@ -4,10 +4,10 @@
 # Hai repo upstream đã lưu trữ (archived): ghim tag RELEASE cuối cùng kèm SHA commit, build dừng nếu
 # tag bị trỏ sang commit khác. Upstream không còn bản vá bảo mật: xem rủi ro và hướng thay ở ADR-10.
 
-ARG GO_VERSION=1.24.8
-ARG ALPINE_VERSION=3.22.2
+ARG GO_VERSION=1.27.5
+ARG ALPINE_VERSION=3.25.1
 
-FROM golang:${GO_VERSION}-alpine3.22 AS build
+FROM golang:${GO_VERSION}-alpine3.25 AS build
 RUN apk add --no-cache git
 ENV CGO_ENABLED=0 \
     GOFLAGS=-trimpath

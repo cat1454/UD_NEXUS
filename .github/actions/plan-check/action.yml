@@ -13,10 +13,10 @@ runs:
         test -s .github/pull_request_template.md
         grep -Fx '* @cat1454 @lacachua @hmngoc476' .github/CODEOWNERS
         grep -F 'https://github.com/users/cat1454/projects/3' CONTRIBUTING.md
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       if: hashFiles('docs/project/plan.json') != ''
       with:
-        node-version: 22
+        node-version: 24
     - name: Test bộ công cụ kế hoạch
       if: hashFiles('docs/project/plan.json') != ''
       shell: bash
@@ -29,7 +29,7 @@ runs:
       if: hashFiles('docs/project/plan.json') != ''
       shell: bash
       run: node scripts/project/plan.mjs render --check
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@v7
       if: hashFiles('scripts/design/build_sheet.py') != ''
       with:
         python-version: "3.12"
@@ -59,7 +59,7 @@ runs:
         python scripts/design/build_sheet.py
     - name: Đính kèm sheet thiết kế
       if: hashFiles('scripts/design/build_sheet.py') != ''
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: UD_NEXUS_Thiet-ke
         path: docs/design/UD_NEXUS_Thiet-ke.xlsx

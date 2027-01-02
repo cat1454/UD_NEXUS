@@ -39,11 +39,18 @@ Các lệnh dùng chung cho PowerShell và bash, trừ chỗ ghi riêng. Nếu P
 | Công cụ | Phiên bản | Kiểm tra |
 |---|---|---|
 | Git | bản bất kỳ còn hỗ trợ | `git --version` |
-| Node.js | 22.18 trở lên, nhóm dùng 22.20.0 theo `.nvmrc` | `node -v` |
-| pnpm | 11.8.0 theo `packageManager`, bật bằng `corepack enable` | `pnpm -v` |
+| Node.js | 24.11 trở lên, nhóm dùng 24.24.0 theo `.nvmrc` | `node -v` |
+| pnpm | 12.31.0 theo `packageManager`, bật bằng Corepack 0.37 trở lên | `pnpm -v` |
 | Docker Desktop hoặc Docker Engine | có Compose v2, đang chạy | `docker compose version` |
 
-Trên Windows, chạy `corepack enable` trong PowerShell mở bằng quyền quản trị nếu Node.js nằm trong `C:\Program Files`.
+pnpm 12 là chương trình biên dịch sẵn nên Corepack cũ báo `Cannot find module ... pnpm.cjs`. Nâng Corepack rồi bật pnpm:
+
+```bash
+npm install --global corepack@latest
+corepack enable
+```
+
+Trên Windows, chạy hai lệnh này trong PowerShell mở bằng quyền quản trị nếu Node.js nằm trong `C:\Program Files`.
 
 **2. Tải mã nguồn và cài gói**
 

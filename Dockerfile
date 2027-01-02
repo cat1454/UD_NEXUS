@@ -6,7 +6,7 @@
 # Cách đóng gói theo ADR-19: tsdown gộp gói nội bộ vào dist/, còn thư viện ngoài cài bằng
 # `pnpm deploy --prod` nên image chỉ chứa phụ thuộc production của đúng app đó.
 
-ARG NODE_VERSION=22.20.0
+ARG NODE_VERSION=24.24.0
 
 FROM node:${NODE_VERSION}-bookworm-slim AS base
 ENV CI=true \
