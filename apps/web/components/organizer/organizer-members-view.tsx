@@ -378,7 +378,7 @@ export function OrganizerMembersView({
           href={copy.backHref}
           className="inline-flex min-h-8 w-fit items-center gap-1 text-sm font-medium text-primary no-underline hover:text-primary-hover hover:underline pointer-coarse:min-h-touch"
         >
-          <span aria-hidden="true">‹</span> {copy.backLabel}
+          <span aria-hidden="true">←</span> {copy.backLabel}
         </Link>
         <h1 className="text-2xl font-semibold break-words text-text">{copy.heading}</h1>
         <p className="text-muted">{copy.intro}</p>
@@ -409,7 +409,7 @@ export function OrganizerMembersView({
             {!unitApproved ? (
               <p className="flex items-start gap-2 text-muted">
                 <Icon name="lock" className="mt-1 shrink-0" />
-                Đơn vị cần được Quản trị duyệt trước khi mời thành viên.
+                Bạn có thể mời thành viên sau khi đơn vị quản lý duyệt hồ sơ.
               </p>
             ) : !canManage ? (
               <p className="flex items-start gap-2 text-muted">

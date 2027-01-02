@@ -723,9 +723,7 @@ export function AssignmentList({
             </tbody>
           </table>
         </div>
-        <p className="text-sm text-muted">
-          Bấm vào một hàng để mở phiếu chấm. Dùng phím ↑ ↓ để chuyển bài, Enter để mở.
-        </p>
+        <p className="text-sm text-muted">Dùng phím ↑ ↓ để chuyển bài, Enter để mở phiếu chấm.</p>
       </div>
 
       <section aria-label={LIST_CAPTION} className="md:hidden">

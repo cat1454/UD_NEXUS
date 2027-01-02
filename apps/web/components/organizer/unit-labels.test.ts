@@ -45,13 +45,13 @@ describe("nhãn đơn vị tổ chức", () => {
     );
   });
 
-  it("hiển thị giờ Việt Nam dạng HH:mm, dd/MM và thêm năm khi khác năm", () => {
-    const now = new Date("2026-12-20T03:00:00.000Z");
-    expect(formatVnDateTime("2026-12-20T02:12:00.000Z", now)).toBe("09:12, 20/12");
-    expect(formatVnDateTime("2025-01-02T17:30:00.000Z", now)).toBe("00:30, 03/01/2025");
-    expect(formatVnDateTime(null, now)).toBe("—");
-    expect(formatVnDateTime("không phải ngày", now)).toBe("—");
-    expect(formatVnDate("2026-12-25T20:00:00.000Z", now)).toBe("26/12");
+  it("hiển thị giờ Việt Nam dạng HH:mm dd/MM/yyyy và ngày dd/MM/yyyy", () => {
+    expect(formatVnDateTime("2026-12-20T02:12:00.000Z")).toBe("09:12 20/12/2026");
+    expect(formatVnDateTime("2025-01-02T17:30:00.000Z")).toBe("00:30 03/01/2025");
+    expect(formatVnDateTime(null)).toBe("—");
+    expect(formatVnDateTime("không phải ngày")).toBe("—");
+    expect(formatVnDate("2026-12-25T20:00:00.000Z")).toBe("26/12/2026");
+    expect(formatVnDate(null)).toBe("—");
   });
 });
 
@@ -60,7 +60,7 @@ describe("hạn lời mời", () => {
 
   it("còn nhiều ngày thì ghi ngày hết hạn và số ngày còn lại", () => {
     expect(invitationExpiry("2026-12-26T03:00:00.000Z", now)).toEqual({
-      text: "Hết hạn 26/12 · còn 6 ngày",
+      text: "Hết hạn 26/12/2026 · còn 6 ngày",
       soon: false,
       expired: false,
     });
@@ -68,7 +68,7 @@ describe("hạn lời mời", () => {
 
   it("còn dưới một ngày thì ghi giờ và báo sắp hết hạn", () => {
     expect(invitationExpiry("2026-12-20T08:30:00.000Z", now)).toEqual({
-      text: "Hết hạn 15:30, 20/12 · còn 6 giờ",
+      text: "Hết hạn 15:30 20/12/2026 · còn 6 giờ",
       soon: true,
       expired: false,
     });
@@ -97,8 +97,12 @@ describe("hạn tự duyệt hồ sơ đơn vị (ADR-55)", () => {
   const now = new Date("2026-12-24T03:00:00.000Z");
 
   it("đếm ngày, dưới 24 giờ thì đếm giờ, quá hạn thì báo sắp tự duyệt", () => {
-    expect(autoApproveCountdown("2026-12-29T03:00:00.000Z", now)).toBe("10:00, 29/12 · còn 5 ngày");
-    expect(autoApproveCountdown("2026-12-24T13:30:00.000Z", now)).toBe("20:30, 24/12 · còn 11 giờ");
+    expect(autoApproveCountdown("2026-12-29T03:00:00.000Z", now)).toBe(
+      "10:00 29/12/2026 · còn 5 ngày",
+    );
+    expect(autoApproveCountdown("2026-12-24T13:30:00.000Z", now)).toBe(
+      "20:30 24/12/2026 · còn 11 giờ",
+    );
     expect(autoApproveCountdown("2026-12-24T02:59:00.000Z", now)).toContain("sắp tự duyệt");
   });
 

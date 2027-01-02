@@ -1,6 +1,7 @@
 "use client";
 // Ô minh chứng của biểu mẫu đăng ký đơn vị (SC-21): tải tệp lên hoặc dán đường dẫn, chọn một cách.
 import { useId, type ReactNode } from "react";
+import { FileInput } from "@/components/ui/file-input";
 
 import { TextField } from "@/components/ui";
 
@@ -59,15 +60,13 @@ export function UnitEvidenceField({
           <label htmlFor={`${id}-file`} className="sr-only">
             Tệp minh chứng
           </label>
-          <input
+          <FileInput
             id={`${id}-file`}
-            type="file"
             accept="application/pdf,image/png,image/jpeg,image/webp"
             required={currentFileName === null}
             aria-invalid={error ? true : undefined}
             aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
             onChange={(event) => onFileChange(event.target.files?.[0] ?? null)}
-            className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface p-2 text-base"
           />
           <p id={`${id}-hint`} className="text-sm [overflow-wrap:anywhere] text-muted">
             {currentFileName !== null &&

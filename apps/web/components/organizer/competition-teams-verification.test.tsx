@@ -14,6 +14,7 @@ import {
   validateStudentVerificationDecision,
   type UnverifiedStudentsPageData,
 } from "./student-verification-model";
+import { CompetitionTeamsWorkspaceTabs } from "@/components/organizer/competition-teams-workspace-tabs";
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 
@@ -137,8 +138,28 @@ describe("organizer student verification helpers", () => {
   });
 });
 
+describe("CompetitionTeamsWorkspaceTabs", () => {
+  it("lối quay lại và tên cuộc thi đứng trên dải tab; chỉ tab đang chọn có gạch chân màu", () => {
+    const markup = html(
+      <CompetitionTeamsWorkspaceTabs
+        competitionId={SAMPLE_COMPETITION_ID}
+        competitionTitle="AI Challenge 2026"
+        competitionStatus="PUBLISHED"
+        organizerUnitName="CLB Công nghệ ĐHĐN"
+        initialData={SAMPLE_PAGE_DATA}
+      />,
+    );
+    const tabs = markup.indexOf('aria-label="Quản lý đội thi"');
+    expect(markup.match(/<h1/g)).toHaveLength(1);
+    expect(markup.indexOf("Quay lại không gian Ban tổ chức")).toBeLessThan(tabs);
+    expect(markup.indexOf("AI Challenge 2026")).toBeLessThan(tabs);
+    const monitoring = /<button[^>]*aria-selected="false"[^>]*>\s*Giám sát đội/.exec(markup)?.[0];
+    expect(monitoring).toContain("border-transparent");
+  });
+});
+
 describe("CompetitionTeamsVerificationView", () => {
-  it("hiển thị tab Chưa xác minh, thông tin sinh viên và nút Xác nhận/Từ chối", () => {
+  it("hiển thị số sinh viên chờ đối chiếu, thông tin sinh viên và nút Xác nhận/Từ chối", () => {
     const markup = html(
       <CompetitionTeamsVerificationView
         competitionId={SAMPLE_COMPETITION_ID}
@@ -149,9 +170,9 @@ describe("CompetitionTeamsVerificationView", () => {
       />,
     );
 
-    expect(markup).toContain("Xác minh sinh viên — AI Challenge 2026");
-    expect(markup).toContain('role="tab"');
-    expect(markup).toContain('aria-selected="true"');
+    // Tên cuộc thi và lối quay lại nằm ở khung trang chung, không lặp trong từng tab.
+    expect(markup).not.toContain("<h1");
+    expect(markup).toContain("Sinh viên chờ đối chiếu (");
     expect(markup).toContain("Chưa xác minh");
     expect(markup).toContain("Nguyễn Văn Minh");
     expect(markup).toContain("minh.nguyen@gmail.com");

@@ -354,12 +354,9 @@ export function SignedInHomeView({
     <div className="flex flex-col gap-8 pb-4 md:gap-10">
       <header className="flex flex-col gap-1.5">
         <h1 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">Trang chủ</h1>
-        <p className="max-w-2xl text-sm text-muted sm:text-base">
-          {displayName ? `Xin chào, ${displayName}. ` : ""}
-          {isStudent
-            ? "Theo dõi đội thi của bạn, các hạn nộp gần nhất và những cuộc thi đang mở đăng ký."
-            : "Chọn nhanh không gian làm việc được phân quyền cho tài khoản của bạn."}
-        </p>
+        {displayName && (
+          <p className="max-w-2xl text-sm text-muted sm:text-base">Xin chào, {displayName}.</p>
+        )}
       </header>
 
       {isStudent ? (

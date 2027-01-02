@@ -20,6 +20,7 @@ import { ProblemAlert, useAction } from "./parts";
 
 interface DecisionProps {
   readonly project: ResearchProjectDetail;
+  readonly advisorFullText?: string | null;
   readonly onChanged: (notice: string) => void;
   readonly onStale: () => void;
 }
@@ -29,7 +30,7 @@ const REVIEWS = {
     decide: decideAsAdvisor,
     approveLabel: "Xác nhận hướng dẫn",
     approveHint: (project: ResearchProjectDetail) =>
-      `Đề tài được gửi tới ${project.unit?.name ?? "đơn vị chủ trì"} để xét duyệt.`,
+      `Sau khi bạn xác nhận, đề tài được gửi tới ${project.unit?.name ?? "đơn vị chủ trì"} để xét duyệt.`,
     approved: "Đã xác nhận hướng dẫn và gửi đề tài tới đơn vị chủ trì.",
   },
   UNIT: {
@@ -50,6 +51,7 @@ export function DecisionPanel(props: DecisionProps) {
 
 function ReviewForm({
   project,
+  advisorFullText = null,
   onChanged,
   onStale,
   stage,
@@ -58,6 +60,7 @@ function ReviewForm({
   const [reason, setReason] = useState("");
   const { pending, problem, run } = useAction(onStale);
   const review = REVIEWS[stage];
+  const isAdvisorFull = stage === "ADVISOR" && advisorFullText !== null;
 
   async function decide(isApproved: boolean) {
     if (await run(() => review.decide(project.id, isApproved, reason.trim()))) {
@@ -69,8 +72,12 @@ function ReviewForm({
     <div className="flex min-w-0 flex-col gap-5">
       <ProblemAlert problem={problem} />
       <div className="flex flex-col items-start gap-2">
-        <p className="text-text">{review.approveHint(project)}</p>
-        <Button loading={pending} onClick={() => void decide(true)}>
+        {!isAdvisorFull && <p className="text-text">{review.approveHint(project)}</p>}
+        <Button
+          loading={pending}
+          disabledReason={isAdvisorFull ? advisorFullText : undefined}
+          onClick={() => void decide(true)}
+        >
           {review.approveLabel}
         </Button>
       </div>

@@ -153,9 +153,7 @@ export function RecentResults() {
         )}
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
-        <p className="max-w-2xl text-muted">
-          Đội đạt giải ở các cuộc thi mới công bố. Trang kết quả công khai không hiện điểm.
-        </p>
+        <p className="max-w-2xl text-muted">Trang kết quả công khai không hiện điểm.</p>
         <Link
           href={{ pathname: "/competitions", query: { phase: "PAST" } }}
           prefetch={false}

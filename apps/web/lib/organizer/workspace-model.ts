@@ -3,6 +3,7 @@ import type {
   OrganizerCompetitionDetail,
   PublicCompetitionExtensionState,
 } from "./workspace-api";
+import { vnDateText, vnDateTimeText } from "@/lib/vn-date-time";
 
 export type MonitorGroup = MonitoredTeam["group"];
 
@@ -95,13 +96,7 @@ export function groupLabel(group: MonitorGroup) {
 
 export function formatOrganizerDate(value: string | null, includeTime = true) {
   if (value === null) return "Chưa có";
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "Chưa có";
-  return new Intl.DateTimeFormat("vi-VN", {
-    dateStyle: "medium",
-    ...(includeTime ? { timeStyle: "short" as const } : {}),
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(date);
+  return (includeTime ? vnDateTimeText(value) : vnDateText(value)) ?? "Chưa có";
 }
 
 export function organizerDateTimeLocal(value: string) {
@@ -144,7 +139,7 @@ export function rulesFileText(
 }
 
 export interface SessionDay {
-  /** Ngày kèm năm, ví dụ "5 thg 1, 2027". */
+  /** Ngày kèm năm, ví dụ "05/01/2027". */
   readonly date: string;
   readonly times: readonly string[];
 }

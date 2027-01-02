@@ -8,6 +8,7 @@ import {
   unitAutoApproveAt,
   type OrganizerUnitType,
 } from "@ud-nexus/core/organizer";
+import { vnDateText, vnDateTimeText } from "@/lib/vn-date-time";
 
 export type UnitStatusCode = "PENDING" | "NEEDS_INFO" | "APPROVED" | "REJECTED";
 export type MemberRoleCode = "LEAD" | "COLLABORATOR";
@@ -77,54 +78,21 @@ export function formatUniversityOption(university: {
   return `${university.name} (${university.code})`;
 }
 
-const VN_TIME_ZONE = "Asia/Ho_Chi_Minh";
-
-function partsOf(date: Date) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: VN_TIME_ZONE,
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const pick = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return {
-    day: pick("day"),
-    month: pick("month"),
-    year: pick("year"),
-    hour: pick("hour"),
-    minute: pick("minute"),
-  };
+/** "HH:mm dd/MM/yyyy" theo giờ Việt Nam (24 giờ). Trả "—" khi không có mốc. */
+export function formatVnDateTime(iso: string | null | undefined): string {
+  return (iso && vnDateTimeText(iso)) || "—";
 }
 
-/** "HH:mm, dd/MM" theo giờ Việt Nam; thêm năm khi khác năm hiện tại. Trả "—" khi không có mốc. */
-export function formatVnDateTime(iso: string | null | undefined, now: Date = new Date()): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  const p = partsOf(date);
-  const sameYear = p.year === partsOf(now).year;
-  return `${p.hour}:${p.minute}, ${p.day}/${p.month}${sameYear ? "" : `/${p.year}`}`;
-}
-
-/** "dd/MM" (thêm năm khi khác năm hiện tại) theo giờ Việt Nam. */
-export function formatVnDate(iso: string | null | undefined, now: Date = new Date()): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  const p = partsOf(date);
-  const sameYear = p.year === partsOf(now).year;
-  return `${p.day}/${p.month}${sameYear ? "" : `/${p.year}`}`;
+/** "dd/MM/yyyy" theo giờ Việt Nam. Trả "—" khi không có mốc. */
+export function formatVnDate(iso: string | null | undefined): string {
+  return (iso && vnDateText(iso)) || "—";
 }
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
 export interface InvitationExpiry {
-  /** Câu ngắn kiểu "Hết hạn 26/12 · còn 5 ngày" theo giờ Việt Nam. */
+  /** Câu ngắn kiểu "Hết hạn 26/12/2026 · còn 5 ngày" theo giờ Việt Nam. */
   readonly text: string;
   /** Còn dưới 24 giờ: màn hình đổi sang chữ cảnh báo kèm biểu tượng đồng hồ. */
   readonly soon: boolean;
@@ -137,19 +105,19 @@ export function invitationExpiry(expiresAt: string, now: Date = new Date()): Inv
   if (Number.isNaN(time)) return { text: "Chưa rõ hạn", soon: false, expired: false };
   const left = time - now.getTime();
   if (left <= 0) {
-    return { text: `Hết hạn lúc ${formatVnDateTime(expiresAt, now)}`, soon: false, expired: true };
+    return { text: `Hết hạn lúc ${formatVnDateTime(expiresAt)}`, soon: false, expired: true };
   }
   if (left < DAY_MS) {
     const hours = Math.max(1, Math.ceil(left / HOUR_MS));
     return {
-      text: `Hết hạn ${formatVnDateTime(expiresAt, now)} · còn ${hours} giờ`,
+      text: `Hết hạn ${formatVnDateTime(expiresAt)} · còn ${hours} giờ`,
       soon: true,
       expired: false,
     };
   }
   const days = Math.floor(left / DAY_MS);
   return {
-    text: `Hết hạn ${formatVnDate(expiresAt, now)} · còn ${days} ngày`,
+    text: `Hết hạn ${formatVnDate(expiresAt)} · còn ${days} ngày`,
     soon: false,
     expired: false,
   };
@@ -164,17 +132,16 @@ interface PendingUnit {
 export function pendingReviewText(
   { parentUnit, autoApproveAt }: PendingUnit,
   noParentText: string,
-  now: Date = new Date(),
 ): string {
   if (!parentUnit) return noParentText;
   if (!autoApproveAt) return `${parentUnit.name} đang bị tạm dừng nên hồ sơ chưa được duyệt.`;
-  return `Đang chờ ${parentUnit.name} duyệt. Nếu chưa có quyết định, hệ thống tự duyệt sau ${formatVnDateTime(autoApproveAt, now)}.`;
+  return `Đang chờ ${parentUnit.name} duyệt. Nếu chưa có quyết định, hệ thống tự duyệt sau ${formatVnDateTime(autoApproveAt)}.`;
 }
 
-/** "10:00, 05/01 · còn 5 ngày" cho hàng chờ của cấp trên; dưới 24 giờ thì đếm theo giờ. */
+/** "10:00 05/01/2027 · còn 5 ngày" cho hàng chờ của cấp trên; dưới 24 giờ thì đếm theo giờ. */
 export function autoApproveCountdown(autoApproveAt: string, now: Date = new Date()): string {
   const left = new Date(autoApproveAt).getTime() - now.getTime();
-  const at = formatVnDateTime(autoApproveAt, now);
+  const at = formatVnDateTime(autoApproveAt);
   if (left <= 0) return `${at} · sắp tự duyệt`;
   const remaining =
     left < DAY_MS ? `${Math.ceil(left / HOUR_MS)} giờ` : `${Math.floor(left / DAY_MS)} ngày`;
@@ -186,7 +153,7 @@ export function registrationReviewerText(
   parentName: string | undefined,
   now: Date = new Date(),
 ): string {
-  const deadline = formatVnDate(unitAutoApproveAt(now).toISOString(), now);
+  const deadline = formatVnDate(unitAutoApproveAt(now).toISOString());
   return `${parentName ?? "Đơn vị bạn chọn"} sẽ duyệt hồ sơ. Nếu chưa có quyết định, hệ thống tự duyệt sau ngày ${deadline}.`;
 }
 

@@ -76,7 +76,8 @@ describe("organizer workspace model", () => {
 
   it("labels API-89 groups and formats deadlines in Vietnam time", () => {
     expect(groupLabel("SUBMITTED")).toBe("Đã nộp hợp lệ");
-    expect(formatOrganizerDate("2026-12-20T00:00:00.000Z")).toContain("07:00");
+    expect(formatOrganizerDate("2026-12-20T00:00:00.000Z")).toBe("07:00 20/12/2026");
+    expect(formatOrganizerDate("2026-12-20T18:00:00.000Z", false)).toBe("21/12/2026");
     expect(formatOrganizerDate(null)).toBe("Chưa có");
   });
 

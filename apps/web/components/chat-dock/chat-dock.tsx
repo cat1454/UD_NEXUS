@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { FeedDockConversation, SavedDockConversation } from "./dock-conversation";
 import { dockKeysCovering } from "./dock-cover";
+import { dockInset } from "./dock-inset";
 import { DockLauncher } from "./dock-launcher";
 import { dockLayout, fullPageKey, isDockHidden, totalUnread, type DockState } from "./dock-model";
 import {
@@ -74,13 +75,44 @@ export function ChatDock({ path }: ChatDockProps) {
 
   const hiddenKey = fullPageKey(path);
   const layout = dockLayout(state, hiddenKey);
+  const windowCount = layout.windows.length;
   const hasRoomForTwo = useHasRoomForTwoWindows();
   // Khung mới nhất nằm cuối hàng; màn hình hẹp thì thu khung cũ hơn thành bong bóng.
-  const crowdedKey =
-    !hidden && !hasRoomForTwo && layout.windows.length > 1 && layout.windows[0]!.key;
+  const crowdedKey = !hidden && !hasRoomForTwo && windowCount > 1 && layout.windows[0]!.key;
   useEffect(() => {
     if (crowdedKey) minimizeDock(crowdedKey);
   }, [crowdedKey]);
+
+  // Chừa chỗ bên phải cho trang đánh dấu data-dock-reserve khi có khung chat mở.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (hidden || windowCount === 0 || !windowsSlot) {
+      root.style.removeProperty("--chat-dock-inset");
+      return undefined;
+    }
+    const update = () => {
+      const main = document.querySelector("main#noi-dung");
+      if (!main) {
+        root.style.removeProperty("--chat-dock-inset");
+        return;
+      }
+      // Đo mép hộp ngoài nên padding-right không gây vòng lặp bố cục.
+      const mainRect = main.getBoundingClientRect();
+      const dockRect = windowsSlot.getBoundingClientRect();
+      const inset = dockInset(mainRect.right, dockRect.left, mainRect.width);
+      root.style.setProperty("--chat-dock-inset", `${inset}px`);
+    };
+    // Khung có thể hiện sau khi tải xong dữ liệu, nên theo dõi bề rộng thay vì chỉ đo một lần.
+    const observer = new ResizeObserver(update);
+    observer.observe(windowsSlot);
+    // Nút "Tin nhắn" rộng thêm khi có huy hiệu sẽ đẩy khung sang trái mà không đổi cỡ khung.
+    if (windowsSlot.parentElement) observer.observe(windowsSlot.parentElement);
+    observer.observe(document.body);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--chat-dock-inset");
+    };
+  }, [hidden, windowCount, windowsSlot, path]);
 
   if (hidden) return null;
 

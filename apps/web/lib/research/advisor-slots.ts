@@ -41,6 +41,12 @@ export function advisorCapacity(slots: AdvisorSlots): "FULL" | "CROWDED" | null 
   return slots.accepted > left ? "CROWDED" : null;
 }
 
+/** Câu báo khi giảng viên đã hết suất hướng dẫn; null khi còn suất. */
+export function advisorFullText(slots: AdvisorSlots): string | null {
+  if (slotsLeft(slots) > 0) return null;
+  return `Bạn đã hướng dẫn đủ ${slots.advising}/${slots.max} đề tài. Chờ một đề tài nghiệm thu xong rồi nhận thêm.`;
+}
+
 /** Câu cho giảng viên về số sinh viên đã nhận; rỗng khi chưa nhận ai. */
 export function acceptedStudentsText(slots: AdvisorSlots): string {
   if (slots.accepted === 0) return "";

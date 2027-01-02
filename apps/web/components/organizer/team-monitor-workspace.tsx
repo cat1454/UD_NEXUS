@@ -33,8 +33,10 @@ import {
   replaceUrlParams,
 } from "@/lib/portal/url-params";
 import { useUrlParams } from "@/lib/portal/use-url-params";
+import { formatRoundLabel } from "@/lib/rounds/round-label";
 
 const PAGE_SIZE = 20;
+const KEYWORD_MAX_LENGTH = 100;
 const GROUP_VALUES = MONITOR_GROUPS.map((item) => item.value);
 const DEFAULT_GROUP: MonitorGroup = "DRAFT_NOT_SUBMITTED";
 const SORT_VALUES = ["createdAt,desc", "createdAt,asc", "name,asc", "name,desc"] as const;
@@ -193,13 +195,7 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <header>
-        <p className="text-sm text-muted">Ban tổ chức · Giám sát đội thi</p>
-        <h1 className="mt-1 text-2xl font-semibold text-text">
-          {competition?.title ?? "Giám sát đội thi"}
-        </h1>
-        <p className="mt-1 text-muted">Nhóm hiện chọn: {groupLabel(group)}</p>
-      </header>
+      <p className="text-muted">Nhóm hiện chọn: {groupLabel(group)}</p>
 
       {pageError && (
         <ErrorAlert
@@ -259,7 +255,7 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
               <option value="">Vòng hiện tại</option>
               {competition?.rounds.map((round) => (
                 <option key={round.id} value={round.id}>
-                  Vòng {round.seq}: {round.name}
+                  {formatRoundLabel(round.seq, round.name)}
                 </option>
               ))}
             </select>
@@ -287,9 +283,8 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
           <TextField
             className="flex-1"
             label="Tìm tên đội"
-            maxLength={100}
             value={keywordInput}
-            onChange={(event) => setKeywordInput(event.target.value)}
+            onChange={(event) => setKeywordInput(event.target.value.slice(0, KEYWORD_MAX_LENGTH))}
           />
           <Button type="submit" variant="secondary">
             Tìm kiếm

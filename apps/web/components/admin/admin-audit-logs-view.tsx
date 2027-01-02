@@ -25,6 +25,7 @@ import {
   vnDateTimeToIso,
 } from "./audit-actions";
 import { AuditIntegrityPanel } from "./audit-integrity-panel";
+import { vnDateTimeText } from "@/lib/vn-date-time";
 
 interface AuditLogItem {
   readonly id: string;
@@ -47,11 +48,7 @@ interface AuditLogResponse {
 }
 
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("vi-VN", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(new Date(value));
+  return vnDateTimeText(value) ?? value;
 }
 
 function formatJson(value: unknown): string {

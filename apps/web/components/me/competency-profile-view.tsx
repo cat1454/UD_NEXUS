@@ -33,6 +33,7 @@ import {
   type PblProjectItem,
 } from "@/lib/me/profile-api-client";
 import { StudentIdentityDialog } from "@/components/teams/student-identity-dialog";
+import { personInitials } from "@/lib/person-initials";
 import { schoolVisual } from "@/lib/schools";
 
 import { PblProjectDialog } from "./pbl-project-dialog";
@@ -40,13 +41,6 @@ import { ThinkingAxesChart } from "./thinking-axes-chart";
 
 const EDITORIAL_CANVAS =
   "flex min-w-0 flex-col gap-6 xl:-mt-8 xl:-mb-8 xl:min-h-[calc(100dvh-4rem)] xl:bg-surface xl:pt-8 xl:pb-8 xl:shadow-[0_0_0_100vmax_var(--color-surface)] xl:[clip-path:inset(0_-100vmax)]";
-
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "SV";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
-}
 
 function formatDateVi(iso: string | null): string | null {
   if (iso === null) return null;
@@ -562,7 +556,7 @@ export function CompetencyProfileView() {
                 aria-hidden="true"
                 className="inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-sm font-semibold text-primary"
               >
-                {initialsOf(profile.displayName)}
+                {personInitials(profile.displayName)}
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <h1

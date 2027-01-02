@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FileInput } from "@/components/ui/file-input";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { EXTENSION_REASON_MAX_LENGTH, EXTENSION_REASON_MIN_LENGTH } from "@ud-nexus/core";
@@ -375,7 +376,6 @@ export function CompetitionAdminWorkspace({
         <div>
           <OrganizerBreadcrumb current="Quản trị cuộc thi" />
           <h1 className="mt-1 text-2xl font-semibold text-text">{competition.title}</h1>
-          <p className="mt-1 break-all text-sm text-muted">{competition.slug}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={competition.status} />
@@ -590,11 +590,10 @@ export function CompetitionAdminWorkspace({
           >
             <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-text">
               Chọn ảnh bìa
-              <input
+              <FileInput
                 key={bannerRevision}
-                className="min-h-touch w-full rounded-md border border-border-control bg-surface p-2 text-base"
-                type="file"
                 accept="image/png,image/jpeg,image/webp"
+                fileName={selectedBannerFile?.name ?? null}
                 onChange={(event) => selectBannerFile(event.target.files?.[0] ?? null)}
               />
             </label>
@@ -633,10 +632,9 @@ export function CompetitionAdminWorkspace({
           >
             <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-text">
               Chọn tệp PDF
-              <input
-                className="min-h-touch w-full rounded-md border border-border-control bg-surface p-2 text-base"
-                type="file"
+              <FileInput
                 accept="application/pdf,.pdf"
+                fileName={selectedFile?.name ?? null}
                 onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
               />
             </label>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FileInput } from "@/components/ui/file-input";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ConfirmDialog, UnsavedChangesGuard } from "@/components/ui";
 import { actionStyles } from "@/components/ui/action-styles";
@@ -527,9 +528,6 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
         <header className="mb-6 rounded-xl bg-hero px-6 py-5">
           <p className="text-sm font-semibold text-primary">Không gian Ban tổ chức</p>
           <h1 className="mt-1 text-2xl font-semibold">Tạo cuộc thi mới</h1>
-          <p className="mt-1 text-sm text-muted">
-            Tạo bản nháp từ biểu mẫu, cấu hình vòng thi, tiêu chí và lịch Phiên ghép đội.
-          </p>
         </header>
         <section
           className="mb-6 rounded-lg border border-border bg-surface p-4 text-sm"
@@ -748,12 +746,11 @@ export function CompetitionCreateForm({ units }: { units: readonly UnitOption[] 
                   Ảnh bìa cuộc thi (Banner)
                 </label>
                 <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <input
+                  <FileInput
                     id="create-banner-file"
-                    type="file"
                     accept="image/png,image/jpeg,image/webp"
+                    fileName={bannerFile?.name ?? null}
                     onChange={(event) => selectBannerFile(event.target.files?.[0] ?? null)}
-                    className="min-h-touch min-w-0 max-w-full flex-1 rounded-lg border border-border-control bg-surface p-2 text-sm text-text"
                   />
                   {bannerFile !== null && (
                     <button

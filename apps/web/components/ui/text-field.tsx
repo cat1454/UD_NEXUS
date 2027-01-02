@@ -123,21 +123,28 @@ export function TextField({
           inputClassName,
         )}
       />
-      <div className="flex items-start justify-between gap-3">
-        {hasError ? (
-          <p id={errorId} aria-live="polite" className="flex items-start gap-1 text-sm text-danger">
-            <Icon name="alert" className="mt-1" />
-            <span>{error}</span>
-          </p>
-        ) : (
-          <span />
-        )}
-        {maxLength !== undefined && (
-          <p id={counterId} className="shrink-0 text-sm text-muted tabular-nums">
-            {length}/{maxLength} ký tự
-          </p>
-        )}
-      </div>
+      {/* Không có gì để hiện thì không chừa khoảng trống, để nút đặt cạnh ô thẳng mép dưới. */}
+      {(hasError || maxLength !== undefined) && (
+        <div className="flex items-start justify-between gap-3">
+          {hasError ? (
+            <p
+              id={errorId}
+              aria-live="polite"
+              className="flex items-start gap-1 text-sm text-danger"
+            >
+              <Icon name="alert" className="mt-1" />
+              <span>{error}</span>
+            </p>
+          ) : (
+            <span />
+          )}
+          {maxLength !== undefined && (
+            <p id={counterId} className="shrink-0 text-sm text-muted tabular-nums">
+              {length}/{maxLength} ký tự
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

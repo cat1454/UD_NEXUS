@@ -142,7 +142,7 @@ describe("lời mời Chủ trì và tạm dừng (ADR-55)", () => {
   it("nói rõ đang chờ ai, còn bao lâu hoặc vì sao hết hiệu lực", () => {
     const future = "2026-12-29T03:00:00.000Z";
     expect(invitation("PENDING", future)).toBe(
-      "Chờ an@udn.vn nhận lời mời Chủ trì. Hết hạn 29/12 · còn 5 ngày.",
+      "Chờ an@udn.vn nhận lời mời Chủ trì. Hết hạn 29/12/2026 · còn 5 ngày.",
     );
     expect(invitation("PENDING", "2026-12-23T03:00:00.000Z")).toContain("đã hết hạn");
     expect(invitation("REVOKED", future)).toContain("đã hủy");

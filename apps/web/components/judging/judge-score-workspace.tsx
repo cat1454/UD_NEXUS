@@ -36,6 +36,7 @@ import {
   type ScoreComments,
   type ScoreDraft,
 } from "@/lib/judging/score-workspace-model";
+import { vnDateTimeText } from "@/lib/vn-date-time";
 
 type LoadState = "loading" | "ready" | "not-found" | "error";
 
@@ -208,11 +209,7 @@ export function JudgeScoreWorkspace({ assignmentId }: { readonly assignmentId: s
 
   const scoreState = assignment.score?.status === "LOCKED" || locked ? "LOCKED" : "IN_PROGRESS";
   const deadline = assignment.round.judgingDeadlineAt
-    ? new Intl.DateTimeFormat("vi-VN", {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "Asia/Ho_Chi_Minh",
-      }).format(new Date(assignment.round.judgingDeadlineAt))
+    ? vnDateTimeText(assignment.round.judgingDeadlineAt)
     : null;
 
   return (

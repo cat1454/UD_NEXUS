@@ -18,11 +18,7 @@ import {
 import { actionStyles } from "@/components/ui/action-styles";
 import { cx } from "@/components/ui/cx";
 import { requestPortalJson as api } from "@/lib/portal/api-client";
-import {
-  CHAT_HISTORY_CONSENT_LABEL,
-  grantChatHistoryConsent,
-  isChatHistoryConsentError,
-} from "@/lib/portal/chat-history-consent";
+import { grantChatHistoryConsent } from "@/lib/portal/chat-history-consent";
 
 import {
   DROP_AXIS_LABELS,
@@ -51,6 +47,7 @@ import {
   type RegistrationStep,
 } from "./registration-status";
 import { withDraft, type RegistrationDraft, type RegistrationDrafts } from "./registration-drafts";
+import { RegistrationErrorAlert, type RegistrationErrorDetail } from "./registration-error-alert";
 import { SessionCountdown } from "./session-countdown";
 
 const fieldClass =
@@ -434,11 +431,7 @@ function Editor({
   const [consentBusy, setConsentBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [showErrors, setShowErrors] = useState(false);
-  const [errorDetail, setErrorDetail] = useState<{
-    code?: string;
-    message: string;
-    hint: string;
-  } | null>(null);
+  const [errorDetail, setErrorDetail] = useState<RegistrationErrorDetail | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [pollTick, setPollTick] = useState(0);
 
@@ -722,6 +715,16 @@ function Editor({
     .filter(Boolean)
     .join(" ");
 
+  const showErrorInForm = canEdit && mine !== undefined;
+  const errorAlert = errorDetail ? (
+    <RegistrationErrorAlert
+      errorDetail={errorDetail}
+      consentBusy={consentBusy}
+      onAcceptConsent={() => void acceptChatHistoryConsent()}
+      onRetry={() => void syncMine(false)}
+    />
+  ) : null;
+
   return (
     <section aria-labelledby={headingId} className="ui-enter flex min-w-0 flex-col gap-5">
       <div className="flex flex-col gap-3 border-b border-border pb-4">
@@ -772,25 +775,7 @@ function Editor({
 
       {banner && <StatusBanner banner={banner} roomId={mine?.roomId ?? null} />}
 
-      {errorDetail && (
-        <ErrorAlert
-          message={errorDetail.message}
-          hint={errorDetail.hint}
-          action={
-            isChatHistoryConsentError(errorDetail.code) ? (
-              <Button
-                variant="primary"
-                size="sm"
-                loading={consentBusy}
-                onClick={() => void acceptChatHistoryConsent()}
-              >
-                {CHAT_HISTORY_CONSENT_LABEL}
-              </Button>
-            ) : undefined
-          }
-          onRetry={() => void syncMine(false)}
-        />
-      )}
+      {!showErrorInForm && errorAlert}
 
       {mine === undefined && (
         <LoadingSkeleton variant="lines" count={4} label="Đang tải bản đăng ký của bạn" />
@@ -936,6 +921,8 @@ function Editor({
               </ul>
             )}
           </div>
+
+          {showErrorInForm && errorAlert}
 
           <div
             ref={actions}

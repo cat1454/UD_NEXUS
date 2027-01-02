@@ -75,7 +75,7 @@ describe("UnitRegistrationView", () => {
     expect(html).toContain("Cần bổ sung hồ sơ");
     expect(html).toContain("Bạn là Chủ trì");
     expect(html).toContain("Bạn là Cộng tác viên");
-    expect(html).toContain("Gửi lúc 09:12, 20/12");
+    expect(html).toContain("Gửi lúc 09:12 20/12/2026");
     expect(html).not.toMatch(/\b(LEAD|COLLABORATOR|CLUB|YOUTH_UNION|NEEDS_INFO)\b(?![^<]*")/);
   });
 
@@ -92,7 +92,7 @@ describe("UnitRegistrationView", () => {
       );
     const parent = { id: "p", name: "Hội Sinh viên trường Bách khoa" };
     expect(render(parent, "2026-12-30T03:00:00.000Z")).toContain(
-      "Đang chờ Hội Sinh viên trường Bách khoa duyệt. Nếu chưa có quyết định, hệ thống tự duyệt sau 10:00, 30/12",
+      "Đang chờ Hội Sinh viên trường Bách khoa duyệt. Nếu chưa có quyết định, hệ thống tự duyệt sau 10:00 30/12/2026",
     );
     expect(render(parent)).toContain("Hội Sinh viên trường Bách khoa đang bị tạm dừng");
     expect(render(null)).toContain("Hồ sơ chưa có đơn vị quản lý.");

@@ -94,6 +94,11 @@ describe("TextField", () => {
     expect(markup).toContain("border-danger");
   });
 
+  it("không có lỗi hay bộ đếm thì không chừa hàng trống bên dưới ô", () => {
+    const markup = html(<TextField label="Tìm" id="q" type="search" />);
+    expect(markup).toMatch(/<input[^>]*\/><\/div>$/);
+  });
+
   it("có maxLength thì hiện bộ đếm ký tự theo giá trị ban đầu", () => {
     const markup = html(
       <TextField label="Nhận định" id="s" hint="Một câu." maxLength={250} defaultValue="abc" />,

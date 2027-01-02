@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 
 import { ReasonField } from "@/components/admin/reason-field";
 import { Button, ConfirmDialog } from "@/components/ui";
+import { FileInput } from "@/components/ui/file-input";
 import {
   researchReportPath,
   submitResearchReport,
@@ -60,13 +61,12 @@ function ReportForm({ project, onChanged, onStale }: ReportProps) {
         <p id={`${id}-file-hint`} className="text-sm text-muted">
           PDF, PPTX, PNG hoặc JPEG, tối đa 20 MB.
         </p>
-        <input
+        <FileInput
           id={`${id}-file`}
-          type="file"
           accept={ACCEPTED_FILES}
           aria-describedby={`${id}-file-hint`}
+          fileName={file?.name ?? null}
           onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-          className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface p-2 text-base text-text"
         />
       </div>
       <ReasonField

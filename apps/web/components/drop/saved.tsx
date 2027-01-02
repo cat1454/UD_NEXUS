@@ -95,7 +95,7 @@ function SavedConnectionsList() {
           trao đổi rồi mới quyết định.
         </p>
         <p className="hidden text-sm text-muted lg:pointer-fine:block">
-          Bấm vào một kênh để mở ở góc màn hình. Khung vẫn mở khi bạn sang trang khác.
+          Khung trò chuyện vẫn mở khi bạn sang trang khác.
         </p>
         <Link
           href={{ pathname: "/connections" }}

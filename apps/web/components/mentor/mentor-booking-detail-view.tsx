@@ -14,9 +14,14 @@ import {
   StatusBadge,
   UnsavedChangesGuard,
 } from "@/components/ui";
-import { SUBMISSION_LINK_FIELDS, SUBMISSION_TEXT_FIELDS } from "@/lib/submissions/workspace-model";
+import {
+  LINK_CHECK_STATUS_LABELS,
+  SUBMISSION_LINK_FIELDS,
+  SUBMISSION_TEXT_FIELDS,
+} from "@/lib/submissions/workspace-model";
 import { supportReference } from "@/lib/support-reference";
 import type { MentorBookingItem } from "./mentor-slots-view";
+import { formatDateTime } from "./slot-time";
 
 interface SubmissionDraftResponse {
   readonly booking: MentorBookingItem;
@@ -82,14 +87,33 @@ function asLoadError(error: ApiErrorState): ApiErrorState {
   return { ...error, errorCode: undefined };
 }
 
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("vi-VN", {
-    dateStyle: "short",
-    timeStyle: "short",
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(date);
+const LINK_CHECK_TONE_CLASSES = {
+  muted: "bg-surface-sunken text-muted",
+  success: "bg-success-subtle text-success",
+  warning: "bg-warning-subtle text-warning",
+  danger: "bg-danger-subtle text-danger",
+} as const;
+
+export function describeLinkCheckStatus(status: string): {
+  readonly label: string;
+  readonly tone: keyof typeof LINK_CHECK_TONE_CLASSES;
+} {
+  if (Object.hasOwn(LINK_CHECK_STATUS_LABELS, status)) {
+    return LINK_CHECK_STATUS_LABELS[status as keyof typeof LINK_CHECK_STATUS_LABELS];
+  }
+  return { label: "Chưa xác định", tone: "muted" };
+}
+
+export function LinkCheckStatusBadge({ status }: { readonly status: string }) {
+  const info = describeLinkCheckStatus(status);
+  return (
+    <span
+      data-tone={info.tone}
+      className={`inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-sm px-2 py-1 text-xs font-medium ${LINK_CHECK_TONE_CLASSES[info.tone]}`}
+    >
+      {info.label}
+    </span>
+  );
 }
 
 function formatBytes(bytes: number): string {
@@ -306,7 +330,7 @@ export function MentorBookingDetailView({ bookingId }: { readonly bookingId: str
                           {link.url}
                         </a>
                       </div>
-                      {link.checkStatus ? <StatusBadge status={link.checkStatus} /> : null}
+                      {link.checkStatus ? <LinkCheckStatusBadge status={link.checkStatus} /> : null}
                     </li>
                   ))}
                 </ul>

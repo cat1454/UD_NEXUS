@@ -176,7 +176,8 @@ test("Mèo Nâu xuất hiện trên các trang khác ngoài trang chủ", async 
   await page.goto("/competitions");
   const cat = mascot(page);
   await expect(cat).toBeVisible();
-  await expect(cat).toBeInViewport({ ratio: 1 });
+  // Khi góc nhà có nội dung, mèo nép một phần ra ngoài mép phải.
+  await expect(cat).toBeInViewport({ ratio: 0.7 });
   const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
   if (await nav.isVisible()) {
     const box = (await cat.boundingBox())!;

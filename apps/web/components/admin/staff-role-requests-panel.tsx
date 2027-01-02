@@ -121,9 +121,16 @@ export function StaffRoleRequestsPanel({
             >
               <div className="min-w-0">
                 <p className="font-medium break-words text-text">{item.user.fullName}</p>
-                <p className="text-sm break-all text-text">
-                  {item.user.schoolEmail ?? item.user.email}
-                </p>
+                {item.user.schoolEmail ? (
+                  <p className="text-sm break-all text-text">
+                    Email trường đã xác minh: {item.user.schoolEmail}
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-sm break-all text-text">{item.user.email}</p>
+                    <p className="text-sm text-warning-strong">Chưa có email trường đã xác minh.</p>
+                  </>
+                )}
                 <p className="text-sm text-muted">
                   {item.user.university?.name ?? "Chưa khai báo trường"} · Gửi lúc{" "}
                   {formatVietnamDateTime(item.createdAt)}

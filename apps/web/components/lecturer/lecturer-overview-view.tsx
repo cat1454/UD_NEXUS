@@ -49,10 +49,9 @@ export function LecturerOverviewView({
     <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-8">
       <header className="flex flex-col gap-1 border-b border-border pb-5">
         <h1 className="text-2xl text-text">Khu Giảng viên</h1>
-        <p className="max-w-prose text-muted">
-          {viewer.displayName ? `Xin chào, ${viewer.displayName}. ` : ""}
-          Xác nhận hướng dẫn đề tài và mở các việc bạn được mời tham gia.
-        </p>
+        {viewer.displayName && (
+          <p className="max-w-prose text-muted">Xin chào, {viewer.displayName}.</p>
+        )}
       </header>
 
       <dl className="grid gap-3 sm:grid-cols-3">

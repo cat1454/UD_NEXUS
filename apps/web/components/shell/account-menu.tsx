@@ -4,6 +4,7 @@ import Link, { type LinkProps } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { personInitials } from "@/lib/person-initials";
 import { disablePushBeforeLogout } from "@/lib/push/client";
 
 import type { Viewer } from "./navigation";
@@ -16,13 +17,6 @@ interface Props {
   current: boolean;
   /** Bản xem trước ở /design-system/shell không gọi API đăng xuất. */
   isPreview: boolean;
-}
-
-function initials(name: string): string {
-  const words = name.trim().split(/\s+/u).filter(Boolean);
-  const first = Array.from(words[0] ?? "?")[0] ?? "?";
-  const last = words.length > 1 ? (Array.from(words[words.length - 1]!)[0] ?? "") : "";
-  return (first + last).toLocaleUpperCase("vi-VN");
 }
 
 /** Nhãn vai trò hệ thống trên nút tài khoản. */
@@ -134,7 +128,7 @@ export function AccountMenu({ viewer, href, current, isPreview }: Props) {
           aria-hidden="true"
           className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary"
         >
-          {displayName ? initials(name) : <SymbolIcon name="profile" size={18} />}
+          {displayName ? personInitials(name) : <SymbolIcon name="profile" size={18} />}
         </span>
         <span className="sr-only">Tài khoản </span>
         {/* 768–831 px chỉ hiện chữ cái đầu như điện thoại: mục chính đã chiếm hết chỗ của tên. */}
