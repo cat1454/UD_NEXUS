@@ -467,7 +467,7 @@ Mỗi bản phát hành có ghi chú trong `CHANGELOG.md` và GitHub Release.
    docker stop $ids
    docker run --rm -v ud-nexus-staging_redis-data:/data:ro -v /home/deploy/ud-nexus-backups:/backup redis:8.4.9-alpine tar -C /data -cf /backup/redis-truoc-8.12.tar .
    docker start $ids
-   ls -lh /home/deploy/ud-nexus-backups/redis-truoc-8.12.tar
+   sudo ls -lh /home/deploy/ud-nexus-backups/redis-truoc-8.12.tar
    ```
 
    Lệnh tìm container theo nhãn vì `docker compose stop/start` báo lỗi khi phiên SSH không có các bí mật của workflow. Tệp nằm ngoài thư mục làm việc của runner để bước checkout không xóa mất. Web ngừng trong lúc chụp.
