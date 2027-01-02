@@ -463,12 +463,20 @@ Mỗi bản phát hành có ghi chú trong `CHANGELOG.md` và GitHub Release.
 3. Từ bản nâng Redis 8.4.9 lên 8.12.2: khi 8.12 đã ghi lại AOF, 8.4.9 không đọc được dữ liệu và không khởi động (đã thử ngày 02/01/2027). Khi quay lại bản cũ, giữ image `redis:8.12.2-alpine`. Nếu buộc phải hạ Redis, cần bản sao volume chụp trước khi nâng. Merge vào `develop` tự triển khai staging, nên chụp **trước khi merge**:
 
    ```bash
-   docker compose stop web realtime worker redis
-   docker run --rm -v ud-nexus-staging_redis-data:/data:ro -v "$PWD":/backup redis:8.4.9-alpine tar -C /data -cf /backup/redis-truoc-8.12.tar .
-   docker compose start redis web realtime worker
+   ids=$(for s in web realtime worker redis; do docker ps -q --filter label=com.docker.compose.project=ud-nexus-staging --filter label=com.docker.compose.service=$s; done)
+   docker stop $ids
+   docker run --rm -v ud-nexus-staging_redis-data:/data:ro -v /home/deploy/ud-nexus-backups:/backup redis:8.4.9-alpine tar -C /data -cf /backup/redis-truoc-8.12.tar .
+   docker start $ids
+   ls -lh /home/deploy/ud-nexus-backups/redis-truoc-8.12.tar
    ```
 
-   Phục hồi: dừng bốn dịch vụ trên, xóa nội dung volume, giải nén tệp này vào `/data` rồi chạy lại bằng 8.4.9. Việc hẹn giờ phát sinh sau lúc chụp sẽ mất.
+   Lệnh tìm container theo nhãn vì `docker compose stop/start` báo lỗi khi phiên SSH không có các bí mật của workflow. Tệp nằm ngoài thư mục làm việc của runner để bước checkout không xóa mất. Web ngừng trong lúc chụp.
+
+   Phục hồi: dừng bốn container như trên, chạy lệnh dưới rồi triển khai bản dùng `redis:8.4.9-alpine`. Việc hẹn giờ phát sinh sau lúc chụp sẽ mất.
+
+   ```bash
+   docker run --rm -v ud-nexus-staging_redis-data:/data -v /home/deploy/ud-nexus-backups:/backup:ro redis:8.4.9-alpine sh -c 'tar -tf /backup/redis-truoc-8.12.tar >/dev/null && find /data -mindepth 1 -delete && tar -C /data -xf /backup/redis-truoc-8.12.tar'
+   ```
 4. Ghi biên bản sự cố ngắn vào một issue nhãn `bug`.
 
 ## Runbook đêm Phiên ghép đội (19:30 – 20:30)
