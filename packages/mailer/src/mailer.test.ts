@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { readSmtpConfig } from "./config";
 import {
+  createSmtpMailer,
   sendOrganizerMemberInvitation,
   sendCompetitionStaffInvitation,
   sendJudgeInvitation,
@@ -256,5 +257,32 @@ describe("sendNotificationEmail", () => {
     await expect(sendNotificationEmail(mailer, { to: "a@b.vn", title: "x" })).rejects.toThrow(
       "SMTP down",
     );
+  });
+});
+
+// nodemailer 11 từ chối địa chỉ sai trước khi mở kết nối, nên test không cần máy chủ SMTP.
+describe("createSmtpMailer từ chối địa chỉ sai định dạng", () => {
+  const VALID_FROM = "UD_NEXUS <no-reply@ud-nexus.local>";
+
+  it.each([
+    ["hai địa chỉ khác nhau trong một mục", VALID_FROM, "sv@ute.udn.vn <ke-gian@example.net>"],
+    ["chữ thừa sau địa chỉ", VALID_FROM, "sv@ute.udn.vn ke-gian@example.net"],
+    ["MAIL_FROM không phải email", "khong-hop-le", "sv@ute.udn.vn"],
+  ])("%s", async (_name, from, to) => {
+    const mailer = createSmtpMailer({
+      host: "127.0.0.1",
+      port: 1,
+      from,
+      secure: false,
+      auth: undefined,
+      dkim: undefined,
+    });
+    try {
+      await expect(mailer.send({ to, subject: "x", text: "x" })).rejects.toMatchObject({
+        code: "EENVELOPE",
+      });
+    } finally {
+      await mailer.close();
+    }
   });
 });

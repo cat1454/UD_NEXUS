@@ -350,7 +350,7 @@ flowchart LR
 
 Sau các bước build/test hiện có, `build-test` chạy `pnpm --filter @ud-nexus/web --fail-if-no-match exec playwright install chromium`, rồi `pnpm test:e2e`. GitHub Actions đặt `CI=true`: Playwright dùng bản production vừa được `pnpm build` tạo, không build lần hai. Launcher `apps/web/e2e/start-server.mjs` chép static/public vào output standalone và mở server riêng trên `127.0.0.1:3100`; không dùng lại server cũ.
 
-E2E gồm smoke, axe và trang mẫu design system (`T-037`) ở ba khung 375, 1024 cảm ứng và 1280 px, kèm ca đối chứng. Test thất bại sau retry trả exit khác 0, làm job `build-test` thất bại; không `continue-on-error`, không bỏ test. Bước `actions/upload-artifact@v4` chạy khi job chưa bị hủy (`!cancelled()`), kể cả khi bước trước thất bại, lưu `apps/web/playwright-report/` và `apps/web/test-results/` trong artifact `playwright-report` giữ 7 ngày. Không có file thì bỏ qua upload; không upload cookie, token hoặc storage state.
+E2E gồm smoke, axe và trang mẫu design system (`T-037`) ở ba khung 375, 1024 cảm ứng và 1280 px, kèm ca đối chứng. Test thất bại sau retry trả exit khác 0, làm job `build-test` thất bại; không `continue-on-error`, không bỏ test. Bước `actions/upload-artifact@v7` chạy khi job chưa bị hủy (`!cancelled()`), kể cả khi bước trước thất bại, lưu `apps/web/playwright-report/` và `apps/web/test-results/` trong artifact `playwright-report` giữ 7 ngày. Không có file thì bỏ qua upload; không upload cookie, token hoặc storage state.
 
 Tích hợp vào check `build-test` sẵn có để giữ nguyên ba job/check `build-test`, `db-migrate`, `compose-smoke`, cùng trigger, quyền và concurrency. Không thêm workflow trùng hoặc thay branch protection. E2E trang chủ không cần DB/Redis/OAuth; E2E nghiệp vụ sau phải dùng dữ liệu và dịch vụ thử nghiệm riêng, đăng nhập giả lập. Axe không thay thế kiểm tra WCAG thủ công.
 
@@ -460,7 +460,24 @@ Mỗi bản phát hành có ghi chú trong `CHANGELOG.md` và GitHub Release.
 
 1. Triển khai lại tag trước đó (image Docker được gắn tag theo phiên bản).
 2. Nếu bản mới có migration: chỉ quay lại khi migration theo kiểu mở rộng (không xóa dữ liệu). Nếu đã xóa cột thì khôi phục từ bản sao lưu ngay trước lúc triển khai.
-3. Ghi biên bản sự cố ngắn vào một issue nhãn `bug`.
+3. Từ bản nâng Redis 8.4.9 lên 8.12.2: khi 8.12 đã ghi lại AOF, 8.4.9 không đọc được dữ liệu và không khởi động (đã thử ngày 02/01/2027). Khi quay lại bản cũ, giữ image `redis:8.12.2-alpine`. Nếu buộc phải hạ Redis, cần bản sao volume chụp trước khi nâng. Merge vào `develop` tự triển khai staging, nên chụp **trước khi merge**:
+
+   ```bash
+   ids=$(for s in web realtime worker redis; do docker ps -q --filter label=com.docker.compose.project=ud-nexus-staging --filter label=com.docker.compose.service=$s; done)
+   docker stop $ids
+   docker run --rm -v ud-nexus-staging_redis-data:/data:ro -v /home/deploy/ud-nexus-backups:/backup redis:8.4.9-alpine tar -C /data -cf /backup/redis-truoc-8.12.tar .
+   docker start $ids
+   sudo ls -lh /home/deploy/ud-nexus-backups/redis-truoc-8.12.tar
+   ```
+
+   Lệnh tìm container theo nhãn vì `docker compose stop/start` báo lỗi khi phiên SSH không có các bí mật của workflow. Tệp nằm ngoài thư mục làm việc của runner để bước checkout không xóa mất. Web ngừng trong lúc chụp.
+
+   Phục hồi: dừng bốn container như trên, chạy lệnh dưới rồi triển khai bản dùng `redis:8.4.9-alpine`. Việc hẹn giờ phát sinh sau lúc chụp sẽ mất.
+
+   ```bash
+   docker run --rm -v ud-nexus-staging_redis-data:/data -v /home/deploy/ud-nexus-backups:/backup:ro redis:8.4.9-alpine sh -c 'tar -tf /backup/redis-truoc-8.12.tar >/dev/null && find /data -mindepth 1 -delete && tar -C /data -xf /backup/redis-truoc-8.12.tar'
+   ```
+4. Ghi biên bản sự cố ngắn vào một issue nhãn `bug`.
 
 ## Runbook đêm Phiên ghép đội (19:30 – 20:30)
 

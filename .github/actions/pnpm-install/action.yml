@@ -13,8 +13,8 @@ runs:
   using: composite
   steps:
     # Phiên bản pnpm lấy từ "packageManager" trong package.json.
-    - uses: pnpm/action-setup@v4
-    - uses: actions/setup-node@v4
+    - uses: pnpm/action-setup@v6
+    - uses: actions/setup-node@v7
       with:
         node-version-file: .nvmrc
     - name: Đường dẫn store pnpm
@@ -23,7 +23,7 @@ runs:
       run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
     - name: Khôi phục store pnpm
       id: restore
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ steps.store.outputs.path }}
         key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -33,7 +33,7 @@ runs:
       run: pnpm install --frozen-lockfile
     - name: Lưu store pnpm
       if: inputs.save-cache == 'true' && github.event_name == 'push' && steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ${{ steps.store.outputs.path }}
         key: ${{ steps.restore.outputs.cache-primary-key }}

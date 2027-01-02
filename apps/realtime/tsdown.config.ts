@@ -3,7 +3,7 @@ import { defineConfig } from "tsdown";
 export default defineConfig({
   entry: ["src/index.ts"],
   platform: "node",
-  target: "node22",
+  target: "node24",
   format: "esm",
   // Gói nội bộ xuất mã nguồn TS nên phải gộp vào bản build; thư viện ngoài giữ trong node_modules,
   // nên khi chạy thật phải cài kèm phụ thuộc production (xem ADR-19, T-009).
