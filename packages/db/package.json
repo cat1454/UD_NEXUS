@@ -27,12 +27,12 @@
     "@prisma/client": "7.10.1"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "24.19.5",
     "@ud-nexus/eslint-config": "workspace:*",
     "@ud-nexus/tsconfig": "workspace:*",
     "eslint": "9.39.5",
     "prisma": "7.10.1",
-    "tsx": "4.23.15",
+    "tsx": "4.23.18",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }

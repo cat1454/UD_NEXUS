@@ -14,7 +14,7 @@
     "test:integration:db": "vitest run --config vitest.integration-db.config.ts"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "24.19.5",
     "@ud-nexus/core": "workspace:*",
     "@ud-nexus/db": "workspace:*",
     "@ud-nexus/eslint-config": "workspace:*",
@@ -24,8 +24,8 @@
     "@ud-nexus/results-publisher": "workspace:*",
     "@ud-nexus/tsconfig": "workspace:*",
     "eslint": "9.39.5",
-    "tsdown": "0.23.8",
-    "tsx": "4.23.15",
+    "tsdown": "0.23.13",
+    "tsx": "4.23.18",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   },
@@ -34,9 +34,9 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@resvg/resvg-js": "2.6.2",
-    "bullmq": "6.7.13",
-    "ioredis": "6.1.1",
-    "nodemailer": "10.6.5",
+    "bullmq": "6.9.13",
+    "ioredis": "6.2.0",
+    "nodemailer": "11.4.1",
     "web-push": "4.0.0",
     "zod": "4.6.7"
   }

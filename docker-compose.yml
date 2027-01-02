@@ -70,7 +70,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:8.4.9-alpine
+    image: redis:8.12.2-alpine
     restart: unless-stopped
     # BullMQ yêu cầu noeviction: Redis không được tự xóa khóa hàng đợi khi đầy bộ nhớ.
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
@@ -121,7 +121,7 @@ services:
         condition: service_healthy
 
   mailpit:
-    image: axllent/mailpit:v1.34.1
+    image: axllent/mailpit:v1.35.2
     restart: unless-stopped
     environment:
       # Nhận mọi thư, chấp nhận mọi tài khoản SMTP để mailer cấu hình kiểu nào cũng gửi được.

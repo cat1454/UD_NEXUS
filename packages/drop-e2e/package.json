@@ -9,7 +9,7 @@
     "test:e2e": "vitest run drop-session.test.ts --reporter=verbose"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "24.19.5",
     "@ud-nexus/core": "workspace:*",
     "@ud-nexus/db": "workspace:*",
     "@ud-nexus/eslint-config": "workspace:*",

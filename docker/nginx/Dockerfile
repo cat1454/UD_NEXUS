@@ -4,7 +4,7 @@
 # tự thay container khi cấu hình đổi, tránh stale inode sau `actions/checkout`, và kiểm cú pháp
 # ngay lúc build bằng `openresty -t`.
 
-FROM openresty/openresty:1.27.1.2-alpine
+FROM openresty/openresty:1.31.9.1-alpine
 
 COPY nginx.conf /usr/local/openresty/nginx/conf/nginx.conf
 COPY staging.conf /etc/nginx/conf.d/default.conf

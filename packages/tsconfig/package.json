@@ -11,8 +11,8 @@
     "typecheck": "tsc -p fixtures/node && tsc -p fixtures/next"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
-    "@types/react": "19.3.3",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@ud-nexus/eslint-config": "workspace:*",
     "eslint": "9.39.5",

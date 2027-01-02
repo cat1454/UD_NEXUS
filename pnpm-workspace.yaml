@@ -2,7 +2,7 @@ packages:
   - apps/*
   - packages/*
 
-# pnpm 11 chặn script cài đặt mặc định; chỉ cho phép gói cần tải engine/binary.
+# pnpm chặn script cài đặt mặc định; chỉ cho phép gói cần tải engine/binary.
 allowBuilds:
   "@prisma/engines": true
   esbuild: true
@@ -10,13 +10,16 @@ allowBuilds:
   msgpackr-extract: false
   prisma: true
 
-# Chặn cài đặt khi Node không đạt "engines" (>= 22.18.0, Prisma 7 yêu cầu) thay vì chỉ cảnh báo.
+# Chặn cài đặt khi Node không đạt "engines" (>= 24.11.0) thay vì chỉ cảnh báo.
 engineStrict: true
 
-# T-112, T-091: chỉ thay các bản bị ảnh hưởng, bỏ khi Prisma, Engine.IO và ExcelJS cập nhật.
+# T-112, T-091: chỉ thay các bản bị ảnh hưởng, bỏ khi Prisma, Engine.IO, ExcelJS và
+# typescript-eslint (minimatch) cập nhật.
 overrides:
+  "@isaacs/nonrecursive-glob-match@<1.1.13": 1.1.15
   "effect@<=3.22.0": 3.22.1
+  "minimatch@>=11.0.0 <11.0.33": 11.0.33
   "mysql2@<=3.24.6": 3.27.0
   "unzipper@<=0.12.4": 0.12.5
   "uuid@<11.1.1": 11.1.1
-  "ws@>=8.0.0 <8.23.0": 8.23.1
+  "ws@>=8.0.0 <8.23.4": 8.23.4
