@@ -113,6 +113,13 @@ describe("TextField", () => {
     expect(markup).toContain('<span aria-hidden="true" class="text-danger"> *</span>');
   });
 
+  it("hideCounter giữ giới hạn ký tự nhưng không hiện bộ đếm", () => {
+    const markup = html(<TextField label="Tìm" id="t" maxLength={100} hideCounter />);
+    expect(markup).toMatch(/<input[^>]* maxLength="100"/i);
+    expect(markup).not.toContain("ký tự");
+    expect(markup).not.toContain("aria-describedby");
+  });
+
   it("ô do cha điều khiển: bộ đếm theo value hiện tại", () => {
     const markup = html(
       <TextField label="Nhận định" id="c" maxLength={300} value="abcde" onChange={() => {}} />,

@@ -25,6 +25,8 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   readonly id?: string;
   /** Lớp thêm cho riêng ô nhập, ví dụ `font-mono` cho ô mã mời. `className` áp cho cả khối. */
   readonly inputClassName?: string;
+  /** Giữ giới hạn `maxLength` nhưng không hiện bộ đếm, cho ô tìm kiếm ngắn. */
+  readonly hideCounter?: boolean;
 }
 
 export function TextField({
@@ -36,6 +38,7 @@ export function TextField({
   required,
   className,
   inputClassName,
+  hideCounter = false,
   onChange,
   ...rest
 }: TextFieldProps) {
@@ -47,6 +50,7 @@ export function TextField({
   // `null`, `false` hoặc chuỗi rỗng coi như không có: không bật trạng thái lỗi với thông báo trống.
   const hasHint = hasContent(hint);
   const hasError = hasContent(error);
+  const hasCounter = maxLength !== undefined && !hideCounter;
   const [uncontrolledLength, setUncontrolledLength] = useState(
     String(rest.defaultValue ?? "").length,
   );
@@ -77,7 +81,7 @@ export function TextField({
     rest["aria-describedby"],
     hasHint && hintId,
     hasError && errorId,
-    maxLength !== undefined && counterId,
+    hasCounter && counterId,
   ]
     .filter(Boolean)
     .join(" ");
@@ -124,7 +128,7 @@ export function TextField({
         )}
       />
       {/* Không có gì để hiện thì không chừa khoảng trống, để nút đặt cạnh ô thẳng mép dưới. */}
-      {(hasError || maxLength !== undefined) && (
+      {(hasError || hasCounter) && (
         <div className="flex items-start justify-between gap-3">
           {hasError ? (
             <p
@@ -138,7 +142,7 @@ export function TextField({
           ) : (
             <span />
           )}
-          {maxLength !== undefined && (
+          {hasCounter && (
             <p id={counterId} className="shrink-0 text-sm text-muted tabular-nums">
               {length}/{maxLength} ký tự
             </p>

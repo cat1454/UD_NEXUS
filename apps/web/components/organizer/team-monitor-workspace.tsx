@@ -283,8 +283,10 @@ export function TeamMonitorWorkspace({ competitionId }: { readonly competitionId
           <TextField
             className="flex-1"
             label="Tìm tên đội"
+            maxLength={KEYWORD_MAX_LENGTH}
+            hideCounter
             value={keywordInput}
-            onChange={(event) => setKeywordInput(event.target.value.slice(0, KEYWORD_MAX_LENGTH))}
+            onChange={(event) => setKeywordInput(event.target.value)}
           />
           <Button type="submit" variant="secondary">
             Tìm kiếm
