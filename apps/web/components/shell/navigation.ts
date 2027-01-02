@@ -110,7 +110,7 @@ const workspaces: Record<
   advisor: {
     label: "Giảng viên",
     root: "/lecturer",
-    also: ["/research/advisor"],
+    also: ["/research/advisor", "/invitations"],
     home: "/lecturer",
     items: [
       { href: "/lecturer", label: "Tổng quan", icon: "grid" },
@@ -175,6 +175,9 @@ export function visibleDestination(viewer: Viewer | null, path: string): Destina
     ...(profileItem ? [profileItem] : []),
   ].find((item) => item.href === path);
 }
+
+const RESEARCH_DETAIL_RE =
+  /^\/research\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\/|$)/i;
 
 export function matches(path: string, root: string) {
   if (root === "/") return path === "/";
@@ -243,15 +246,26 @@ export function navigation(viewer: Viewer | null, path: string) {
     if (viewer.advisor && viewer.system === "STAFF") choices.push(workspaces.advisor);
     if (viewer.researchUnit && viewer.organizer) choices.push(workspaces.researchUnit);
   }
+  // Người duyệt ở đơn vị cũng mở hồ sơ này từ hàng chờ của đơn vị; đường dẫn không cho biết họ
+  // đang xem với vai trò nào, nên không chuyển họ sang không gian Giảng viên.
+  const isAdvisorDetail =
+    RESEARCH_DETAIL_RE.test(path) && !choices.includes(workspaces.researchUnit);
   const current =
-    choices.find(
-      (w) => w !== base && [w.root, ...(w.also ?? [])].some((root) => matches(path, root)),
-    ) ?? base;
+    choices.find((w) => {
+      if (w === base) return false;
+      if (w === workspaces.advisor && isAdvisorDetail) return true;
+      return [w.root, ...(w.also ?? [])].some((root) => matches(path, root));
+    }) ?? base;
   const isStudent = current === base && viewer?.system === "STUDENT" && !viewer.suspended;
   const mobile = isStudent ? studentMobile : current.items;
-  const active = current.items
-    .filter((item) => matches(path, item.href) || item.also?.some((root) => matches(path, root)))
-    .sort((a, b) => b.href.length - a.href.length)[0];
+  const active =
+    current === workspaces.advisor && isAdvisorDetail
+      ? current.items.find((item) => item.href === "/research/advisor")
+      : current.items
+          .filter(
+            (item) => matches(path, item.href) || item.also?.some((root) => matches(path, root)),
+          )
+          .sort((a, b) => b.href.length - a.href.length)[0];
   return {
     choices,
     current,

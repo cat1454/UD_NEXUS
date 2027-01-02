@@ -41,6 +41,7 @@ export function NewResearchView() {
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">
       <header className="flex flex-col items-start gap-2">
         <Link href={{ pathname: "/research" }} className={LINK_CLASS}>
+          <span aria-hidden="true">←&nbsp;</span>
           Danh sách đề tài
         </Link>
         <h1 className="text-2xl text-text">Tạo đề tài NCKH</h1>

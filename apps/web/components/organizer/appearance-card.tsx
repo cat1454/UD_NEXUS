@@ -2,6 +2,7 @@
 // Mục "Giao diện" ở trang quản trị cuộc thi (SC-24): Ban tổ chức chọn màu, tải logo, chọn hoặc tải hình cho
 // giải thưởng. Phần xem trước dùng đúng các khối mà sinh viên thấy.
 import { useId, useState } from "react";
+import { FileInput } from "@/components/ui/file-input";
 
 import { CompetitionLogo } from "@/components/competitions/competition-logo";
 import { PrizeEmblem } from "@/components/competitions/prize-emblem";
@@ -261,14 +262,13 @@ function AssetField({
       <p id={`${id}-hint`} className="text-sm text-muted">
         {hint}
       </p>
-      <input
+      <FileInput
         key={revision}
         id={id}
         aria-describedby={`${id}-hint`}
-        type="file"
         accept="image/png,image/jpeg,image/webp"
+        fileName={file?.name ?? null}
         onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-        className="min-h-touch w-full min-w-0 rounded-md border border-border-control bg-surface p-2 text-base"
       />
       <div className="flex flex-wrap gap-2">
         <Button

@@ -581,9 +581,7 @@ function CompetitionDetailContent({
               <h2 id="rounds-heading" className="text-xl font-bold text-text">
                 Các giai đoạn thi
               </h2>
-              <p className="text-sm text-muted">
-                Lộ trình các vòng và mốc thời gian nộp bài theo giờ Việt Nam (GMT+7).
-              </p>
+              <p className="text-sm text-muted">Mốc thời gian theo giờ Việt Nam (GMT+7).</p>
             </div>
 
             {orderedRounds.length === 0 ? (
@@ -716,9 +714,6 @@ function CompetitionDetailContent({
               <h2 id="requirements-heading" className="text-xl font-bold text-text">
                 Yêu cầu cuộc thi
               </h2>
-              <p className="mt-0.5 text-sm text-muted">
-                Kiểm tra nhanh điều kiện đội thi và tải tệp thể lệ chính thức từ Ban tổ chức.
-              </p>
             </div>
 
             <dl className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3">
@@ -846,11 +841,6 @@ function CompetitionDetailContent({
                 <h2 id="rules-heading" className="text-xl font-bold text-text">
                   Tiêu chí chấm điểm &amp; Chi tiết thể lệ
                 </h2>
-                <p className="mt-0.5 text-sm text-muted">
-                  {isRulesExpanded
-                    ? "Thang điểm, cách xếp hạng khi bằng điểm và thể lệ chính thức."
-                    : "Bấm Mở rộng để xem tiêu chí chấm và cách xếp hạng khi bằng điểm."}
-                </p>
               </div>
               <Button
                 variant="secondary"

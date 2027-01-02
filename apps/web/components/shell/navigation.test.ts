@@ -176,3 +176,28 @@ it("nhãn thanh đáy của Quản trị đủ ngắn để không xuống dòng
   expect(labels).toEqual(["Đơn vị", "Tên miền", "Báo cáo", "Quyền", "Nhật ký", "Thống kê"]);
   expect(labels.every((label) => label.length <= MAX_LABEL_LENGTH)).toBe(true);
 });
+
+it("giảng viên ở /invitations và chi tiết đề tài vẫn trong không gian advisor, không đổi nhánh khác", () => {
+  const lecturer: Viewer = { ...student, system: "STAFF", advisor: true };
+  const lecturerWithUnit: Viewer = { ...lecturer, organizer: true, researchUnit: true };
+  const id = "123e4567-e89b-12d3-a456-426614174000";
+
+  expect(navigation(lecturer, "/invitations").current.root).toBe("/lecturer");
+  expect(navigation(lecturer, `/research/${id}`).current.root).toBe("/lecturer");
+  expect(navigation(lecturer, `/research/${id}`).active?.href).toBe("/research/advisor");
+  expect(navigation(lecturer, `/research/${id}/report`).current.root).toBe("/lecturer");
+  expect(navigation(lecturer, `/research/${id}/report`).active?.href).toBe("/research/advisor");
+
+  expect(navigation(lecturerWithUnit, "/research/unit").current.root).toBe("/research/unit");
+  expect(navigation(lecturerWithUnit, `/research/${id}`).current.root).toBe("/");
+  expect(navigation(lecturer, "/research/topics").current.root).toBe("/");
+  expect(navigation(lecturer, "/research/new").current.root).toBe("/");
+
+  expect(navigation(student, `/research/${id}`).current.root).toBe("/");
+  expect(navigation(student, `/research/${id}`).active?.href).toBe("/research");
+  expect(navigation(student, "/invitations").current.root).toBe("/");
+
+  const staffOnly: Viewer = { ...student, system: "STAFF" };
+  expect(navigation(staffOnly, `/research/${id}`).current.root).toBe("/");
+  expect(navigation(staffOnly, "/invitations").current.root).toBe("/");
+});

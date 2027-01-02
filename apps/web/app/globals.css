@@ -253,13 +253,18 @@ h1 {
 
 /*
  * Khung trò chuyện nổi (#360) đang hiện: chân trang chừa 96 px phía dưới để nút "Tin nhắn" và các
- * bong bóng ở góc phải dưới không che chữ khi cuộn tới cuối trang. Khung chat mở ra vẫn nổi trên
- * nội dung như ứng dụng nhắn tin, và thu nhỏ được bằng Esc.
+ * bong bóng ở góc phải dưới không che chữ khi cuộn tới cuối trang. Trang có data-dock-reserve chừa
+ * thêm bên phải theo biến --chat-dock-inset khi khung chat mở; trang khác vẫn để khung nổi trên nội
+ * dung và thu nhỏ được bằng Esc.
  */
 @media (min-width: 64rem) {
   html[data-chat-dock="on"] [data-site-footer],
   html[data-chat-dock="on"] main {
     padding-bottom: 5rem;
+  }
+
+  html[data-chat-dock="on"] main:has([data-dock-reserve]) {
+    padding-right: var(--chat-dock-inset, 0px);
   }
 
   /* Nâng vùng đậu của Mèo Nâu lên trên nút Tin nhắn nổi (#360) khi sinh viên đã đăng nhập. */

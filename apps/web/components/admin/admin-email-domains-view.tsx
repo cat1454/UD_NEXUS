@@ -466,7 +466,9 @@ export function AdminEmailDomainsView() {
     {
       key: "accountType",
       header: "Dùng cho",
-      cell: (row) => <span className="text-sm">{accountTypeText(row.accountType)}</span>,
+      cell: (row) => (
+        <span className="text-sm whitespace-nowrap">{accountTypeText(row.accountType)}</span>
+      ),
     },
     {
       key: "provider",
@@ -556,9 +558,6 @@ export function AdminEmailDomainsView() {
       <header className="ui-enter flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold text-text">Tên miền email</h1>
-          <p className="text-muted">
-            Email thuộc các tên miền đang bật được tự xác thực là sinh viên hoặc cán bộ của trường.
-          </p>
         </div>
         <Button variant="primary" onClick={openCreateModal} className="shrink-0">
           Thêm tên miền
@@ -896,8 +895,7 @@ export function AdminEmailDomainsView() {
                 label={editing.isActive ? "Đang bật" : "Đã tắt"}
               />
               <span>
-                {editing.university.name} · sửa lần cuối {formatVnDateTime(editing.updatedAt)}. Bật
-                hoặc tắt bằng nút trên dòng.
+                {editing.university.name} · sửa lần cuối {formatVnDateTime(editing.updatedAt)}.
               </span>
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

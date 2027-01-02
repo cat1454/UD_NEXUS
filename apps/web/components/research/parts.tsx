@@ -91,6 +91,13 @@ export function Notice({ children }: { readonly children: ReactNode }) {
   );
 }
 
+/** Nhắc một giới hạn đang có hiệu lực, khác với thông báo làm xong việc ở `Notice`. */
+export function LimitNotice({ children }: { readonly children: ReactNode }) {
+  return (
+    <p className="rounded-md bg-warning-subtle px-3 py-2 text-sm text-warning-strong">{children}</p>
+  );
+}
+
 export function useProject(projectId: string) {
   const [project, setProject] = useState<ResearchProjectDetail | null>(null);
   const [error, setError] = useState<Problem | null>(null);
@@ -156,6 +163,7 @@ export function ProjectHeader({
   return (
     <header className="flex min-w-0 flex-col items-start gap-2">
       <Link href={{ pathname: back.href }} className={LINK_CLASS}>
+        <span aria-hidden="true">←&nbsp;</span>
         {back.label}
       </Link>
       <ResearchBadge

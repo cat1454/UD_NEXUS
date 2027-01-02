@@ -63,9 +63,10 @@ export function ResearchTopicsView() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6">
+    <div data-dock-reserve="" className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6">
       <header className="flex flex-col items-start gap-2">
         <Link href={{ pathname: "/research" }} className={LINK_CLASS}>
+          <span aria-hidden="true">←&nbsp;</span>
           Đề tài của tôi
         </Link>
         <h1 className="text-2xl text-text">Đề tài giảng viên gợi ý</h1>

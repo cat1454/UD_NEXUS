@@ -244,10 +244,14 @@ function UnitActionDialog({
 export function AdminOrganizerUnitsPanel({
   universities,
   counts,
+  isGranting,
+  onCloseGrant,
   onChanged,
 }: {
   readonly universities: readonly UniversitySummary[];
   readonly counts: UnitStatusCounts;
+  readonly isGranting: boolean;
+  readonly onCloseGrant: () => void;
   /** Vừa thay đổi một đơn vị; khung trang tải lại số đếm. */
   readonly onChanged: () => void;
 }) {
@@ -260,7 +264,6 @@ export function AdminOrganizerUnitsPanel({
     setUnitPage,
   );
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [isGranting, setIsGranting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   function openDialog(next: OpenDialog) {
     setFeedback(null);
@@ -277,7 +280,7 @@ export function AdminOrganizerUnitsPanel({
 
   function finish(message: string) {
     setDialog(null);
-    setIsGranting(false);
+    onCloseGrant();
     setFeedback(message);
     list.reload();
     onChanged();
@@ -286,16 +289,6 @@ export function AdminOrganizerUnitsPanel({
   const empty = unitsEmptyCopy(status, universityId !== "");
   return (
     <>
-      <div className="flex justify-end">
-        <Button
-          onClick={() => {
-            setFeedback(null);
-            setIsGranting(true);
-          }}
-        >
-          Cấp đơn vị
-        </Button>
-      </div>
       <div className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 shadow-sm 2xl:flex-row 2xl:items-end 2xl:justify-between">
         <FilterChips
           legend="Trạng thái hồ sơ"
@@ -374,7 +367,7 @@ export function AdminOrganizerUnitsPanel({
       {isGranting && (
         <GrantUnitDialog
           universities={universities}
-          onClose={() => setIsGranting(false)}
+          onClose={onCloseGrant}
           onGranted={(message) => {
             finish(message);
             // Đơn vị vừa cấp có hiệu lực ngay nên nằm ở nhóm Đã duyệt, không nằm ở hàng chờ.

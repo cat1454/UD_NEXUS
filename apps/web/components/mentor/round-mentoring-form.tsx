@@ -6,6 +6,7 @@ import { ActionError, Button, StatusBadge } from "@/components/ui";
 import type { OrganizerCompetitionRound } from "@/lib/judging/api-client";
 import { describeRoundStatus } from "@/lib/judging/view-models";
 import { configureRoundMentoring } from "@/lib/mentoring/organizer-client";
+import { formatRoundLabel } from "@/lib/rounds/round-label";
 import { applicationProblem, type ApplicationProblem } from "@/lib/teams/application-model";
 
 const DEFAULT_SESSIONS = 2;
@@ -57,9 +58,7 @@ export function RoundMentoringForm({ round, onSaved }: RoundMentoringFormProps) 
       noValidate
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-lg text-text">
-          Vòng {round.seq}: {round.name}
-        </h3>
+        <h3 className="text-lg text-text">{formatRoundLabel(round.seq, round.name)}</h3>
         <StatusBadge status={round.status} label={describeRoundStatus(round.status)} />
       </div>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">

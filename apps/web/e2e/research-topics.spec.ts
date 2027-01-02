@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 
 import { expect, test, type Page } from "@playwright/test";
+import { RESEARCH_ADVISOR_MAX_PROJECTS } from "@ud-nexus/core/research";
 import { createPrismaClient } from "@ud-nexus/db";
 import { createTestFactories } from "@ud-nexus/db/testing/factories";
 
@@ -101,6 +102,58 @@ test("đăng đề tài, ứng tuyển, nhận sinh viên rồi mở bản nháp
     );
   } finally {
     await studentContext.close();
+    await db.$disconnect();
+  }
+});
+
+test("nút xác nhận hướng dẫn tự mở khi giảng viên có suất trở lại", async ({ page, baseURL }) => {
+  test.skip(
+    process.env.E2E_TEST_DB !== "1",
+    "Cần E2E_TEST_DB=1 và CSDL PostgreSQL thử nghiệm riêng",
+  );
+  const db = createPrismaClient(process.env.DATABASE_URL!);
+  try {
+    const f = createTestFactories(db, { namespace: `t${randomUUID().slice(0, 8)}` });
+    const lecturer = await f.user({ systemRole: "STAFF", fullName: "Trần Văn Minh" });
+    const lead = await f.user({ fullName: "Phạm Minh Anh" });
+    const unit = await f.organizerUnit();
+    const addProject = (status: string) =>
+      db.researchProject.create({
+        data: {
+          leadId: lead.id,
+          advisorId: lecturer.id,
+          unitId: unit.id,
+          title: "Cảnh báo ngập quanh ký túc xá",
+          summary: "Đo mực nước và cảnh báo sớm.",
+          question: "Ngập ở đâu?",
+          objective: "Cảnh báo trước 15 phút.",
+          method: "Đặt cảm biến tại ba điểm.",
+          status,
+        },
+      });
+    for (let index = 0; index < RESEARCH_ADVISOR_MAX_PROJECTS; index += 1)
+      await addProject("ACTIVE");
+    const waiting = await addProject("AWAITING_ADVISOR");
+    const { token } = await createSession(db, {
+      userId: lecturer.id,
+      systemRole: "STAFF",
+      userAgent: "Playwright T-563",
+      now: new Date(),
+    });
+    await page.context().addCookies([{ name: SESSION_COOKIE, value: token, url: baseURL! }]);
+
+    await page.goto(`/research/${waiting.id}`);
+    const confirm = main(page).getByRole("button", { name: "Xác nhận hướng dẫn" });
+    await expect(main(page).getByText(/^Bạn đã hướng dẫn đủ/)).toBeVisible();
+    await expect(confirm).toBeDisabled();
+
+    await db.researchProject.updateMany({
+      where: { advisorId: lecturer.id, status: "ACTIVE" },
+      data: { status: "CLOSED" },
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(confirm).toBeEnabled();
+  } finally {
     await db.$disconnect();
   }
 });

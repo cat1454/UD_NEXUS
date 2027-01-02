@@ -13,10 +13,18 @@ import {
   networkActionError,
   ErrorAlert,
   LoadingSkeleton,
+  SelectField,
   StatusBadge,
   TextField,
 } from "@/components/ui";
 import { supportReference } from "@/lib/support-reference";
+
+import {
+  formatDateTime,
+  formatDatetimeLocalHint,
+  parseLocalDateTimeIso,
+  toDatetimeLocalValue,
+} from "./slot-time";
 
 export interface MentorCompetitionOption {
   readonly id: string;
@@ -98,42 +106,6 @@ async function parseApiError(res: Response, fallbackMessage: string): Promise<Ap
 /** Lỗi tải dữ liệu luôn nằm tại chỗ vì trang chưa có gì để xem. */
 function asLoadError(error: ApiErrorState): ApiErrorState {
   return { ...error, errorCode: undefined };
-}
-
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("vi-VN", {
-    dateStyle: "short",
-    timeStyle: "short",
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(date);
-}
-
-function toDatetimeLocalValue(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  // Format explicitly in Asia/Ho_Chi_Minh (UTC+7) to match display and parsing.
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
-  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
-}
-
-function parseLocalDateTimeIso(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  // Interpret naive datetime-local input as Asia/Ho_Chi_Minh (+07:00).
-  const date = new Date(`${trimmed}+07:00`);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toISOString();
 }
 
 function defaultSlotWindow(): { startsAt: string; endsAt: string } {
@@ -457,7 +429,7 @@ export function MentorSlotsView({
         <div>
           <h1 className="text-2xl font-semibold text-text">Khung giờ cố vấn</h1>
           <p className="mt-1 text-sm text-muted">
-            Tạo và quản lý khung giờ trống. Khung giờ đã có lịch hẹn không thể chỉnh sửa hoặc xóa.
+            Khung giờ đã có lịch hẹn không thể sửa hoặc xóa.
           </p>
         </div>
 
@@ -501,32 +473,29 @@ export function MentorSlotsView({
           onSubmit={(e) => {
             void handleCreateSlot(e);
           }}
-          className="grid gap-4 md:grid-cols-2"
+          className="grid gap-4 md:grid-cols-2 md:items-end"
         >
-          <div>
-            <label htmlFor="slot-round" className="mb-1 block text-sm font-medium text-text">
-              Vòng thi (tùy chọn)
-            </label>
-            <select
-              id="slot-round"
-              className="min-h-touch w-full rounded-md border border-border-control bg-surface px-3 py-2 text-base text-text"
-              value={roundId}
-              onChange={(e) => setRoundId(e.target.value)}
-            >
-              <option value="">Khung giờ chung của cuộc thi</option>
-              {(selectedCompetition?.rounds ?? []).map((round) => (
-                <option key={round.id} value={round.id}>
-                  {round.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            id="slot-round"
+            className="md:col-span-2"
+            label="Vòng thi (tùy chọn)"
+            value={roundId}
+            onChange={(e) => setRoundId(e.target.value)}
+          >
+            <option value="">Khung giờ chung của cuộc thi</option>
+            {(selectedCompetition?.rounds ?? []).map((round) => (
+              <option key={round.id} value={round.id}>
+                {round.name}
+              </option>
+            ))}
+          </SelectField>
 
           <TextField
             id="slot-starts-at"
             label="Bắt đầu (UTC+7)"
             type="datetime-local"
             value={startsAt}
+            hint={formatDatetimeLocalHint(startsAt)}
             onChange={(e) => setStartsAt(e.target.value)}
             required
           />
@@ -536,6 +505,7 @@ export function MentorSlotsView({
             label="Kết thúc (UTC+7)"
             type="datetime-local"
             value={endsAt}
+            hint={formatDatetimeLocalHint(endsAt)}
             onChange={(e) => setEndsAt(e.target.value)}
             required
           />
@@ -612,46 +582,40 @@ export function MentorSlotsView({
                               href={`/mentor/bookings/${slot.activeBooking.id}`}
                               className="text-sm font-medium text-primary hover:underline"
                             >
-                              Xem hồ sơ & góp ý
+                              Xem bản nháp &amp; góp ý
                             </Link>
                           </div>
                         ) : (
                           <StatusBadge status="OPEN" label="Trống" />
                         )}
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center justify-end gap-2">
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabledReason={
-                              lockedByBooking
-                                ? "Khung giờ đã có lịch hẹn"
-                                : slot.isCancelled
-                                  ? "Khung giờ đã hủy"
-                                  : undefined
-                            }
-                            onClick={() => openEditDialog(slot)}
-                          >
-                            Sửa
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="danger-outline"
-                            size="sm"
-                            disabledReason={
-                              lockedByBooking
-                                ? "Không thể xóa khung giờ đã có lịch hẹn"
-                                : slot.isCancelled
-                                  ? "Khung giờ đã hủy"
-                                  : undefined
-                            }
-                            onClick={() => setDeletingSlot(slot)}
-                          >
-                            Xóa
-                          </Button>
-                        </div>
+                      <td className="px-4 py-3 text-right">
+                        {slot.isCancelled ? (
+                          <span className="text-sm text-muted">Khung giờ đã hủy.</span>
+                        ) : lockedByBooking ? (
+                          <span className="text-sm text-muted">
+                            Đã có lịch hẹn nên không sửa hoặc xóa được.
+                          </span>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => openEditDialog(slot)}
+                            >
+                              Sửa
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="danger-outline"
+                              size="sm"
+                              onClick={() => setDeletingSlot(slot)}
+                            >
+                              Xóa
+                            </Button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -686,9 +650,7 @@ export function MentorSlotsView({
                         href={`/mentor/bookings/${booking.bookingId}`}
                         className="text-sm font-medium text-primary hover:underline"
                       >
-                        {booking.feedback
-                          ? "Xem lại hồ sơ & ghi chú góp ý"
-                          : "Xem bản nháp & ghi góp ý"}
+                        Xem bản nháp &amp; góp ý
                       </Link>
                     </div>
                   ) : undefined
@@ -733,6 +695,7 @@ export function MentorSlotsView({
             label="Bắt đầu"
             type="datetime-local"
             value={editStartsAt}
+            hint={formatDatetimeLocalHint(editStartsAt)}
             onChange={(e) => setEditStartsAt(e.target.value)}
             required
           />
@@ -741,6 +704,7 @@ export function MentorSlotsView({
             label="Kết thúc"
             type="datetime-local"
             value={editEndsAt}
+            hint={formatDatetimeLocalHint(editEndsAt)}
             onChange={(e) => setEditEndsAt(e.target.value)}
             required
           />

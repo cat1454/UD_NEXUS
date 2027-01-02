@@ -1,6 +1,5 @@
 "use client";
 // Màn hình Ban Tổ Chức xác minh sinh viên dùng email cá nhân trong phạm vi cuộc thi (B12, SC-25).
-import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import type { StudentVerificationDecision } from "@ud-nexus/core";
 
@@ -54,9 +53,7 @@ const DEFAULT_PAGE_SIZE = 20;
 
 export function CompetitionTeamsVerificationView({
   competitionId,
-  competitionTitle,
   competitionStatus,
-  organizerUnitName,
   initialData,
   initialError = null,
 }: CompetitionTeamsVerificationViewProps) {
@@ -82,8 +79,6 @@ export function CompetitionTeamsVerificationView({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const reasonFieldId = useId();
-  const tabId = useId();
-  const panelId = useId();
 
   const canVerify = canVerifyInCompetition(competitionStatus);
 
@@ -294,25 +289,6 @@ export function CompetitionTeamsVerificationView({
 
   return (
     <section className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <Link
-          href="/organizer"
-          className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-        >
-          <span aria-hidden="true">←</span>
-          Quay lại không gian Ban tổ chức
-        </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-semibold text-text">
-              Xác minh sinh viên — {competitionTitle}
-            </h1>
-            <p className="text-sm text-muted">Đơn vị tổ chức: {organizerUnitName}</p>
-          </div>
-          <StatusBadge status={competitionStatus} />
-        </div>
-      </div>
-
       {!canVerify && (
         <ErrorAlert
           blocking={false}
@@ -341,30 +317,11 @@ export function CompetitionTeamsVerificationView({
         </div>
       )}
 
-      <div role="tablist" aria-label="Phân mục xác minh đội thi" className="border-b border-border">
-        <button
-          id={tabId}
-          type="button"
-          role="tab"
-          aria-selected="true"
-          aria-controls={panelId}
-          className="inline-flex min-h-touch items-center gap-2 border-b-2 border-primary px-4 py-2.5 text-sm font-semibold text-primary"
+      <div className="flex flex-col gap-4">
+        <Card
+          headingLevel={2}
+          title={`Sinh viên chờ đối chiếu${meta === undefined ? "" : ` (${meta.total})`}`}
         >
-          <span>Chưa xác minh</span>
-          {meta !== undefined && (
-            <span className="rounded-full bg-surface-sunken px-2 py-0.5 text-xs font-medium text-text tabular-nums">
-              {meta.total}
-            </span>
-          )}
-        </button>
-      </div>
-
-      <div id={panelId} role="tabpanel" aria-labelledby={tabId} className="flex flex-col gap-4">
-        <Card headingLevel={2} title="Danh sách sinh viên dùng email cá nhân chờ đối chiếu">
-          <p className="mb-4 text-sm text-muted">
-            Đối chiếu thông tin trường và MSSV sinh viên đã khai báo trước khi xác nhận hoặc từ chối
-            kèm lý do.
-          </p>
           {loading ? (
             <LoadingSkeleton
               variant="table"

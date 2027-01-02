@@ -9,7 +9,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ReasonField } from "@/components/admin/reason-field";
-import { Notice, PANEL_CLASS, ProblemAlert, useAction } from "@/components/research/parts";
+import {
+  LimitNotice,
+  Notice,
+  PANEL_CLASS,
+  ProblemAlert,
+  useAction,
+} from "@/components/research/parts";
+import { useRefreshOnReturn } from "@/components/research/use-refresh-on-return";
 import { TopicList } from "@/components/research/topic-list";
 import {
   Button,
@@ -23,7 +30,11 @@ import {
   TextField,
 } from "@/components/ui";
 import { cx } from "@/components/ui/cx";
-import { acceptedStudentsText, type AdvisorSlots } from "@/lib/research/advisor-slots";
+import {
+  acceptedStudentsText,
+  advisorFullText,
+  type AdvisorSlots,
+} from "@/lib/research/advisor-slots";
 import {
   createResearchTopic,
   decideTopicApplication,
@@ -51,6 +62,8 @@ export function LecturerTopicsView({ slots }: { readonly slots: AdvisorSlots }) 
   const [notice, setNotice] = useState<string | null>(null);
   const reload = () => setVersion((value) => value + 1);
   const closeAction = useAction(reload);
+  const fullText = advisorFullText(slots);
+  useRefreshOnReturn(fullText !== null);
 
   function finish(message: string) {
     setNotice(message);
@@ -86,6 +99,7 @@ export function LecturerTopicsView({ slots }: { readonly slots: AdvisorSlots }) 
         </div>
       )}
       <ProblemAlert problem={closeAction.problem} />
+      {fullText !== null && <LimitNotice>{fullText}</LimitNotice>}
       <h2 className="sr-only">Đề tài bạn đã đăng</h2>
       <TopicList
         scope="mine"
@@ -125,6 +139,7 @@ export function LecturerTopicsView({ slots }: { readonly slots: AdvisorSlots }) 
             <TopicApplications
               topic={topic}
               version={version}
+              isFull={fullText !== null}
               onDecided={finish}
               onStale={reload}
             />
@@ -236,11 +251,13 @@ function TopicDialog({
 function TopicApplications({
   topic,
   version,
+  isFull,
   onDecided,
   onStale,
 }: {
   readonly topic: ResearchTopicItem;
   readonly version: number;
+  readonly isFull: boolean;
   readonly onDecided: (message: string) => void;
   readonly onStale: () => void;
 }) {
@@ -312,7 +329,11 @@ function TopicApplications({
                 </p>
                 {application.status === "PENDING" && (
                   <div className="flex flex-wrap gap-3">
-                    <Button size="sm" onClick={() => setSelected({ application, accept: true })}>
+                    <Button
+                      size="sm"
+                      disabledReason={isFull ? "Đã đủ số đề tài hướng dẫn." : undefined}
+                      onClick={() => setSelected({ application, accept: true })}
+                    >
                       Nhận<span className="sr-only"> {application.applicantName}</span>
                     </Button>
                     <Button

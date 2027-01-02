@@ -59,7 +59,6 @@ export function PblProjectDialog({
         onClose={requestClose}
         closeDisabled={submitting}
         title={isEdit ? "Cập nhật đồ án học phần (PBL)" : "Thêm đồ án học phần (PBL)"}
-        description="Thông tin đồ án giúp giảng viên và đồng đội hiểu kinh nghiệm thực tế của bạn."
       >
         {open && (
           <PblProjectForm

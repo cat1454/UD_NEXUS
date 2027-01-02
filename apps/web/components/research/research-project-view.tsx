@@ -28,11 +28,19 @@ import {
   useProject,
 } from "./parts";
 import { ProposalForm } from "./proposal-form";
+import { useRefreshOnReturn } from "./use-refresh-on-return";
 
-export function ResearchProjectView({ projectId }: { readonly projectId: string }) {
+export function ResearchProjectView({
+  projectId,
+  advisorFullText = null,
+}: {
+  readonly projectId: string;
+  readonly advisorFullText?: string | null;
+}) {
   const state = useProject(projectId);
   const [notice, setNotice] = useState<string | null>(null);
   const { reload } = state;
+  useRefreshOnReturn(advisorFullText !== null);
   const handleChanged = useCallback(
     (message: string) => {
       setNotice(message);
@@ -52,7 +60,12 @@ export function ResearchProjectView({ projectId }: { readonly projectId: string 
           {notice !== null && <Notice>{notice}</Notice>}
           <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
             <div className="flex min-w-0 flex-col gap-6">
-              <NextStep project={project} onChanged={handleChanged} onStale={reload} />
+              <NextStep
+                project={project}
+                advisorFullText={advisorFullText}
+                onChanged={handleChanged}
+                onStale={reload}
+              />
               <Panel id="research-proposal" title="Thuyết minh">
                 {availableAction(project) === "EDIT" ? (
                   <ProposalForm project={project} onChanged={handleChanged} onStale={reload} />
@@ -77,19 +90,25 @@ export function ResearchProjectView({ projectId }: { readonly projectId: string 
 
 interface SectionProps {
   readonly project: ResearchProjectDetail;
+  readonly advisorFullText?: string | null;
   readonly onChanged: (notice: string) => void;
   readonly onStale: () => void;
 }
 
 /** Việc cần làm ngay của người xem; đề tài đang chờ bên khác thì chỉ nêu đang chờ ai. */
-function NextStep({ project, onChanged, onStale }: SectionProps) {
+function NextStep({ project, advisorFullText, onChanged, onStale }: SectionProps) {
   const action = availableAction(project);
   const returned = lastReturn(project);
   if (action === "ADVISOR" || action === "UNIT" || action === "ACCEPTANCE") {
     return (
       <Panel id="research-next" title="Việc cần bạn xử lý">
         {action === "ACCEPTANCE" && <ReportLink project={project} label="Mở báo cáo tổng kết" />}
-        <DecisionPanel project={project} onChanged={onChanged} onStale={onStale} />
+        <DecisionPanel
+          project={project}
+          advisorFullText={advisorFullText}
+          onChanged={onChanged}
+          onStale={onStale}
+        />
       </Panel>
     );
   }

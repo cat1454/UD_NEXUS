@@ -176,7 +176,8 @@ test("Mèo Nâu xuất hiện trên các trang khác ngoài trang chủ", async 
   await page.goto("/competitions");
   const cat = mascot(page);
   await expect(cat).toBeVisible();
-  await expect(cat).toBeInViewport({ ratio: 1 });
+  // Khi góc nhà có nội dung, mèo nép một phần ra ngoài mép phải.
+  await expect(cat).toBeInViewport({ ratio: 0.7 });
   const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
   if (await nav.isVisible()) {
     const box = (await cat.boundingBox())!;
@@ -185,4 +186,39 @@ test("Mèo Nâu xuất hiện trên các trang khác ngoài trang chủ", async 
       expect(box.y + box.height).toBeLessThanOrEqual(navBox.y);
     }
   }
+});
+
+test("Mèo Nâu dời chỗ khi góc nhà có nút, nút vẫn bấm được", async ({ page }) => {
+  await page.goto("/competitions");
+  const cat = mascot(page);
+  await expect(cat).toBeVisible();
+  // Chỉ còn mèo ở góc nhà, nên vị trí không phụ thuộc danh sách cuộc thi.
+  await page.addStyleTag({ content: "main { display: none !important; }" });
+  await page.evaluate(() => window.dispatchEvent(new Event("scroll")));
+  await expect(cat).toBeInViewport({ ratio: 1 });
+  const home = (await cat.boundingBox())!;
+
+  await page.evaluate(({ x, y, width, height }) => {
+    const button = document.createElement("button");
+    button.textContent = "Lưu";
+    button.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
+    button.addEventListener("click", () => button.setAttribute("aria-pressed", "true"));
+    document.body.append(button);
+    window.dispatchEvent(new Event("scroll"));
+  }, home);
+
+  await expect
+    .poll(async () => {
+      const box = (await cat.boundingBox())!;
+      return (
+        box.x + box.width <= home.x ||
+        box.x >= home.x + home.width ||
+        box.y + box.height <= home.y ||
+        box.y >= home.y + home.height
+      );
+    })
+    .toBe(true);
+  const button = page.getByRole("button", { name: "Lưu", exact: true });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
 });

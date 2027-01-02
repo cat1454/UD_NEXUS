@@ -94,6 +94,11 @@ describe("TextField", () => {
     expect(markup).toContain("border-danger");
   });
 
+  it("không có lỗi hay bộ đếm thì không chừa hàng trống bên dưới ô", () => {
+    const markup = html(<TextField label="Tìm" id="q" type="search" />);
+    expect(markup).toMatch(/<input[^>]*\/><\/div>$/);
+  });
+
   it("có maxLength thì hiện bộ đếm ký tự theo giá trị ban đầu", () => {
     const markup = html(
       <TextField label="Nhận định" id="s" hint="Một câu." maxLength={250} defaultValue="abc" />,
@@ -106,6 +111,13 @@ describe("TextField", () => {
     const markup = html(<TextField label="Tên" required />);
     expect(markup).toMatch(/<input[^>]* required=""/);
     expect(markup).toContain('<span aria-hidden="true" class="text-danger"> *</span>');
+  });
+
+  it("hideCounter giữ giới hạn ký tự nhưng không hiện bộ đếm", () => {
+    const markup = html(<TextField label="Tìm" id="t" maxLength={100} hideCounter />);
+    expect(markup).toMatch(/<input[^>]* maxLength="100"/i);
+    expect(markup).not.toContain("ký tự");
+    expect(markup).not.toContain("aria-describedby");
   });
 
   it("ô do cha điều khiển: bộ đếm theo value hiện tại", () => {

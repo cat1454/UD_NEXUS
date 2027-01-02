@@ -253,8 +253,7 @@ export function ConnectionsHub({ initialTab = "OPEN" }: ConnectionsHubProps) {
           Trò chuyện ẩn danh với người bạn gặp ở Bảng tin. Chỉ thấy tên nhau khi cả hai cùng đồng ý.
         </p>
         <p className="hidden text-sm text-muted lg:pointer-fine:block">
-          Bấm vào một cuộc trò chuyện để mở ở góc màn hình. Khung vẫn mở khi bạn sang trang khác,
-          nên bạn làm việc khác được trong lúc chờ trả lời.
+          Khung trò chuyện vẫn mở khi bạn sang trang khác.
         </p>
         <Link
           href={{ pathname: "/saved-connections" }}

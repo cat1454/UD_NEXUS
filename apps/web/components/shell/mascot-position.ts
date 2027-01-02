@@ -95,33 +95,47 @@ export function perches(area: HTMLElement): Point[] {
   return result;
 }
 
+const BLOCKER_SELECTOR =
+  "button,a,input,select,textarea,summary,[role=button],table,label,[data-tone]";
+
+function isBlocked(area: HTMLElement, x: number, y: number, size: number): boolean {
+  const fractions = [0.15, 0.5, 0.85] as const;
+  return fractions.some((fy) => {
+    const py = y + size * fy;
+    if (py < 0 || py >= window.innerHeight) return false;
+    return fractions.some((fx) => {
+      const px = x + size * fx;
+      if (px < 0 || px >= window.innerWidth) return false;
+      return document
+        .elementsFromPoint(px, py)
+        .some((el) => !area.contains(el) && el.closest(BLOCKER_SELECTOR));
+    });
+  });
+}
+
 export function resolve(area: HTMLElement, p: Point): Point {
   if (p === home && area.hasAttribute("data-avoid-controls")) {
-    // Keep the default resting spot clear of page controls, including pagination.
+    // Giữ vị trí nghỉ mặc định tránh đè lên nút, ô nhập, bảng và nhãn trạng thái.
     const box = area.getBoundingClientRect();
     const size = area.querySelector("button")!.offsetWidth;
     if (!box.height || !box.width || !size) return p;
+    if (!isBlocked(area, box.right, box.bottom, size)) return home;
+    const canTuck = window.innerWidth >= 768;
+    // Nép mép phải: dời sang phải 32px so với home để khuất bớt một phần thân.
+    const tucked: Point = { x: 1 + 32 / box.width, y: 1 };
+    if (canTuck && !isBlocked(area, box.right + 32, box.bottom, size)) return tucked;
     for (const [dx, dy] of [
-      [0, 0],
       [size + 8, 0],
       [2 * (size + 8), 0],
       [0, size + 8],
       [box.width, 0],
     ] as const) {
       if (dx > box.width || dy > box.height) continue;
-      const top = box.bottom - dy;
-      const blocked = [0.5, 0.15, 0.85].some((y) =>
-        document
-          .elementsFromPoint(box.right - dx + size / 2, top + size * y)
-          .some(
-            (el) =>
-              !area.contains(el) &&
-              el.closest("button,a,input,select,textarea,summary,[role=button]"),
-          ),
-      );
-      if (!blocked)
-        return dx === 0 && dy === 0 ? home : { x: 1 - dx / box.width, y: 1 - dy / box.height };
+      if (!isBlocked(area, box.right - dx, box.bottom - dy, size)) {
+        return { x: 1 - dx / box.width, y: 1 - dy / box.height };
+      }
     }
+    return canTuck ? tucked : home;
   }
   if (!p.perch) return p;
   return perches(area).find((target) => target.perch === p.perch) ?? { ...home, perch: p.perch };

@@ -144,7 +144,7 @@ export function AdminSystemRolesView({ currentUserId }: { readonly currentUserId
       header: "Tài khoản",
       cell: (row) => (
         <div className="flex min-w-0 flex-col">
-          <span className="font-medium break-words text-text">{row.fullName}</span>
+          <span className="font-medium break-normal text-text">{row.fullName}</span>
           <span className="text-sm break-all text-muted">{row.email}</span>
         </div>
       ),
@@ -158,7 +158,7 @@ export function AdminSystemRolesView({ currentUserId }: { readonly currentUserId
       key: "role",
       header: "Vai trò",
       cell: (row) => (
-        <span>
+        <span className="whitespace-nowrap">
           {roleLabel(row.systemRole)}
           {row.accountStatus === "SUSPENDED" && (
             <span className="block text-sm text-danger">Đang bị khóa</span>
@@ -187,10 +187,7 @@ export function AdminSystemRolesView({ currentUserId }: { readonly currentUserId
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold text-text">Quyền hệ thống</h1>
-        <p className="text-muted">
-          Cấp hoặc thu hồi quyền Quản trị viên Đại học Đà Nẵng. Thay đổi có hiệu lực ngay và được
-          ghi vào nhật ký.
-        </p>
+        <p className="text-muted">Thay đổi có hiệu lực ngay và được ghi vào nhật ký.</p>
       </header>
       <StaffRoleRequestsPanel
         onDecided={(text) => {
@@ -207,6 +204,7 @@ export function AdminSystemRolesView({ currentUserId }: { readonly currentUserId
         />
         <TextField
           label="Tìm theo tên hoặc email"
+          placeholder="Nhập tên hoặc email"
           type="search"
           value={keywordInput}
           onChange={(event) => {

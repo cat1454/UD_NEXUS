@@ -3,6 +3,7 @@
 // đường dẫn) có số việc đang chờ. Mỗi tab tự tải danh sách; khung trang giữ số đếm và danh sách trường.
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
+import { Button } from "@/components/ui";
 import { requestPortalJson } from "@/lib/portal/api-client";
 
 import { AdminOrganizerUnitsPanel } from "./admin-organizer-units-panel";
@@ -59,6 +60,7 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
   const [unitCounts, setUnitCounts] = useState<UnitStatusCounts>({});
   const [unverifiedCount, setUnverifiedCount] = useState<number | null>(null);
   const [countsToken, setCountsToken] = useState(0);
+  const [isGranting, setIsGranting] = useState(false);
 
   const refreshCounts = useCallback(() => setCountsToken((token) => token + 1), []);
 
@@ -132,7 +134,10 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
   return (
     <div className="flex flex-col gap-6">
       <header className="ui-enter flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold text-text">Thẩm định</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold text-text">Thẩm định</h1>
+          {activeTab === "units" && <Button onClick={() => setIsGranting(true)}>Cấp đơn vị</Button>}
+        </div>
         <p className="text-muted">
           Cấp và theo dõi đơn vị tổ chức, xác minh sinh viên dùng email cá nhân. Hồ sơ đơn vị do đơn
           vị quản lý trực tiếp duyệt.
@@ -188,6 +193,8 @@ export function AdminUnitsView({ initialTab = "units" }: AdminUnitsViewProps = {
             <AdminOrganizerUnitsPanel
               universities={universities}
               counts={unitCounts}
+              isGranting={isGranting}
+              onCloseGrant={() => setIsGranting(false)}
               onChanged={refreshCounts}
             />
           )}

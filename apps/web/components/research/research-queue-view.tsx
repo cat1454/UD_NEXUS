@@ -4,7 +4,9 @@ import { Button, EmptyState } from "@/components/ui";
 import { choiceParam, parseChoiceParam, replaceUrlParams } from "@/lib/portal/url-params";
 import { useUrlParams } from "@/lib/portal/use-url-params";
 
+import { LimitNotice } from "./parts";
 import { ProjectList } from "./project-list";
+import { useRefreshOnReturn } from "./use-refresh-on-return";
 
 interface QueueTab {
   readonly status: string;
@@ -49,8 +51,15 @@ const QUEUES = {
   { title: string; description: string; tabs: readonly QueueTab[] }
 >;
 
-export function ResearchQueueView({ role }: { readonly role: keyof typeof QUEUES }) {
+export function ResearchQueueView({
+  role,
+  notice = null,
+}: {
+  readonly role: keyof typeof QUEUES;
+  readonly notice?: string | null;
+}) {
   const queue = QUEUES[role];
+  useRefreshOnReturn(notice !== null);
   const tabs: readonly QueueTab[] = queue.tabs;
   const defaultStatus = tabs[0]?.status ?? "";
   const status = parseChoiceParam(
@@ -97,6 +106,7 @@ export function ResearchQueueView({ role }: { readonly role: keyof typeof QUEUES
         <h2 id="research-queue-heading" className="sr-only">
           {current?.label}
         </h2>
+        {notice !== null && <LimitNotice>{notice}</LimitNotice>}
         <ProjectList
           key={status}
           status={status}
